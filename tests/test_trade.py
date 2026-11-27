@@ -85,6 +85,14 @@ def test_purchases_and_sales_are_separate_pages(shop, conn, qtbot):
     assert [r.id for r in sales.model.rows] == [sale]
     purchases.search.setText("12345")
     assert purchases.model.rows == []
+    # the user, 2026-11-27: «ищу 32, чтобы проверить» — a number is searched too, and the
+    # document with that very number comes first («3» is also in the VÖEN of the other)
+    sales.search.setText("")
+    assert [r.number for r in sales.model.rows] == [2, 3]
+    sales.search.setText("3")
+    assert [r.id for r in sales.model.rows] == [draft, sale]
+    sales.search.setText("№2")
+    assert [r.id for r in sales.model.rows] == [sale]
     sales.search.setText("")
 
     with qtbot.waitSignal(sales.open_inventory_document) as opened:

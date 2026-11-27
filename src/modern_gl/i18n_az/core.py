@@ -1174,7 +1174,7 @@ AZ: dict[str, str] = {
     "+ Продажа": "+ Satış",
     "Поставщик": "Malsatan",
     "Покупатель": "Alıcı",
-    "Контрагент, VÖEN или e-qaimə": "Kontragent, VÖEN və ya e-qaimə",
+    "№, контрагент, VÖEN или e-qaimə": "№, kontragent, VÖEN və ya e-qaimə",
     "Покупок пока нет": "Hələ alış yoxdur",
     "Товары, услуги и ОС от поставщика.": "Malsatandan mal, xidmət və ƏV.",
     "Продаж пока нет": "Hələ satış yoxdur",

@@ -98,7 +98,7 @@ class TradePage(ReportPage):
         )
         self.search = QLineEdit()
         self.search.setObjectName("search")
-        self.search.setPlaceholderText(tr("Контрагент, VÖEN или e-qaimə"))
+        self.search.setPlaceholderText(tr("№, контрагент, VÖEN или e-qaimə"))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(lambda _text: self.refresh())
         self.header.add_action(self.search)
@@ -153,12 +153,18 @@ class TradePage(ReportPage):
         rows = trade_documents(self.s.conn, self.s.company_id, self.kind.doc_type, period=period)
         needle = fold(self.search.text().strip())
         if needle:  # «qaralama» / «черновик» — the drafts only
+            number = needle.removeprefix("№").strip()
             rows = [
                 r
                 for r in rows
                 if needle
-                in fold(f"{r.counterparties} {r.tax_ids} {self._invoice(r)} {self._status(r)}")
+                in fold(
+                    f"№{r.number} {r.counterparties} {r.tax_ids} {self._invoice(r)} "
+                    f"{self._status(r)}"
+                )
             ]
+            # «32»: the document №32 first, then where 32 is a part of a VÖEN or an e-qaimə
+            rows.sort(key=lambda r: str(r.number) != number)
         at = self.table.currentIndex()  # read again, the cursor stays on its document
         was = self.model.rows[at.row()].id if at.isValid() else None
         self.model.set(
