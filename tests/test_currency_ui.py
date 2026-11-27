@@ -219,14 +219,14 @@ def test_osv_and_card_show_amounts_in_currency(session, qtbot):
 
     card = CardPage(session, acc52, params)
     qtbot.addWidget(card)
-    columns = card.model.columns[4:7]
+    columns = card.model.columns[5:8]  # after the date, the document, the bank account…
     assert [(c.group, c.title) for c in columns] == [
         ("", "Валюта"),
         ("В валюте", "Дт"),
         ("В валюте", "Кт"),
     ]
-    assert card.model.index(0, 5).data() == ""  # the opening balance row: no turnovers
-    assert card.model.index(1, 5).data() == "100.00"
+    assert card.model.index(0, 6).data() == ""  # the opening balance row: no turnovers
+    assert card.model.index(1, 6).data() == "100.00"
     assert "USD 100.00 Дт" in card.footer.text()
 
 

@@ -69,8 +69,8 @@ def account_card(
 def _card_rows(
     conn: Connection, params: dict, subconto: Sequence[int | None], invoice: str | None
 ) -> list[Row]:
-    """Each posting line of the accounts, either side, with its corr account and the
-    running balance; currency amounts only for currency accounts."""
+    """Each posting line of the accounts, either side, with its corr account, the subconto
+    of its own side and the running balance; currency amounts only for currency accounts."""
     for i, value in enumerate(subconto, 1):
         params[f"sc{i}"] = value
     params["invoice"] = invoice
@@ -84,7 +84,8 @@ def _card_rows(
                    CASE WHEN own.currency <> 0 THEN p.currency_id END AS currency_id,
                    COALESCE(CASE WHEN own.currency <> 0 THEN p.currency_amount END, 0) AS cur_dt,
                    0 AS cur_ct, p.invoice, p.invoice_kind,
-                   COALESCE(p.quantity, 0) AS q_dt, 0 AS q_ct
+                   COALESCE(p.quantity, 0) AS q_dt, 0 AS q_ct,
+                   p.dt_sc1 AS sc1, p.dt_sc2 AS sc2, p.dt_sc3 AS sc3
             FROM postings p CROSS JOIN docs
             JOIN accounts own ON own.id = p.debit_account_id
             WHERE docs.id = p.document_id AND p.company_id = :company_id
@@ -95,7 +96,8 @@ def _card_rows(
                    p.line_no, 1, p.debit_account_id, 0, p.amount,
                    CASE WHEN own.currency <> 0 THEN p.currency_id END,
                    0, COALESCE(CASE WHEN own.currency <> 0 THEN p.currency_amount END, 0),
-                   p.invoice, p.invoice_kind, 0, COALESCE(p.quantity, 0)
+                   p.invoice, p.invoice_kind, 0, COALESCE(p.quantity, 0),
+                   p.ct_sc1, p.ct_sc2, p.ct_sc3
             FROM postings p CROSS JOIN docs
             JOIN accounts own ON own.id = p.credit_account_id
             WHERE docs.id = p.document_id AND p.company_id = :company_id
@@ -110,9 +112,13 @@ def _card_rows(
             ) AS q_balance
             FROM lines
         )
-        SELECT r.*, COALESCE(a.code, a.name) AS corr_code, c.code AS currency
+        SELECT r.*, COALESCE(a.code, a.name) AS corr_code, c.code AS currency,
+               v1.name AS sc1_name, v2.name AS sc2_name, v3.name AS sc3_name
         FROM running r JOIN accounts a ON a.id = r.corr_id
         LEFT JOIN currencies c ON c.id = r.currency_id
+        LEFT JOIN subconto_values v1 ON v1.id = r.sc1
+        LEFT JOIN subconto_values v2 ON v2.id = r.sc2
+        LEFT JOIN subconto_values v3 ON v3.id = r.sc3
         ORDER BY r.doc_date, r.number, r.line_no, r.side
         """,
         params,
@@ -146,6 +152,9 @@ def _card_line(r: Row) -> CardLine:
         quantity_debit=r["q_dt"],
         quantity_credit=r["q_ct"],
         quantity_balance=r["q_balance"],
+        subconto=tuple(
+            name for name in (r["sc1_name"], r["sc2_name"], r["sc3_name"]) if name is not None
+        ),
     )
 
 

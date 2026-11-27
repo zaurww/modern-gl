@@ -21,7 +21,10 @@
       "own_number": 4,
       "quantity_balance": 0,
       "quantity_credit": 0,
-      "quantity_debit": 0
+      "quantity_debit": 0,
+      "subconto": [
+        "Поставщик B"
+      ]
     }
   ],
   "opening": -20000,

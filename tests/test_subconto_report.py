@@ -133,6 +133,49 @@ def test_card_of_one_contract_and_of_one_counterparty(books):
     assert [(ln.credit, ln.balance) for ln in card.lines] == [(20_000, -20_000)]
 
 
+def test_the_card_of_an_account_says_whose_each_line_is(books):
+    """The user, 2026-11-27: the card of 60 did not name the counterparty. March: 05.03
+    Альфа, Д2; 10.03 Альфа, Д1; 12.03 Бета with no contract. The side is the account's own:
+    on 26 it is the cost item."""
+    conn, _, cid, _ = books
+    card = account_card(conn, cid, "60", *MARCH)
+    assert [ln.subconto for ln in card.lines] == [("Альфа", "Д2"), ("Альфа", "Д1"), ("Бета",)]
+    card = account_card(conn, cid, "26", *MARCH)
+    assert [ln.subconto for ln in card.lines] == [("Аренда",)] * 3
+
+
+def column_titles(page) -> list[str]:
+    return [column.title for column in page.model.columns]
+
+
+def test_the_card_page_has_a_column_of_counterparties_until_it_is_of_one(session, qtbot, books):
+    """The whole 60: «Контрагенты / Договоры» after the document. The card of Альфа names
+    only the contracts; the card of one contract — no such column: it is in the title."""
+    *_, v = books
+    acc = session.catalog.by_code["60"]
+    march = date(2026, 3, 1), date(2026, 3, 31)
+    card = CardPage(session, acc.id, ReportParams(*march))
+    qtbot.addWidget(card)
+    kinds = [session.catalog.kinds[k] for k in acc.sc_kinds if k is not None]
+    assert column_titles(card)[2] == " / ".join(kinds)
+    column = card.model.columns[2]
+    assert [column.get(row) for row in card.model.rows] == [
+        "",
+        "Альфа · Д2",
+        "Альфа · Д1",
+        "Бета",
+        "",
+    ]
+    of_one = CardPage(session, acc.id, ReportParams(*march, subconto=(v["Альфа"],)))
+    qtbot.addWidget(of_one)
+    column = of_one.model.columns[2]
+    assert column.title == kinds[1]
+    assert [column.get(row) for row in of_one.model.rows] == ["", "Д2", "Д1", ""]
+    of_contract = CardPage(session, acc.id, ReportParams(*march, subconto=(v["Альфа"], v["Д1"])))
+    qtbot.addWidget(of_contract)
+    assert column_titles(of_contract)[2] == column_titles(card)[3]
+
+
 @pytest.fixture
 def session(qtbot, books):
     theme.apply(running_app())

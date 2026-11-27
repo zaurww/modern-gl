@@ -59,6 +59,15 @@ class AccountReportPage(ReportPage):
     def account(self):
         return self.s.catalog.accounts[self.account_id]
 
+    def _kinds(self) -> list[str]:
+        """The names of the account's subconto in a row: Контрагенты, Договоры."""
+        kinds = []
+        for kind_id in self.account.sc_kinds:
+            if kind_id is None:
+                break
+            kinds.append(self.s.catalog.kinds[kind_id])
+        return kinds
+
     def title(self) -> str:
         names = self._subconto_names()
         return f"{tr(self.caption)} {self.account.short}" + (f" · {names[-1]}" if names else "")
@@ -118,6 +127,7 @@ class CardEdge:
     quantity_balance: int | None = None
     invoice: str = ""
     invoice_kind: str = ""
+    subconto: tuple[str, ...] = ()
 
 
 class CardPage(AccountReportPage):
@@ -170,6 +180,11 @@ class CardPage(AccountReportPage):
             )
         if any(ln.invoice for ln in card.lines):
             columns.insert(3, Column(tr("E-qaimə"), invoice_text, width=1))
+        shown = len(self.params.subconto)  # the card of one counterparty names it above
+        if any(ln.subconto[shown:] for ln in card.lines):
+            title = " / ".join(self._kinds()[shown:]) or tr("Субконто")
+            whose = Column(title, lambda ln: " · ".join(ln.subconto[shown:]), key="subconto")
+            columns.insert(2, whose)
         opening = CardEdge(
             tr("Сальдо на начало"), card.opening, quantity_balance=card.quantity_opening
         )
@@ -259,15 +274,6 @@ class SubcontoPage(AccountReportPage):
     def detail(self) -> tuple[int, bool]:
         """How many subconto levels, and the e-qaimə under the last."""
         return self.levels.currentData() or (1, False)
-
-    def _kinds(self) -> list[str]:
-        """The names of the account's subconto in a row: Контрагенты, Договоры."""
-        kinds = []
-        for kind_id in self.account.sc_kinds:
-            if kind_id is None:
-                break
-            kinds.append(self.s.catalog.kinds[kind_id])
-        return kinds
 
     def _fill_tags(self) -> None:
         kind_id = self.account.sc_kinds[0]

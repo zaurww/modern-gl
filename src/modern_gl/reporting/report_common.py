@@ -192,6 +192,8 @@ class CardLine(Named):
     quantity_debit: int = 0
     quantity_credit: int = 0
     quantity_balance: int = 0
+    # whose line it is: the names of the account's own subconto — counterparty, contract
+    subconto: tuple[str, ...] = ()
 
 
 @dataclass
