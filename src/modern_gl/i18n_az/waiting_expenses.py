@@ -29,8 +29,9 @@ AZ = {
     "расход {n}: в документе №{m} изменился счёт услуги": (
         "xərc {n}: №{m} sənəddə xidmətin hesabı dəyişib"
     ),
-    "расход {n}: услуга документа №{number} — {amount}, уже распределено {used}, осталось {left}": (
-        "xərc {n}: №{number} sənədin xidməti — {amount}, artıq bölüşdürülüb {used}, qalıb {left}"
+    "расход {n}: с услуги документа №{number} взято {taken}, а она — {amount}, уже распределено {used}, осталось {left}": (
+        "xərc {n}: №{number} sənədin xidmətindən {taken} götürülüb, xidmət isə {amount}, "
+        "artıq bölüşdürülüb {used}, qalıb {left}"
     ),
     "строка {line}: она взята расходом партии (документ №{n}) — сначала уберите её оттуда": (
         "sətir {line}: partiya xərcinə götürülüb (№{n} sənəd) — əvvəlcə oradan çıxarın"

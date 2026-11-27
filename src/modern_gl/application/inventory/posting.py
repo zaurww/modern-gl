@@ -233,12 +233,20 @@ class PostingCommands(MovementCommands, ReturnCommands, LandedCostCommands, Accr
                 raise ValidationError(tr("складской документ не проведён"))
             self._require_inventory_open(doc)
             snapshot = self._snapshot(doc)
+            taken = self._taken_lines(company_id, document_id)
             later = self._withdraw_after(company_id, doc)
             self._withdraw(company_id, doc)
             yield
             edited = self._require_inventory_draft(company_id, document_id)
             self._require_inventory_open(edited)
             later += self._withdraw_after(company_id, edited)  # it may have moved earlier
+            changed, batches = self._changed_lines(company_id, document_id, taken)
+            if batches:  # one before the purchase took its service: from the earliest
+                batch = min(batches, key=sequence_key)
+                later += self._withdraw_after(company_id, batch)
+                self._withdraw(company_id, batch)
+                later.append(batch["id"])
+            self._follow_lines(company_id, changed, taken)
             self._apply_in_order(company_id, document_id, later)
             self._audit(company_id, "inventory_document", document_id, "repost", snapshot)
 

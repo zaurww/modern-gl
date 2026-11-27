@@ -200,14 +200,64 @@ class ChargeCommands(StockCommands):
         if used + charge["amount"] > line["amount"]:
             raise ValidationError(
                 tr(
-                    "расход {n}: услуга документа №{number} — {amount}, уже распределено "
-                    "{used}, осталось {left}",
+                    "расход {n}: с услуги документа №{number} взято {taken}, а она — {amount}, "
+                    "уже распределено {used}, осталось {left}",
                     n=n,
+                    taken=format_minor(charge["amount"]),
                     number=line["number"],
                     amount=format_minor(line["amount"]),
                     used=format_minor(used),
                     left=format_minor(max(line["amount"] - used, 0)),
                 )
+            )
+
+    def _taken_lines(self, company_id: int, document_id: int) -> dict[int, Row]:
+        """The lines of a purchase that batches took, as they are now: what `_changed_lines`
+        compares with after the purchase is edited in place."""
+        return {
+            row["id"]: row
+            for row in self.conn.execute(
+                "SELECT l.id, l.amount, l.cost_account_id, l.cost_sc1, l.cost_sc2, l.cost_sc3 "
+                "FROM inventory_lines l WHERE l.company_id = ? AND l.document_id = ? "
+                "AND EXISTS (SELECT 1 FROM landed_cost_charge_lines k "
+                "WHERE k.company_id = l.company_id AND k.source_line_id = l.id)",
+                (company_id, document_id),
+            )
+        }
+
+    def _changed_lines(
+        self, company_id: int, document_id: int, before: dict[int, Row]
+    ) -> tuple[list[int], list[Row]]:
+        """A purchase edited in place: its taken lines that changed, and the posted batches
+        that take them — they are posted again, even one that comes before the purchase
+        (the e-qaimə of a service comes after the goods)."""
+        changed = [
+            line_id
+            for line_id, now in self._taken_lines(company_id, document_id).items()
+            if tuple(now) != tuple(before[line_id])
+        ]
+        if not changed:
+            return [], []
+        marks = ",".join("?" * len(changed))
+        batches = self.conn.execute(
+            "SELECT * FROM inventory_documents i WHERE i.company_id = ? AND i.status = 'posted' "
+            "AND EXISTS (SELECT 1 FROM landed_cost_charges c JOIN landed_cost_charge_lines k "
+            "ON k.company_id = c.company_id AND k.charge_id = c.id "
+            f"WHERE c.document_id = i.id AND k.source_line_id IN ({marks}))",
+            (company_id, *changed),
+        ).fetchall()
+        return changed, batches
+
+    def _follow_lines(self, company_id: int, changed: list[int], before: dict[int, Row]) -> None:
+        """An expense that took a whole service takes the whole of it still: its amount
+        follows the line. A part the user typed stays, and is checked on posting."""
+        for line_id in changed:
+            self.conn.execute(
+                "UPDATE landed_cost_charges SET amount = (SELECT l.amount FROM inventory_lines l "
+                "WHERE l.company_id = ? AND l.id = ?) WHERE company_id = ? AND amount = ? "
+                "AND id IN (SELECT k.charge_id FROM landed_cost_charge_lines k "
+                "WHERE k.company_id = ? AND k.source_line_id = ?)",
+                (company_id, line_id, company_id, before[line_id]["amount"], company_id, line_id),
             )
 
     def _charge_memo(self, company_id: int, doc: Row, charge: Row) -> str:

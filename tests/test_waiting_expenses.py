@@ -258,35 +258,82 @@ def test_a_purchase_posted_again_keeps_the_batch(shop):
     assert balance(shop, "41") == (164_000, 0)
 
 
-def test_a_service_made_smaller_than_taken_is_refused(shop):
-    doc = batch(shop, "2026-09-30", LandedCostCharge("640", source_line_id=shop.service_line))
-    shop.inventory.post_document(shop.cid, doc)
+def retype_services(shop: Shop, first: str, second: str = "30") -> None:
+    """The broker's purchase edited in place: its two services cost `first` and `second`."""
     lines = shop.inventory.load_document(shop.cid, shop.service_doc).lines
-    smaller = [
-        ReceiptLine(
-            None,
-            None,
-            None,
-            "100",
-            line.memo,
-            line_id=line.id,
-            expense_account_id=shop.procurement,
-        )
-        for line in lines
-    ]
-    with (
-        pytest.raises(ValidationError),
-        shop.inventory.reposting(shop.cid, shop.service_doc),
-    ):
+    with shop.inventory.reposting(shop.cid, shop.service_doc):
         shop.inventory.update_receipt_draft(
             shop.cid,
             shop.service_doc,
             "2026-09-28",
-            smaller,
+            [
+                ReceiptLine(
+                    None,
+                    None,
+                    None,
+                    amount,
+                    line.memo,
+                    line_id=line.id,
+                    expense_account_id=shop.procurement,
+                )
+                for line, amount in zip(lines, (first, second), strict=True)
+            ],
             shop.payable,
             [lines[0].offset_subconto[0]],
         )
-    assert balance(shop, "41") == (164_000, 0)
+
+
+def test_a_service_taken_whole_and_made_smaller_takes_its_batch_along(shop):
+    """The batch of 30.09 took the whole 640.00; the e-qaimə is corrected to 100.00 (and the
+    other service to 100.00): the batch takes 100.00. 41: 1 000 + 100 = 1 100.00; 15: the
+    other 100.00; 60: 1 000 + 200 = 1 200.00."""
+    doc = batch(shop, "2026-09-30", LandedCostCharge("640", source_line_id=shop.service_line))
+    shop.inventory.post_document(shop.cid, doc)
+    retype_services(shop, "100", "100")
+    assert balance(shop, "41") == (110_000, 0)
+    assert balance(shop, "15") == (10_000, 0)
+    assert balance(shop, "60") == (0, 120_000)
+
+
+def test_an_earlier_batch_follows_a_service_corrected_later(shop):
+    """The user, 2026-11-27: a batch of 10.10 took the whole 33.83 of a broker's purchase of
+    30.10; the purchase was corrected to 33.81, the batch kept 33.83, and a sale typed
+    before them was refused. Here: the batch of 21.09 took 640.00 of the purchase of 28.09,
+    corrected to 638.00. 41: 1 000 + 638 = 1 638.00; 15: 30.00; 60: 1 000 + 668 = 1 668.00;
+    posting everything again changes nothing."""
+    doc = batch(shop, "2026-09-21", LandedCostCharge("640", source_line_id=shop.service_line))
+    shop.inventory.post_document(shop.cid, doc)
+    retype_services(shop, "638")
+    assert balance(shop, "41") == (163_800, 0)
+    assert balance(shop, "15") == (3_000, 0)
+    assert balance(shop, "60") == (0, 166_800)
+    assert shop.inventory.rebuild_postings(shop.cid, "2026-01-01") == []
+
+
+def test_a_service_grown_leaves_the_rest_waiting_only_if_taken_in_part(shop):
+    """Taken whole (640.00) and grown to 650.00 — the batch takes 650.00: 41 = 1 650.00,
+    15 = 30.00."""
+    doc = batch(shop, "2026-09-21", LandedCostCharge("640", source_line_id=shop.service_line))
+    shop.inventory.post_document(shop.cid, doc)
+    retype_services(shop, "650")
+    assert balance(shop, "41") == (165_000, 0)
+    assert balance(shop, "15") == (3_000, 0)
+
+
+@pytest.mark.parametrize("day", ["2026-09-21", "2026-09-30"])
+def test_a_service_made_smaller_than_its_taken_part_is_refused(shop, day):
+    """600.00 of the 640.00 went into the batch — the user's own figure, it does not follow:
+    500.00 is refused, whether the batch is before the purchase or after; the error names
+    what the batch takes. 41 stays 1 000 + 600 = 1 600.00, 15 — 40 + 30 = 70.00."""
+    doc = batch(shop, day, LandedCostCharge("600", source_line_id=shop.service_line))
+    shop.inventory.post_document(shop.cid, doc)
+    with pytest.raises(ValidationError, match=r"600\.00"):
+        retype_services(shop, "500")
+    assert balance(shop, "41") == (160_000, 0)
+    assert balance(shop, "15") == (7_000, 0)
+    retype_services(shop, "620")  # still enough: the part stays 600.00, 20 + 30 wait
+    assert balance(shop, "41") == (160_000, 0)
+    assert balance(shop, "15") == (5_000, 0)
 
 
 def test_a_purchase_with_a_taken_service_is_not_unposted_under_the_batch(shop):
