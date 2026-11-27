@@ -64,6 +64,22 @@ def receipt_with_services(shop: Shop, conn, qtbot) -> InventoryDocumentPage:
     return page
 
 
+def test_the_form_sums_the_quantity_column(shop, conn, qtbot):
+    """The user, 2026-11-27, checking a purchase of 16 lines against 1C: «удобно, чтобы сумма
+    количества показывалась». 1 + 3 = 4; a line of 0.5 more — 4.5; no quantity — nothing."""
+    page = receipt_with_services(shop, conn, qtbot)
+    assert (page.quantity_caption.text(), page.quantity_total.text()) == ("Кол-во", "4")
+    assert not page.quantity_total.isHidden()
+    model = page.model
+    column = model.columns.index(QUANTITY)
+    model.insert_row()
+    model.setData(model.index(2, column), 500_000)
+    assert page.quantity_total.text() == "4.5"
+    for row in range(3):
+        model.setData(model.index(row, column), None)
+    assert page.quantity_total.isHidden() and page.quantity_caption.isHidden()
+
+
 def test_service_lines_become_goods(shop, conn, qtbot, monkeypatch):
     """«Товар» in «Вид» of the first line: both lines (no account chosen for either)
     become new items, onto the only warehouse «Əsas anbar», and post to stock:

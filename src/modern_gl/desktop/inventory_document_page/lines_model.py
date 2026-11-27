@@ -407,6 +407,9 @@ class InventoryLinesModel(LinesClipboard, LineInputs, LineSplits, LineKinds):
             )
         self.changed.emit()
 
+    def quantity_total(self) -> int:
+        return sum(row.quantity or 0 for row in self.rows)
+
     def currency_total(self) -> int:
         return sum(row.currency_amount or 0 for row in self.rows)
 

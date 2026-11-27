@@ -206,6 +206,11 @@ class InventoryDocumentForm(GridEditing, DocumentShell, PageWidget):
     def _build_summary(self, root: QVBoxLayout) -> None:
         summary = self.build_summary(root, legend(*HINT))
         summary.addSpacing(24)
+        # the «Кол-во» column summed: checked against the paper at a glance
+        self.quantity_caption, self.quantity_total = self.add_figure(
+            summary, tr("Кол-во"), width=40
+        )
+        summary.addSpacing(16)
         self.currency_total = caption()
         summary.addWidget(self.currency_total)
         summary.addSpacing(16)

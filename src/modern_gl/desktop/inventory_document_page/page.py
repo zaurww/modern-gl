@@ -48,6 +48,7 @@ from modern_gl.desktop.widgets import (
 from modern_gl.domain.dates import month_title
 from modern_gl.domain.errors import LedgerError, ValidationError
 from modern_gl.domain.invoice import EQAIME
+from modern_gl.domain.quantity import format_quantity
 from modern_gl.i18n import N_, tr
 
 PARTY_MISSING = {
@@ -252,6 +253,10 @@ class InventoryDocumentPage(
         self._show_objects_button()
 
     def _show_totals(self) -> None:
+        quantity = self.model.quantity_total()
+        self.quantity_caption.setVisible(bool(quantity))
+        self.quantity_total.setVisible(bool(quantity))
+        self.quantity_total.setText(format_quantity(quantity, 6))
         in_currency = self.model.rate is not None
         self.currency_total.setVisible(in_currency)
         self.currency_total.setText(
