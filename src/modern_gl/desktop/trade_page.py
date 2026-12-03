@@ -7,12 +7,18 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QAbstractItemView, QLineEdit, QMessageBox
 
 from modern_gl.application.inventory import Inventory
 from modern_gl.application.posting_preview import PreviewPosting, owned_postings
-from modern_gl.application.trade_batch import BulkPosting, open_lines, post_drafts
+from modern_gl.application.trade_batch import (
+    BulkPosting,
+    BulkReturn,
+    open_lines,
+    post_drafts,
+    return_to_drafts,
+)
 from modern_gl.desktop.batch_post_dialog import BatchPostDialog
 from modern_gl.desktop.eqaime_import_page import EqaimeImportDialog
 from modern_gl.desktop.eqaime_reconciliation_page import EqaimeReconciliationDialog
@@ -30,7 +36,7 @@ from modern_gl.desktop.widgets import (
 from modern_gl.domain.dates import ru_date
 from modern_gl.domain.errors import LedgerError
 from modern_gl.domain.money import format_minor
-from modern_gl.i18n import N_, fold, tr
+from modern_gl.i18n import N_, tr, word_filter
 from modern_gl.reporting.trade import (
     PURCHASE,
     RETURNS_OF,
@@ -100,6 +106,9 @@ class TradePage(ReportPage):
         self.search.setObjectName("search")
         self.search.setPlaceholderText(tr("Контрагент, VÖEN или e-qaimə"))
         self.search.setClearButtonEnabled(True)
+        self.search.setToolTip(
+            tr("Несколько слов — строки со всеми сразу; «-AA» — без строк с «AA». Esc очищает")
+        )
         self.search.textChanged.connect(lambda _text: self.refresh())
         self.header.add_action(self.search)
         # drafts of one supplier are booked alike: filter them, post them at once (D73)
@@ -112,6 +121,13 @@ class TradePage(ReportPage):
         )
         self.post_button.clicked.connect(self.post_drafts)
         self.header.add_action(self.post_button)
+        # the other way, for a batch posted by mistake: the marked posted ones
+        self.unpost_button = button("", "flat")
+        self.unpost_button.setToolTip(
+            tr("Выделенные проведённые документы (Ctrl, Shift) снова станут черновиками")
+        )
+        self.unpost_button.clicked.connect(lambda: self.return_to_drafts(several=True))
+        self.header.add_action(self.unpost_button)
         self.new_button = self.header.primary(
             tr(self.kind.new), lambda: self.new_inventory_document.emit(doc_type)
         )
@@ -140,6 +156,7 @@ class TradePage(ReportPage):
             (tr("E-qaimə с портала…"), self.import_eqaime),
             (tr("Сверка с порталом…"), self.reconcile),
             None,
+            (tr("Вернуть отмеченные в черновики"), self.return_to_drafts),
             (tr("Удалить отмеченные…  Del"), self.delete_selected),
             None,
         ]
@@ -151,13 +168,12 @@ class TradePage(ReportPage):
     def build(self) -> None:
         period = (self.params.date_from.isoformat(), self.params.date_to.isoformat())
         rows = trade_documents(self.s.conn, self.s.company_id, self.kind.doc_type, period=period)
-        needle = fold(self.search.text().strip())
-        if needle:  # «qaralama» / «черновик» — the drafts only
+        if self.search.text().strip():  # «qaralama» / «черновик» — the drafts only
+            keep = word_filter(self.search.text())
             rows = [
                 r
                 for r in rows
-                if needle
-                in fold(f"{r.counterparties} {r.tax_ids} {self._invoice(r)} {self._status(r)}")
+                if keep(f"{r.counterparties} {r.tax_ids} {self._invoice(r)} {self._status(r)}")
             ]
         at = self.table.currentIndex()  # read again, the cursor stays on its document
         was = self.model.rows[at.row()].id if at.isValid() else None
@@ -204,10 +220,26 @@ class TradePage(ReportPage):
             rows = [rows[i] for i in sorted(selected) if i < len(rows)]
         return [r for r in rows if r.status != "posted" and not r.is_return]
 
+    def posted_to_return(self) -> list[TradeDocument]:
+        """The posted documents among several selected rows: one row is only the cursor."""
+        marked = self.marked()
+        return [r for r in marked if r.status == "posted"] if len(marked) > 1 else []
+
     def _show_post_button(self) -> None:
         n = len(self.drafts_to_post())
         self.post_button.setText(tr("Провести черновики: {n}", n=n))
         self.post_button.setVisible(n > 0 and not self.s.read_only)
+        back = len(self.posted_to_return())
+        self.unpost_button.setText(tr("Вернуть в черновики: {n}", n=back))
+        self.unpost_button.setVisible(back > 0 and not self.s.read_only)
+
+    def keyPressEvent(self, event) -> None:
+        """Esc takes the search away — the whole list again; without one it goes on."""
+        if event.key() == Qt.Key.Key_Escape and self.search.text():
+            self.search.clear()
+            self.table.setFocus()
+            return
+        super().keyPressEvent(event)
 
     def post_drafts(self) -> None:
         drafts = self.drafts_to_post()
@@ -226,6 +258,50 @@ class TradePage(ReportPage):
         self.refresh()
         self.imported.emit()
         self._report(result, chosen=dialog.booking is not None)
+
+    def return_to_drafts(self, several: bool = False) -> None:
+        """The marked posted documents are drafts again («⋯»: the one under the cursor
+        too); «Undo» posts them back."""
+        if self.s.read_only:
+            return
+        rows = self.posted_to_return() if several else self.marked()
+        ids = [r.id for r in rows if r.status == "posted"]
+        if not ids:
+            self.s.notify(tr("Отметьте проведённые документы (Ctrl или Shift + щелчок)"))
+            return
+        self._returned(return_to_drafts(self._inventory(), self.s.company_id, ids))
+
+    def _returned(self, result: BulkReturn) -> None:
+        self._reread()
+        text = tr("Возвращено в черновики: {n}", n=len(result.returned))
+        if result.returned:
+            self.s.notify_undoable(text, lambda: self._post_again(result.returned))
+        else:
+            self.s.notify(text)
+        if result.failed:
+            reasons = "\n".join(f"№{number}: {why}" for number, why in result.failed)
+            QMessageBox.warning(
+                self,
+                tr("Вернуть в черновики"),
+                tr("Остались проведёнными: {n}\n\n{reasons}", n=len(result.failed), reasons=reasons),
+            )
+
+    def _post_again(self, ids: list[int]) -> None:
+        """«Undo» of the return: the same documents posted as they were."""
+        result = post_drafts(self._inventory(), self.s.company_id, ids)
+        self._reread()
+        self._report(result)
+
+    def _unpost_posted(self, ids: list[int]) -> None:
+        """«Undo» of the batch: what it posted is drafts again."""
+        self._returned(return_to_drafts(self._inventory(), self.s.company_id, ids))
+
+    def _inventory(self) -> Inventory:
+        return Inventory(self.s.conn, actor=self.s.ledger.actor)
+
+    def _reread(self) -> None:
+        self.refresh()
+        self.imported.emit()
 
     def marked(self) -> list[TradeDocument]:
         """The rows marked (Ctrl or Shift + click), or the one under the cursor."""
@@ -267,7 +343,10 @@ class TradePage(ReportPage):
             text += " · " + tr("выбранный счёт — строк: {n}", n=result.filled)
         elif result.filled:
             text += " · " + tr("счёт как в прошлый раз — строк: {n}", n=result.filled)
-        self.s.notify(text)
+        if result.posted:  # a batch posted by mistake: one click takes it back
+            self.s.notify_undoable(text, lambda: self._unpost_posted(result.posted))
+        else:
+            self.s.notify(text)
         if result.failed:
             reasons = "\n".join(f"№{number}: {why}" for number, why in result.failed)
             QMessageBox.warning(

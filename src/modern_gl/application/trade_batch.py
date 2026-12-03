@@ -96,6 +96,38 @@ def post_drafts(
     return result
 
 
+@dataclass
+class BulkReturn:
+    returned: list[int] = field(default_factory=list)  # document ids, drafts again
+    failed: list[tuple[int, str]] = field(default_factory=list)  # (number, why)
+
+
+def return_to_drafts(
+    inventory: Inventory, company_id: int, document_ids: Sequence[int]
+) -> BulkReturn:
+    """The other way: the posted documents among `document_ids` are drafts again, the
+    latest first (each leaves the end of the sequence). Each is its own transaction: one
+    that cannot go back (a closed period, its goods sold) stays posted, with the reason."""
+    result = BulkReturn()
+    if not document_ids:
+        return result
+    marks = ", ".join("?" * len(document_ids))
+    posted = inventory.conn.execute(
+        f"SELECT id, number FROM inventory_documents "
+        f"WHERE company_id = ? AND id IN ({marks}) AND status = 'posted' "
+        f"ORDER BY doc_date DESC, number DESC",
+        (company_id, *document_ids),
+    ).fetchall()
+    for doc in posted:
+        try:
+            inventory.unpost_document(company_id, doc["id"])
+        except LedgerError as exc:
+            result.failed.append((doc["number"], str(exc)))
+            continue
+        result.returned.append(doc["id"])
+    return result
+
+
 def _drafts(conn: Connection, company_id: int, document_ids: Sequence[int]) -> list[Row]:
     if not document_ids:
         return []

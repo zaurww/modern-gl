@@ -13,6 +13,7 @@ from modern_gl.application.trade_batch import (
     OpenLines,
     open_lines,
     post_drafts,
+    return_to_drafts,
 )
 from modern_gl.desktop.batch_post_dialog import BatchPostDialog
 from modern_gl.desktop.session import Session
@@ -40,7 +41,9 @@ def fuel(shop: Shop) -> int:
     return shop.ledger.add_subconto_value(shop.company_id, kind, "Yanacaq")
 
 
-def draft(shop: Shop, day: str, memo: str, amount: str, vat: str, supplier=None) -> int:
+def draft(
+    shop: Shop, day: str, memo: str, amount: str, vat: str, supplier=None, invoice: str = ""
+) -> int:
     """A purchase draft as the e-qaimə import makes it: a line without an item or account."""
     return shop.inventory.create_receipt_draft(
         shop.company_id,
@@ -49,6 +52,7 @@ def draft(shop: Shop, day: str, memo: str, amount: str, vat: str, supplier=None)
         shop.acc["60"],
         supplier or shop.supplier,
         vat_rate=STANDARD_VAT_RATE,
+        invoice=invoice,
     )
 
 
@@ -378,3 +382,120 @@ def test_dialog_takes_another_credit_account_and_adds_a_cost_item(shop, conn, qt
     dialog.offset.setCurrentIndex(dialog.offset.findData(shop.acc["76"]))
     dialog.ok.click()
     assert dialog.booking == Booking(shop.acc["26"], (new, None, None), shop.acc["76"])
+
+
+# ---- the other way: posted ones back to drafts ---------------------------------------
+
+
+def test_posted_documents_return_to_drafts(shop, conn):
+    """February posted like January (Dt 26 / Kt 60 50.00 + 9.00 and 30.00 + 5.40), then
+    taken back: both are drafts without postings, the latest first; the phone bill, a
+    draft all along, is not touched, January's 100.00 + 18.00 stays. Posted again, the
+    postings are the same: the account filled in is kept by the draft."""
+    _, petrol, diesel, bill = socar_month(shop)
+    post_drafts(shop.inventory, shop.company_id, [petrol, diesel])
+
+    result = return_to_drafts(shop.inventory, shop.company_id, [petrol, bill, diesel])
+
+    assert (result.returned, result.failed) == ([diesel, petrol], [])
+    for doc in (petrol, diesel):
+        loaded = shop.inventory.load_document(shop.company_id, doc)
+        assert (loaded.status, loaded.gl_document_id) == ("draft", None)
+    turnover = conn.execute(
+        "SELECT SUM(amount) FROM postings WHERE company_id = ? AND credit_account_id = ?",
+        (shop.company_id, shop.acc["60"]),
+    ).fetchone()[0]
+    assert turnover == 11_800  # January alone: 100.00 + 18.00
+
+    again = post_drafts(shop.inventory, shop.company_id, [petrol, diesel])
+    assert (again.posted, again.filled) == ([petrol, diesel], 0)
+    assert [p[:3] for p in shop.postings(petrol)] == [("26", "60", 5_000), ("19", "60", 900)]
+
+
+def test_a_document_of_the_closed_period_stays_posted(shop, conn):
+    """Closed through 15.02: the petrol of 10.02 stays posted, with the reason; the diesel
+    of 20.02 goes back."""
+    _, petrol, diesel, _ = socar_month(shop)
+    post_drafts(shop.inventory, shop.company_id, [petrol, diesel])
+    shop.ledger.set_closed_through(shop.company_id, "2026-02-15")
+    number = shop.inventory.load_document(shop.company_id, petrol).number
+
+    result = return_to_drafts(shop.inventory, shop.company_id, [petrol, diesel])
+
+    assert result.returned == [diesel]
+    assert [n for n, _ in result.failed] == [number]
+    assert shop.inventory.load_document(shop.company_id, petrol).status == "posted"
+    assert [p[:3] for p in shop.postings(petrol)] == [("26", "60", 5_000), ("19", "60", 900)]
+
+
+def select_rows(page: TradePage, ids: set[int]) -> None:
+    flags = QItemSelectionModel.SelectionFlag
+    page.table.clearSelection()
+    for i, r in enumerate(page.model.rows):
+        if r.id in ids:
+            page.table.selectionModel().select(page.model.index(i, 0), flags.Select | flags.Rows)
+
+
+def test_purchases_page_returns_the_marked_to_drafts_and_undoes(shop, conn, qtbot):
+    """The batch posted, «Undo» of the toast takes both back. Posted again and marked:
+    «Вернуть в черновики: 2» — drafts; its «Undo» posts them once more."""
+    _, petrol, diesel, bill = socar_month(shop)
+    session = session_of(shop, conn)
+    toasts: list = []
+    session.notify_undo = lambda text, undo: toasts.append((text, undo))
+    page = shown(qtbot, TradePage(session, PURCHASE))
+    assert page.unpost_button.isHidden()
+
+    def statuses() -> dict[int, str]:
+        return {r.id: r.status for r in page.model.rows}
+
+    page.search.setText("techizat")
+    page.post_button.click()
+    assert statuses()[petrol] == statuses()[diesel] == "posted"
+    text, undo = toasts.pop()
+    assert text.startswith("Проведено: 2")
+    undo()
+    assert statuses()[petrol] == statuses()[diesel] == "draft"
+
+    page.post_button.click()
+    toasts.clear()
+    select_rows(page, {petrol})
+    assert page.unpost_button.isHidden()  # one row is only the cursor
+    select_rows(page, {petrol, diesel})
+    assert page.unpost_button.text() == "Вернуть в черновики: 2"
+    with qtbot.waitSignal(page.imported):
+        page.unpost_button.click()
+    assert statuses()[petrol] == statuses()[diesel] == "draft"
+    text, undo = toasts.pop()
+    assert text == "Возвращено в черновики: 2"
+    undo()
+    assert statuses()[petrol] == statuses()[diesel] == "posted"
+    assert shop.inventory.load_document(shop.company_id, bill).status == "draft"
+
+
+def test_search_takes_words_and_leaves_out_the_minus_ones(shop, conn, qtbot):
+    """Three drafts of the supplier with e-qaimə MT01, MT02 and AA03, one of «Rabitə MMC»:
+    «techizat -aa» leaves MT01 and MT02 — «Провести черновики: 2»; «techizat mt02» — one;
+    Esc clears the search: all four again."""
+    numbers = {}
+    for day, number in (("2026-02-10", "MT01"), ("2026-02-11", "MT02"), ("2026-02-12", "AA03")):
+        numbers[number] = draft(shop, day, "Aİ-92", "50", "9", invoice=number)
+    kind = shop.ledger.subconto_kind_id(shop.company_id, "counterparty")
+    phone = shop.ledger.add_subconto_value(shop.company_id, kind, "Rabitə MMC")
+    bill = draft(shop, "2026-02-15", "Rabitə xidməti", "20", "3.60", [phone])
+    page = shown(qtbot, TradePage(session_of(shop, conn), PURCHASE))
+
+    page.search.setText("techizat -aa")
+    assert {r.id for r in page.model.rows} == {numbers["MT01"], numbers["MT02"]}
+    assert page.post_button.text() == "Провести черновики: 2"
+    page.search.setText("Techizat  MT02")
+    assert [r.id for r in page.model.rows] == [numbers["MT02"]]
+    page.search.setText("-techizat")
+    assert [r.id for r in page.model.rows] == [bill]
+    page.search.setText("techizat -")  # a minus alone, still being typed: no word yet
+    assert len(page.model.rows) == 3
+
+    page.search.setFocus()
+    qtbot.keyClick(page.search, Qt.Key.Key_Escape)
+    assert page.search.text() == "" and len(page.model.rows) == 4
+    assert page.table.hasFocus()
