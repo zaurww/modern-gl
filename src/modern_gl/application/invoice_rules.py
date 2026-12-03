@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from modern_gl.domain.accounts import SETTLEMENT_TYPES, VAT_TYPES
+from modern_gl.domain.accounts import DEFERRED_OUTPUT_VAT, SETTLEMENT_TYPES, VAT_TYPES
 from modern_gl.infrastructure.db import Connection
 
 MONEY_TYPES = frozenset({"cash", "bank", "vat_deposit"})
@@ -33,9 +33,14 @@ class InvoiceAccount:
     account_type: str | None
     partner_at: int | None
     contract_at: int | None
+    # a sale's ƏDV waits here until the money comes (the role DEFERRED_OUTPUT_VAT): ƏDV
+    # whatever its type, and no settlement though it may carry the customer
+    holds_vat: bool = False
 
     @property
     def settlement(self) -> bool:
+        if self.holds_vat:
+            return False
         kind = self.account_type
         return kind in SETTLEMENT_TYPES or (kind is None and self.partner_at is not None)
 
@@ -45,7 +50,7 @@ class InvoiceAccount:
 
     @property
     def vat(self) -> bool:
-        return self.account_type in VAT_TYPES
+        return self.holds_vat or self.account_type in VAT_TYPES
 
 
 def invoice_accounts(conn: Connection, company_id: int) -> dict[int, InvoiceAccount]:
@@ -64,9 +69,19 @@ def invoice_accounts(conn: Connection, company_id: int) -> dict[int, InvoiceAcco
             return None
         return next((i for i in (1, 2, 3) if row[f"sc{i}_kind_id"] == kind), None)
 
+    waiting = {
+        r["account_id"]
+        for r in conn.execute(
+            "SELECT account_id FROM account_roles WHERE company_id = ? AND role = ?",
+            (company_id, DEFERRED_OUTPUT_VAT),
+        )
+    }
     return {
         r["id"]: InvoiceAccount(
-            r["account_type"], at(r, kinds.get("counterparty")), at(r, kinds.get("contract"))
+            r["account_type"],
+            at(r, kinds.get("counterparty")),
+            at(r, kinds.get("contract")),
+            r["id"] in waiting,
         )
         for r in conn.execute(
             "SELECT id, account_type, sc1_kind_id, sc2_kind_id, sc3_kind_id "

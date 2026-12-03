@@ -283,7 +283,11 @@ class TradePage(ReportPage):
             QMessageBox.warning(
                 self,
                 tr("Вернуть в черновики"),
-                tr("Остались проведёнными: {n}\n\n{reasons}", n=len(result.failed), reasons=reasons),
+                tr(
+                    "Остались проведёнными: {n}\n\n{reasons}",
+                    n=len(result.failed),
+                    reasons=reasons,
+                ),
             )
 
     def _post_again(self, ids: list[int]) -> None:

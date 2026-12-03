@@ -10,6 +10,7 @@ from decimal import Decimal
 from modern_gl.domain import quantity
 from modern_gl.domain.accounts import (
     COST_OF_SALES,
+    DEFERRED_OUTPUT_VAT,
     INCOMING_CONTRIBUTION,
     INCOMING_GIFT,
     INCOMING_PRODUCTION,
@@ -36,6 +37,7 @@ SALE_ROLE_NAMES = {
     COST_OF_SALES: "Себестоимость продаж",
     OUTPUT_VAT: N_("НДС к уплате"),
     SALES_VAT: N_("НДС начисляется со счёта"),
+    DEFERRED_OUTPUT_VAT: N_("НДС продаж до оплаты"),
 }
 # of them, those a stock account may have of its own (D210)
 SALE_ACCOUNT_ROLES = (SALES_REVENUE, COST_OF_SALES)

@@ -9,6 +9,7 @@ from collections.abc import Collection, Mapping
 
 from modern_gl.application.inventory.model import SALE_ACCOUNT_ROLES, SALE_RETURN
 from modern_gl.application.inventory.rebuild import RebuildCommands
+from modern_gl.domain.accounts import DEFERRED_OUTPUT_VAT
 from modern_gl.domain.errors import ValidationError
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import transaction
@@ -30,6 +31,35 @@ class SaleAccountCommands(RebuildCommands):
             ]
             if changed:
                 self._repost_sales(company_id, changed)
+
+    def set_deferred_output_vat(self, company_id: int, account_id: int | None) -> None:
+        """The account a sale's ƏDV waits on until the money comes (the tax is owed by
+        the receipt, D142); None — straight to the ƏDV to pay again. The sales with ƏDV
+        of the open period are posted again on it — all of it or nothing."""
+        with transaction(self.conn):
+            if self.ledger.account_role(company_id, DEFERRED_OUTPUT_VAT) == account_id:
+                return
+            if account_id is not None:
+                account = self._account(company_id, account_id)
+                if {"item", "warehouse"} <= set(self._account_kind_codes(company_id, account)):
+                    raise ValidationError(
+                        tr(
+                            "счёт {code} — счёт запасов: НДС продаж на нём не ждёт",
+                            code=account["code"] or account["name"],
+                        )
+                    )
+            self.ledger.set_account_role(company_id, DEFERRED_OUTPUT_VAT, account_id)
+            closed = self._company(company_id)["closed_through"] or ""
+            first = self.conn.execute(
+                "SELECT MIN(d.doc_date) AS day FROM inventory_lines l "
+                "JOIN inventory_documents d ON d.company_id = l.company_id "
+                "AND d.id = l.document_id "
+                "WHERE l.company_id = ? AND l.vat_amount > 0 AND d.status = 'posted' "
+                "AND d.doc_type IN ('sale', ?) AND d.doc_date > ?",
+                (company_id, SALE_RETURN, closed),
+            ).fetchone()["day"]
+            if first is not None:
+                self.rebuild_postings(company_id, first)
 
     def _set_sale_account(
         self, company_id: int, stock_account_id: int, role: str, account_id: int | None

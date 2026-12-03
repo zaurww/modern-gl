@@ -19,7 +19,7 @@ from collections import defaultdict
 from datetime import date
 
 from modern_gl.application.books import COMMON, FROM, book_params, docs_cte
-from modern_gl.domain.accounts import DEFERRED_TAX_TYPES
+from modern_gl.domain.accounts import DEFERRED_OUTPUT_VAT, DEFERRED_TAX_TYPES, OUTPUT_VAT
 from modern_gl.domain.period_input import Period
 from modern_gl.i18n import N_, tr
 from modern_gl.infrastructure.db import Connection, Row
@@ -250,8 +250,8 @@ def _turnovers(
     output_vat = {
         r["account_id"]
         for r in conn.execute(
-            "SELECT account_id FROM account_roles WHERE company_id = ? AND role = 'output_vat'",
-            (company_id,),
+            "SELECT account_id FROM account_roles WHERE company_id = ? AND role IN (?, ?)",
+            (company_id, OUTPUT_VAT, DEFERRED_OUTPUT_VAT),  # where the ƏDV of sales goes
         )
     }
     result: Legs = defaultdict(int)

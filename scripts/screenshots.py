@@ -537,6 +537,9 @@ def main() -> None:
     purchases.table.horizontalHeader().sectionClicked.emit(total)
     shot("8c0b_purchases_sorted")  # by the total, the largest first
     purchases.table.horizontalHeader().sectionClicked.emit(total)
+    purchases.table.selectAll()  # marked: the drafts to post, the posted ones to take back
+    shot("8c0c_purchases_marked")
+    purchases.table.clearSelection()
     win.open_inventory_document(waiting)
     shot("8c10_purchase_awaiting")
     win.show_place(("home",))

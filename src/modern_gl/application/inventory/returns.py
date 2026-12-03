@@ -37,7 +37,6 @@ from modern_gl.domain.accounts import (
     COST_OF_SALES,
     FX_GAIN,
     FX_LOSS,
-    OUTPUT_VAT,
     SALES_REVENUE,
 )
 from modern_gl.domain.dates import ru_date
@@ -460,7 +459,7 @@ class ReturnCommands(SaleCommands):
             totals[key] = totals.get(key, 0) + line["vat_amount"]
         if not totals:
             return []
-        vat_id = self._sale_account(company_id, OUTPUT_VAT)
+        vat_id = self._output_vat_account(company_id)
         return [
             PostingInput(
                 vat_id, credit_id, money(amount), self._by_kind(company_id, vat_id, customer),

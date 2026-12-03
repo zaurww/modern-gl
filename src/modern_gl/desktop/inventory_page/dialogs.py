@@ -24,7 +24,12 @@ from modern_gl.application.inventory import (
 )
 from modern_gl.desktop.session import Session
 from modern_gl.desktop.theme import fonts
-from modern_gl.domain.accounts import BATCH_EXPENSES_ACCOUNT, INPUT_VAT, SALES_VAT
+from modern_gl.domain.accounts import (
+    BATCH_EXPENSES_ACCOUNT,
+    DEFERRED_OUTPUT_VAT,
+    INPUT_VAT,
+    SALES_VAT,
+)
 from modern_gl.domain.errors import LedgerError
 from modern_gl.i18n import N_, tr
 from modern_gl.reporting.inventory import (
@@ -38,6 +43,11 @@ from modern_gl.reporting.inventory import (
     warehouse_choices,
 )
 
+# what an empty choice of a sale's account means, where it is not «not chosen»
+SALE_ROLE_EMPTY = {
+    SALES_VAT: N_("— счёт покупателя —"),
+    DEFERRED_OUTPUT_VAT: N_("— сразу в «НДС к уплате» —"),
+}
 FIRST_WAREHOUSE = "Основной склад"  # made with the first item of a company without one
 
 
@@ -233,7 +243,7 @@ class InventorySettingsDialog(QDialog):
         self.sale_roles = {
             role: self._account_list(
                 role,
-                tr("— счёт покупателя —") if role == SALES_VAT else tr("— не указан —"),
+                tr(SALE_ROLE_EMPTY.get(role, N_("— не указан —"))),
                 width=18 if role in SALE_ACCOUNT_ROLES else 28,
             )
             for role in SALE_ROLE_NAMES
@@ -242,6 +252,11 @@ class InventorySettingsDialog(QDialog):
         for role, combo in self.sale_roles.items():
             if role not in SALE_ACCOUNT_ROLES:  # those are in the table above
                 form.addRow(tr(SALE_ROLE_NAMES[role]), combo)
+        form.addRow(
+            self._hint(
+                N_("ƏDV по оплате: продажа — Кт этот счёт; в «НДС к уплате» — когда пришли деньги.")
+            )
+        )
         self._build_incoming(form)
         form.addRow(
             self._hint(
@@ -335,13 +350,16 @@ class InventorySettingsDialog(QDialog):
                 **self.sale_roles,
                 **self.incoming_roles,
             }
+            waiting = roles.pop(DEFERRED_OUTPUT_VAT)  # the warehouse's: sales post again
             for role, combo in roles.items():
                 if combo.currentData() != self.s.ledger.account_role(self.s.company_id, role):
                     self.s.ledger.set_account_role(self.s.company_id, role, combo.currentData())
-            Inventory(self.s.conn, actor=self.s.ledger.actor).set_sale_accounts(
+            inventory = Inventory(self.s.conn, actor=self.s.ledger.actor)
+            inventory.set_sale_accounts(
                 self.s.company_id,
                 {key: combo.currentData() for key, combo in self.sale_accounts.items()},
             )
+            inventory.set_deferred_output_vat(self.s.company_id, waiting.currentData())
         except LedgerError as exc:
             QMessageBox.warning(self, tr("Настройки склада"), str(exc))
             return
