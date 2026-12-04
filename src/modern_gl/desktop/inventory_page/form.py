@@ -23,6 +23,7 @@ from modern_gl.desktop.inventory_page.unused_items import delete_unused_items
 from modern_gl.desktop.page import PageWidget
 from modern_gl.desktop.preferences import prefs
 from modern_gl.desktop.session import Session
+from modern_gl.desktop.status_filter import StatusFilter
 from modern_gl.desktop.theme import fonts
 from modern_gl.desktop.widgets import (
     PageHeader,
@@ -181,6 +182,9 @@ class InventoryForm(PageWidget):
         self.document_kind = QComboBox()  # with «Документы»; filled by `_show_documents`
         self.document_kind.currentIndexChanged.connect(lambda _index: self._show_documents())
         bar.addWidget(self.document_kind)
+        self.document_status = StatusFilter()  # with «Документы» too
+        self.document_status.changed.connect(self._show_documents)
+        bar.addWidget(self.document_status)
         self.below_title = QLabel()  # «Printer kartrici 85A · Mərkəzi anbar»
         self.below_title.setFont(fonts().heading)
         keep_room = self.below_title.sizePolicy()
@@ -205,6 +209,7 @@ class InventoryForm(PageWidget):
         self.remove.setVisible(documents and not self.s.read_only)
         self.below_title.setVisible(not documents)
         self.document_kind.setVisible(documents)
+        self.document_status.setVisible(documents)
 
     def title(self) -> str:
         return tr("Склад")

@@ -45,6 +45,7 @@ from modern_gl.desktop.quick_entry_bar import QuickEntryBar
 from modern_gl.desktop.reason_dialog import confirm_delete
 from modern_gl.desktop.session import Session
 from modern_gl.desktop.shortcuts import bind
+from modern_gl.desktop.status_filter import StatusFilter
 from modern_gl.desktop.theme import P
 from modern_gl.desktop.widgets import (
     EmptyState,
@@ -264,6 +265,9 @@ class JournalPage(PageWidget):
         self.search.setPlaceholderText(tr("Поиск по содержанию или номеру   Ctrl+F"))
         self.search.setClearButtonEnabled(True)
         self.header.add_action(self.search)
+        self.status_filter = StatusFilter()
+        self.status_filter.changed.connect(self.refresh)
+        self.header.add_action(self.status_filter)
         self.year: int | None = None  # the year shown; None — every year
         self.all_years = False
         self.years: list[int] = []
@@ -323,13 +327,13 @@ class JournalPage(PageWidget):
         current = select_id or self._current_id()
         cid, wanted, every = self.s.company_id, self.year, self.all_years
         working_year, text = self.s.working_date.year, self.search.text()
-        books = tuple(self.model.layer_names.items())
+        books, status = tuple(self.model.layer_names.items()), self.status_filter.wanted
 
         def read(conn: Connection) -> JournalData:
             years = document_years(conn, cid)
             asked = document_year(conn, cid, select_id) if select_id else None
             year = None if every else shown_year(years, asked or wanted, working_year)
-            f = JournalFilter(cid, *year_bounds(year), text, books)
+            f = JournalFilter(cid, *year_bounds(year), text, books, status)
             key = document_key(conn, cid, current) if current else None
             before = documents_before(conn, f, key, including=True)
             after = documents_after(conn, f, key) if key else Rows([], False)
@@ -384,7 +388,7 @@ class JournalPage(PageWidget):
         self.year_button.setVisible(len(data.years) > 1 or self.all_years)
         self.model.set_docs(data)
         self.table.setColumnHidden(AUTHOR, not self.model.several_authors())
-        searched = bool(self.search.text().strip())
+        searched = bool(self.search.text().strip()) or data.filter.status is not None
         self.stack.setCurrentWidget(self.table if self.model.docs or searched else self.empty)
         row = next((i for i, d in enumerate(self.model.docs) if d.id == current), None)
         if row is None:

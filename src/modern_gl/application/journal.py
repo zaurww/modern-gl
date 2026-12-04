@@ -27,6 +27,7 @@ class JournalFilter:
     date_to: str | None = None
     text: str = ""  # searched as the journal shows it: memo, number, date, sum, book, status
     layer_names: tuple[tuple[str, str], ...] = ()  # (code, name) of the company's books
+    status: str | None = None  # "draft" or "posted" only; None — every document
 
 
 @dataclass(frozen=True)
@@ -87,6 +88,9 @@ def _rows(
         sign, (key_date, key_number) = bound
         params |= {"key_date": key_date, "key_number": key_number}
         where.append(f"(d.doc_date, d.number) {sign} (:key_date, :key_number)")
+    if f.status:
+        where.append("d.status = :status")
+        params["status"] = f.status
     if text := fold(f.text.strip()):
         where.append(_search(f, text, params))
     rows = conn.execute(

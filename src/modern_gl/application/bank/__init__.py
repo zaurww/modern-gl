@@ -26,6 +26,7 @@ from modern_gl.application.bank.advances import (
     counterparty_balance,
     payment_lines,
 )
+from modern_gl.application.bank.batch_commands import BankBatchCommands, BulkPosted
 from modern_gl.application.bank.check_commands import BankCheckCommands
 from modern_gl.application.bank.customs_payment import CustomsPayment, CustomsPaymentCommands
 from modern_gl.application.bank.file_commands import BankFileCommands
@@ -81,7 +82,7 @@ from modern_gl.application.bank.statements import (
 )
 
 
-class BankModule(CustomsPaymentCommands, BankFileCommands, BankCheckCommands):
+class BankModule(CustomsPaymentCommands, BankFileCommands, BankCheckCommands, BankBatchCommands):
     """The bank's write scenarios (D47, D78, D112, D146): one object per ledger,
     `ledger.bank`."""
 
@@ -121,6 +122,7 @@ __all__ = [
     "BankOperationInput",
     "BankPlace",
     "BankStatement",
+    "BulkPosted",
     "CustomsPayment",
     "Statement",
     "StatementLine",

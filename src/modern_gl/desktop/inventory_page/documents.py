@@ -47,9 +47,12 @@ class DocumentsPart(InventoryForm):
         conn, company_id = self.s.conn, self.s.company_id
         kind = self._fill_document_kinds()
         latest = list_inventory_documents(conn, company_id)
-        documents = (
-            latest if kind is None else list_inventory_documents(conn, company_id, None, kind)
-        )
+        status = self.document_status.wanted
+        documents = latest
+        if kind is not None or status is not None:  # all of the kind; of a status — the latest
+            documents = list_inventory_documents(
+                conn, company_id, None if kind else 100, kind, status
+            )
         drafts = sum(d.status != "posted" for d in latest)
         self.documents_button.setText(
             tr("Документы · черновиков: {n}", n=drafts) if drafts else tr("Документы")

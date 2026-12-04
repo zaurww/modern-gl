@@ -25,6 +25,7 @@ from modern_gl.desktop.eqaime_reconciliation_page import EqaimeReconciliationDia
 from modern_gl.desktop.reports_page import Column, ReportPage, ReportParams
 from modern_gl.desktop.session import Session
 from modern_gl.desktop.shortcuts import bind
+from modern_gl.desktop.status_filter import StatusFilter
 from modern_gl.desktop.table_sort import sortable
 from modern_gl.desktop.widgets import (
     EmptyState,
@@ -111,6 +112,9 @@ class TradePage(ReportPage):
         )
         self.search.textChanged.connect(lambda _text: self.refresh())
         self.header.add_action(self.search)
+        self.status_filter = StatusFilter()
+        self.status_filter.changed.connect(self.refresh)
+        self.header.add_action(self.status_filter)
         # drafts of one supplier are booked alike: filter them, post them at once (D73)
         self.post_button = button("", "flat")
         self.post_button.setToolTip(
@@ -168,6 +172,7 @@ class TradePage(ReportPage):
     def build(self) -> None:
         period = (self.params.date_from.isoformat(), self.params.date_to.isoformat())
         rows = trade_documents(self.s.conn, self.s.company_id, self.kind.doc_type, period=period)
+        rows = [r for r in rows if self.status_filter.keeps(r.status)]
         if self.search.text().strip():  # «qaralama» / «черновик» — the drafts only
             keep = word_filter(self.search.text())
             rows = [
@@ -210,6 +215,11 @@ class TradePage(ReportPage):
         total = sum(r.total for r in rows if r.status == "posted")
         self.footer.setText(tr(self.kind.footer, total=format_minor(total)))
         self._show_post_button()
+
+    def _shown(self) -> None:
+        super()._shown()
+        if self.search.text().strip() or self.status_filter.wanted:
+            self.stack.setCurrentWidget(self.table)  # nothing found: not «none yet»
 
     def drafts_to_post(self) -> list[TradeDocument]:
         """The drafts among the selected rows when several are selected, else all the

@@ -55,6 +55,7 @@ from modern_gl.desktop.bank_page.reconcile import ReconcileBar
 from modern_gl.desktop.period_field import PeriodField
 from modern_gl.desktop.session import Session
 from modern_gl.desktop.shortcuts import bind
+from modern_gl.desktop.status_filter import StatusFilter
 from modern_gl.desktop.widgets import (
     EmptyState,
     button,
@@ -125,6 +126,7 @@ class BankPage(BankActions):
             self.stack.addWidget(empty)
         bind(self.table, "delete", self.delete_selected)  # the marked lines
         bind(self.table, "check_row", self.check_selected)
+        self.table.selectionModel().selectionChanged.connect(lambda *_: self.show_post_button())
         # an account or a statement opens with one click: the lists are the way in
         self.table.clicked.connect(self._clicked)
         bind(self, "up", self.up)
@@ -147,7 +149,14 @@ class BankPage(BankActions):
         self.previous.clicked.connect(lambda: self.step(-1))
         self.following = icon_button("forward", tr("Следующая выписка") + " (Alt+→)")
         self.following.clicked.connect(lambda: self.step(1))
+        self.status_filter = StatusFilter()  # of the lines: all, the drafts, the posted
+        self.status_filter.changed.connect(self.refresh)
+        # the marked drafts posted at once: a day's payments looked through in the list
+        self.post_button = button("", "flat", tr("Отмеченные черновики (Ctrl, Shift) — провести"))
+        self.post_button.clicked.connect(self.post_selected)
         for control in (
+            self.status_filter,
+            self.post_button,
             self.previous,
             self.following,
             self.new_account_button,
@@ -342,8 +351,11 @@ class BankPage(BankActions):
 
     def _shown(self) -> None:
         super()._shown()
-        if not self.model.rows:
+        cut = self.lines_shown() and self.status_filter.wanted  # none of the status: not «no lines»
+        if not self.model.rows and not cut:
             self.stack.setCurrentWidget(self.empty_states[self.level])
+        elif cut:
+            self.stack.setCurrentWidget(self.table)
         self._show_level()
         if self._start_entry and self.level == STATEMENT:
             self.entry.start()
@@ -376,9 +388,7 @@ class BankPage(BankActions):
         assert account is not None
         self.model.bands = True
         if self.view == LINES:
-            self.model.set(
-                line_columns(True), lines.lines, muted=lambda r: r.status != "draft" and r.checked
-            )
+            self.model.set(line_columns(True), self._of_status(lines), muted=done)
         else:
             first, last = self.period_dates()
             shown = [s for s in self.statements if s.date_from <= last and s.date_to >= first]
@@ -401,7 +411,7 @@ class BankPage(BankActions):
         self.model.bands = True
         self.model.set(
             line_columns(s.date_from != s.date_to),
-            lines.lines,
+            self._of_status(lines),
             muted=done,
         )
         self.header.title.setText(period_text(s))
@@ -412,6 +422,10 @@ class BankPage(BankActions):
         self.header.subtitle.setText(about)
         self.reconcile.show_statement(s, account.place.is_cash)
         self.entry.show_for(account.place, s.date_from, s.date_to, self.amount_mode())
+
+    def _of_status(self, lines: Statement) -> list[StatementLine]:
+        """The lines the status chosen keeps (the balance stays each line's own)."""
+        return [line for line in lines.lines if self.status_filter.keeps(line.status)]
 
     def _show_level(self) -> None:
         level, writes = self.level, not self.s.read_only  # viewing only (D80): nothing new
@@ -430,6 +444,8 @@ class BankPage(BankActions):
             if self.lines_shown()
             else QAbstractItemView.SelectionMode.SingleSelection
         )
+        self.status_filter.setVisible(self.lines_shown())
+        self.show_post_button()
         self.bar_box.setVisible(level == JOURNAL)
         self.footer.setVisible(level != STATEMENT and bool(self.footer.text()))
         if level == JOURNAL:

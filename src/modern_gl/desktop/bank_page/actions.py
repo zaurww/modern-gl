@@ -9,13 +9,14 @@ from collections.abc import Callable, Sequence
 from datetime import date, timedelta
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QDialog, QFileDialog, QMenu, QMessageBox, QWidget
+from PySide6.QtWidgets import QDialog, QFileDialog, QMenu, QMessageBox, QPushButton, QWidget
 
 from modern_gl.application.bank import (
     BankAccount,
     BankOperationInput,
     BankPlace,
     BankStatement,
+    BulkPosted,
     StatementLine,
     transfer_targets,
 )
@@ -50,6 +51,11 @@ def next_workday(day: str) -> str:
     return d.isoformat()
 
 
+def reasons(result: BulkPosted) -> str:
+    """«№163: строка 1: не указан счёт» — a line for each operation left as it was."""
+    return "\n".join(f"№{number}: {why}" for number, why in result.failed)
+
+
 def edit_bank_account(session: Session, account: BankAccount, parent: QWidget) -> bool:
     """The window of an account's details; True — saved."""
     return BankAccountDialog(session, account, parent).exec() == QDialog.DialogCode.Accepted
@@ -65,6 +71,7 @@ class BankActions(ReportPage):
     statements: list[BankStatement]
     portal_sign_in: Callable[..., str | None] | None  # tests: a token
     _amount_mode: str | None
+    post_button: QPushButton  # «Провести: N» of the marked drafts
     _start_entry: bool  # the cursor to the entry line once the statement is shown
 
     @property
@@ -123,6 +130,7 @@ class BankActions(ReportPage):
         if self.level == JOURNAL:
             items.append((tr("Выписка за период…"), self.new_period))
         if self.lines_shown():
+            items.append((tr("Провести отмеченные"), self.post_selected))
             items.append((tr("Перенести отмеченные на другой счёт…"), self.move_selected))
             items.append((tr("Сменить счёт у отмеченных…"), self.change_account_selected))
             items.append((tr("Удалить отмеченные…  Del"), self.delete_selected))
@@ -423,6 +431,66 @@ class BankActions(ReportPage):
         if n:
             self.s.notify(tr("Не проверено: {n}", n=n) if checked else tr("Проверено: {n}", n=n))
         self.refresh()
+
+    def marked_drafts(self) -> int:
+        """How many of the marked lines are draft bank operations."""
+        rows = {i.row() for i in self.table.selectionModel().selectedRows()}
+        lines = [self.model.rows[r] for r in rows if r < len(self.model.rows)]
+        return sum(
+            isinstance(x, StatementLine) and x.status == "draft" and x.kind != "conversion"
+            for x in lines
+        )
+
+    def show_post_button(self) -> None:
+        """«Провести: N» — when several lines are marked and drafts are among them (one
+        line is only the cursor: it opens and is posted there, or from «⋯»)."""
+        several = len(self.table.selectionModel().selectedRows()) > 1
+        n = self.marked_drafts() if several and self.lines_shown() else 0
+        self.post_button.setText(tr("Провести: {n}", n=n))
+        self.post_button.setVisible(n > 0 and not self.s.read_only)
+
+    def post_selected(self) -> None:
+        """The marked drafts posted at once as they are, each on its own: one that cannot
+        post stays a draft and says why; «Undo» makes them drafts again."""
+        if self.s.read_only or not self.lines_shown():
+            return
+        operations, _others = self.marked()
+        result = self.s.ledger.bank.post_bank_operations(self.s.company_id, operations)
+        self.refresh()
+        if not result.posted and not result.failed:
+            self.s.notify(tr("Отметьте черновики банковских операций (Ctrl или Shift + щелчок)"))
+            return
+        text = tr("Проведено: {n}", n=len(result.posted))
+        if result.posted:
+            self.s.notify_undoable(text, lambda: self._unpost_posted(result))
+        else:
+            self.s.notify(text)
+        if result.failed:
+            QMessageBox.warning(
+                self,
+                tr("Провести"),
+                tr(
+                    "Остались черновиками: {n}\n\n{reasons}",
+                    n=len(result.failed),
+                    reasons=reasons(result),
+                ),
+            )
+
+    def _unpost_posted(self, done: BulkPosted) -> None:
+        """«Undo» of the batch: what it posted is drafts again, with the notes it had."""
+        back = self.s.ledger.bank.unpost_bank_operations(self.s.company_id, done.posted, done.notes)
+        self.refresh()
+        self.s.notify(tr("Возвращено в черновики: {n}", n=len(back.posted)))
+        if back.failed:
+            QMessageBox.warning(
+                self,
+                tr("Вернуть в черновики"),
+                tr(
+                    "Остались проведёнными: {n}\n\n{reasons}",
+                    n=len(back.failed),
+                    reasons=reasons(back),
+                ),
+            )
 
     def delete_selected(self) -> None:
         """The marked lines deleted at once — loaded twice or by mistake: all of them or
