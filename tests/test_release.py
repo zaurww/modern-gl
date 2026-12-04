@@ -55,6 +55,18 @@ def test_the_build_files_agree():
     assert "workflow_dispatch" in workflow and 'tags: ["v*"]' in workflow
 
 
+def test_the_installer_stops_the_assistant_server_itself():
+    """0.1.24: «Setup was unable to automatically close all applications» — the AI
+    assistant's server (`modern-gl-mcp.exe`, started by the AI client) has no window, so
+    Inno's Restart Manager cannot close it; the setup stops the installed one before
+    looking for files in use — only the one in its own folder, not a run from the source."""
+    iss = (ROOT / "packaging" / "modern-gl.iss").read_text(encoding="utf-8")
+    code = iss.split("[Code]", 1)[1]
+    assert "function PrepareToInstall(var NeedsRestart: Boolean): String;" in code
+    assert "modern-gl-mcp" in code and "Stop-Process" in code
+    assert "{app}\\modern-gl-mcp.exe" in code, "только сервер из папки установки"
+
+
 def test_the_build_excludes_nothing_the_program_imports():
     """0.1.1 excluded QtWebEngine for size — and the portal window crashed at the colleague's."""
     spec = (ROOT / "packaging" / "modern-gl.spec").read_text(encoding="utf-8")

@@ -50,3 +50,24 @@ Name: "{autodesktop}\Modern GL"; Filename: "{app}\modern-gl.exe"; Tasks: desktop
 
 [Run]
 Filename: "{app}\modern-gl.exe"; Description: "{cm:LaunchProgram,Modern GL}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+// The AI assistant's server (modern-gl-mcp.exe) is started by the AI client and has no
+// window: the Restart Manager behind CloseApplications cannot close it, and the setup stopped
+// with «unable to automatically close all applications» (0.1.24). It is stopped here, before
+// the setup looks for files in use — only the one of this folder, never a run from the
+// source; the AI client starts it again when it is next opened.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Server, Command: String;
+  ResultCode: Integer;
+begin
+  Result := '';
+  Server := ExpandConstant('{app}\modern-gl-mcp.exe');
+  StringChangeEx(Server, '''', '''''', True);
+  Command := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "' +
+    'Get-Process -Name modern-gl-mcp -ErrorAction SilentlyContinue | ' +
+    'Where-Object { $_.Path -eq ''' + Server + ''' } | ' +
+    'Stop-Process -Force -PassThru | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue"';
+  Exec('powershell.exe', Command, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
