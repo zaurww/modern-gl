@@ -290,7 +290,7 @@ def test_marked_lines_are_deleted_with_del(qtbot, bank, monkeypatch):
         enter(qtbot)
     assert len(operations(session)) == 2
     page.table.setFocus()
-    page.table.selectAll()
+    page.model.tick_all(True)
     qtbot.keyClick(page.table, Qt.Key.Key_Delete)
     assert operations(session) == []
     assert page.current is not None and page.current.closing == 1_000_000

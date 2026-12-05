@@ -1,4 +1,4 @@
-"""«Alış» / «Satış»: documents ticked in the list; a document named in its note."""
+"""Lists with ticks (purchases, sales, the bank, the journal); a document named in its note."""
 
 AZ = {
     "Провести черновики: {n}": "Qaralamaları keçir: {n}",
@@ -13,6 +13,11 @@ AZ = {
     ),
     "Отметьте проведённые документы галочкой": "Keçirilmiş sənədləri işarələyin",
     "Отметьте документы галочкой": "Sənədləri işarələyin",
+    "Отметьте строки банковских операций галочкой": "Bank əməliyyatlarının sətirlərini işarələyin",
+    "Отметьте черновики банковских операций галочкой": (
+        "Bank əməliyyatlarının qaralamalarını işarələyin"
+    ),
+    "Отмеченные галочкой черновики — провести": "İşarələnmiş qaralamaları keçir",
     "{title}: проведено": "{title}: keçirildi",
     "{title}: сохранено": "{title}: saxlanıldı",
     "{title}: удалено": "{title}: silindi",

@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 
 from modern_gl.desktop.preferences import prefs
 from modern_gl.desktop.theme import P, fonts
+from modern_gl.desktop.ticks import TICK_ROOM, TickHeader
 from modern_gl.domain.money import SCALE, format_minor, round_ratio
 from modern_gl.i18n import fold
 from modern_gl.reporting.reports import OsvRow
@@ -52,9 +53,6 @@ ROW_HEIGHT = 24
 SECTION_HEIGHT = 34  # a class header in the trial balance: air above it
 
 TOTAL_HEIGHT = 28
-
-TICK = 14  # px: the box of a tick with its border (theme: `QTableView::indicator`)
-TICK_ROOM = 22  # the box and the gap to the text after it
 
 
 @dataclass
@@ -229,6 +227,12 @@ class ReportModel(QAbstractTableModel):
         key = self.tick_key
         return [r for r in self.rows if key is not None and key(r) in self.ticked]
 
+    def ticks_on(self) -> bool:
+        return self.tick_key is not None
+
+    def tick_all(self, on: bool) -> None:
+        self.tick(self.rows, on)
+
     def all_ticked(self) -> bool:
         return bool(self.rows) and len(self.ticked_rows()) == len(self.rows)
 
@@ -343,7 +347,7 @@ def _grid_lines(painter: QPainter, rect: QRect, first: bool) -> None:
     painter.restore()
 
 
-class GroupHeader(QHeaderView):
+class GroupHeader(TickHeader):
     """Column captions; a group caption ("İlkin qalıq") stands over its Dt and Kt with
     no rule of its own (D127); with the grid, the captions are cells of it too. `held`
     — the mouse is down on it: a width changing now is the user's (`ReportTable`)."""
@@ -351,52 +355,23 @@ class GroupHeader(QHeaderView):
     released = Signal()
 
     def __init__(self, parent=None) -> None:
-        super().__init__(Qt.Orientation.Horizontal, parent)
+        super().__init__(parent)
         self.setHighlightSections(False)
         self.setSectionsClickable(False)
         self.held = False
-        self._ticking = False  # the mouse went down on the tick of the caption
-
-    def tick_rect(self) -> QRect | None:
-        """The tick in the first caption of a list with ticks: it ticks every row."""
-        model = self.model()
-        if not isinstance(model, ReportModel) or model.tick_key is None or not model.columns:
-            return None
-        band = self._band()
-        top = band + (self.height() - band - TICK) // 2
-        return QRect(self.sectionViewportPosition(0) + 11, top, TICK, TICK)
 
     def mousePressEvent(self, e: QMouseEvent) -> None:
-        box, model = self.tick_rect(), self.model()
-        if box is not None and box.adjusted(-6, -6, 6, 6).contains(e.position().toPoint()):
-            assert isinstance(model, ReportModel)
-            self._ticking = True  # not a sort by the column, not its edge dragged
-            model.tick(model.rows, not model.all_ticked())
+        if self.tick_pressed(e):
             return
         self.held = True
-        super().mousePressEvent(e)
+        QHeaderView.mousePressEvent(self, e)
 
     def mouseReleaseEvent(self, e: QMouseEvent) -> None:
-        if self._ticking:
-            self._ticking = False
+        if self.tick_released():
             return
-        super().mouseReleaseEvent(e)
+        QHeaderView.mouseReleaseEvent(self, e)
         self.held = False
         self.released.emit()
-
-    def _paint_tick(self, painter: QPainter, rect: QRect, box: QRect) -> None:
-        model, table = self.model(), self.parent()
-        assert isinstance(model, ReportModel) and isinstance(table, QTableView)
-        option = QStyleOptionViewItem()
-        option.rect = box
-        on = QStyle.StateFlag.State_On if model.all_ticked() else QStyle.StateFlag.State_Off
-        option.state = QStyle.StateFlag.State_Enabled | on
-        check = QStyle.PrimitiveElement.PE_IndicatorItemViewItemCheck
-        table.style().drawPrimitive(check, option, painter, table)
-        painter.save()  # the rule under the captions goes on under the tick
-        painter.setPen(QColor(P.hairline))
-        painter.drawLine(rect.left(), rect.bottom(), rect.left() + TICK_ROOM, rect.bottom())
-        painter.restore()
 
     def _columns(self) -> list[Column]:
         model = self.model()
@@ -421,10 +396,11 @@ class GroupHeader(QHeaderView):
         box = self.tick_rect() if logicalIndex == 0 else None
         room = TICK_ROOM if box is not None else 0
         painter.save()  # the style clips to what it is given
-        super().paintSection(painter, rect.adjusted(room, self._band(), -hang, 0), logicalIndex)
+        inner = rect.adjusted(room, self._band(), -hang, 0)
+        QHeaderView.paintSection(self, painter, inner, logicalIndex)
         painter.restore()
         if box is not None:
-            self._paint_tick(painter, rect, box)
+            self.paint_tick(painter, rect, box)
         if grid():
             # the rule between two groups goes up through their captions, the one
             # between Dt and Kt stops under the caption of the pair

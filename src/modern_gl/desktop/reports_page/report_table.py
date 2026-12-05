@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QEvent, QPoint, QSignalBlocker, Qt
+from PySide6.QtCore import QEvent, QSignalBlocker, Qt
 from PySide6.QtGui import QFontMetrics, QMouseEvent
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableView
 
@@ -15,12 +15,12 @@ from modern_gl.desktop.reports_page.table import (
     GROUP_GAP,
     NAME_MAX,
     ROW_HEIGHT,
-    TICK_ROOM,
     GroupHeader,
     ReportDelegate,
     ReportModel,
     fit_rows,
 )
+from modern_gl.desktop.ticks import TICK_ROOM, double_click_ticks
 
 SelectionMode = QAbstractItemView.SelectionMode
 NAME_MIN = 180  # px an account name keeps before it is cut in a narrow window
@@ -217,16 +217,8 @@ class ReportTable(QTableView):
         for i, width in fitted.items():
             self.setColumnWidth(i, width)
 
-    def on_tick(self, pos: QPoint) -> bool:
-        """Is `pos` on the tick of a row (a list with ticks)?"""
-        index = self.indexAt(pos)
-        if self.report.tick_key is None or not index.isValid() or index.column():
-            return False
-        return pos.x() - self.visualRect(index).left() <= TICK_ROOM + 8
-
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
-        """Two quick clicks on a tick are two ticks, not «open the document»."""
-        if self.on_tick(event.position().toPoint()):
+        if double_click_ticks(self, event):
             self.mousePressEvent(event)
             return
         super().mouseDoubleClickEvent(event)

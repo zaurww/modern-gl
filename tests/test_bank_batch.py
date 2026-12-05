@@ -14,6 +14,7 @@ from __future__ import annotations
 from datetime import date
 
 import pytest
+from PySide6.QtCore import Qt
 
 from modern_gl.application.bank import (
     OUT,
@@ -26,6 +27,7 @@ from modern_gl.application.bank import (
 )
 from modern_gl.application.catalog import Catalog
 from modern_gl.desktop.bank_page import BankPage
+from modern_gl.desktop.bank_page.actions import ACCOUNTS
 from modern_gl.desktop.session import Session
 from modern_gl.desktop.status_filter import ALL, DRAFTS, POSTED
 from modern_gl.i18n import tr
@@ -133,8 +135,9 @@ def test_the_page_posts_the_marked_drafts_and_undoes(qtbot, bank, drafts):
     page = lines_page(qtbot, bank)
     # 01.03 opening document, then the four of the test
     assert statuses(page) == ["posted", "posted", "draft", "draft", "draft"]
-    assert page.post_button.isHidden()  # one line is only the cursor
     page.table.selectAll()
+    assert page.post_button.isHidden()  # selected lines are not marked: the ticks are
+    page.model.tick_all(True)
     assert not page.post_button.isHidden()
     assert page.post_button.text() == tr("Провести: {n}", n=3)
     page.post_button.click()
@@ -168,3 +171,22 @@ def test_a_statement_with_none_of_the_status_is_not_called_empty(qtbot, bank):
     assert page.model.rows == [] and page.stack.currentWidget() is page.table
     st = statement(bank.conn, bank.company_id, place(bank), "2026-03-01", "2026-03-31")
     assert len(st.lines) == 2  # they are there, only not shown
+
+
+def test_one_ticked_draft_is_posted_alone(qtbot, bank, drafts):
+    """A tick on one draft: «Провести: 1» posts it, the other two stay drafts (one
+    selected row was «only the cursor», and a single draft could not be posted from the
+    list). The lists above the lines — accounts, statements — have no ticks."""
+    bank.notify = lambda text: None
+    bank.notify_undo = lambda text, back: None
+    page = lines_page(qtbot, bank)
+    row = statuses(page).index("draft")
+    index = page.model.index(row, 0)
+    assert index.data(Qt.ItemDataRole.CheckStateRole) == Qt.CheckState.Unchecked
+    page.model.setData(index, Qt.CheckState.Checked, Qt.ItemDataRole.CheckStateRole)
+    assert page.post_button.text() == tr("Провести: {n}", n=1)
+    page.post_button.click()
+    assert statuses(page).count("draft") == 2
+    assert page.model.ticked == set() and page.post_button.isHidden()
+    page.go(ACCOUNTS)
+    assert page.model.tick_key is None

@@ -7,10 +7,11 @@ with one: it is a way through its levels, D132)."""
 from __future__ import annotations
 
 from PySide6.QtCore import QAbstractItemModel, QSortFilterProxyModel, Qt
-from PySide6.QtGui import QFontMetrics, QKeyEvent
+from PySide6.QtGui import QFontMetrics, QKeyEvent, QMouseEvent
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableView, QTreeWidget
 
 from modern_gl.desktop.reports_page.table import Column, ReportModel
+from modern_gl.desktop.ticks import TickHeader, double_click_ticks
 
 SelectionMode = QAbstractItemView.SelectionMode
 
@@ -28,9 +29,12 @@ class ListTable(QTableView):
         fill: int | None = None,
         wrap: bool = True,
         selection: SelectionMode = SelectionMode.SingleSelection,
+        ticks: bool = False,
     ) -> None:
         super().__init__()
         self.setObjectName("list")
+        if ticks:  # rows marked by a tick: the caption of the first column ticks them all
+            self.setHorizontalHeader(TickHeader(self))
         self.fill = fill
         self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.setSelectionMode(selection)
@@ -80,6 +84,12 @@ class ListTable(QTableView):
                 self.resizeColumnToContents(i)
                 if i in amounts:  # room for the ")" of a minus, as in a report
                     self.setColumnWidth(i, self.columnWidth(i) + paren)
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        if double_click_ticks(self, event):
+            self.mousePressEvent(event)
+            return
+        super().mouseDoubleClickEvent(event)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         """Enter opens the row as a double click does (a page's own Enter comes first)."""

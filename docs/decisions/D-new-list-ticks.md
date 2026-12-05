@@ -1,4 +1,4 @@
-# D-new — Документы в «Alış» / «Satış» отмечаются галочкой, а не выделением
+# D-new — Строки списков отмечаются галочкой, а не выделением
 Статус: принято (уточняет D73, D87)
 Дата: 2026-12-05
 
@@ -17,12 +17,14 @@
   отмеченных. «⋯ → вернуть / удалить», Del — отмеченные, без галочек — строка под курсором.
 - Галочка строки, ушедшей из списка, снимается: невидимое не проводится. После действия
   галочки снимаются. В просмотре (D80) их нет.
+- Так же — строки банка (выписка, «Все операции»; Пробел там — «проверено») и журнал
+  («Сменить счёт у отмеченных»; «все» — прочитанные страницы), по словам «сделай так же».
 - Сообщение о проведении, сохранении, удалении называет документ его именем (D213):
   «Alış №179: keçirildi», а не «складской документ».
 
 ## Последствия
-`desktop/reports_page/table.py` (`ReportModel.tick_key`, `tick`, галочка в `GroupHeader`),
-`report_table.py` (`on_tick`), `desktop/trade_page.py`,
-`application/document_kinds.py` (`document_done`), `i18n_az/list_ticks.py`;
-`tests/test_trade_batch.py`, `tests/test_document_kinds_done.py`.
-Не сделано: банк и журнал отмечают по-прежнему выделением (Ctrl, Shift).
+`desktop/ticks.py` (`TickHeader` — галочка в подписи, `on_tick`, `bind_space`),
+`reports_page/table.py` (`ReportModel.tick_key`, `tick`), `list_table.py` (`ticks=True`),
+`trade_page.py`, `bank_page/`, `journal_page.py`, `application/document_kinds.py`
+(`document_done`), `i18n_az/list_ticks.py`; тесты — `test_trade_batch.py`,
+`test_bank_batch.py`, `test_journal_account.py`, `test_document_kinds_done.py`.

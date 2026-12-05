@@ -9,8 +9,4 @@ AZ: dict[str, str] = {
     ),
     "Провести: {n}": "Keçir: {n}",
     "Провести отмеченные": "Seçilənləri keçir",
-    "Отмеченные черновики (Ctrl, Shift) — провести": ("Seçilən qaralamaları (Ctrl, Shift) keçir"),
-    "Отметьте черновики банковских операций (Ctrl или Shift + щелчок)": (
-        "Bank əməliyyatlarının qaralamalarını seçin (Ctrl və ya Shift + klik)"
-    ),
 }

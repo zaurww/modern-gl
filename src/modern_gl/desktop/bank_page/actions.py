@@ -367,11 +367,17 @@ class BankActions(ReportPage):
         """A statement, or all the lines of the account's period: lines to mark."""
         return self.level == STATEMENT or (self.level == JOURNAL and self.view == LINES)
 
+    def marked_lines(self) -> list[StatementLine]:
+        """The ticked lines; without ticks, the one under the cursor."""
+        if not self.lines_shown():
+            return []
+        row = self.current_row()
+        return self.model.ticked_rows() or ([row] if isinstance(row, StatementLine) else [])
+
     def marked(self) -> tuple[list[int], int]:
-        """The bank operations of the marked lines (Ctrl or Shift + click), and how many
-        marked lines are other documents (a conversion, a journal entry)."""
-        rows = {i.row() for i in self.table.selectionModel().selectedRows()}
-        docs = [self.model.rows[r].document_id for r in sorted(rows)]
+        """The bank operations of the marked lines, and how many marked lines are other
+        documents (a conversion, a journal entry)."""
+        docs = list(dict.fromkeys(line.document_id for line in self.marked_lines()))
         owners = [document_owner(self.s.conn, self.s.company_id, d) for d in docs]
         operations = [o.id for o in owners if o is not None and o.module == "bank"]
         return operations, len(docs) - len(operations)
@@ -383,7 +389,7 @@ class BankActions(ReportPage):
         operations, _others = self.marked()
         conn, cid = self.s.conn, self.s.company_id
         if place is None or not operations:
-            self.s.notify(tr("Отметьте строки банковских операций (Ctrl или Shift + щелчок)"))
+            self.s.notify(tr("Отметьте строки банковских операций галочкой"))
             return
         target = self.choose_place(transfer_targets(conn, cid, place.key, place.currency_id))
         if target is None:
@@ -396,13 +402,14 @@ class BankActions(ReportPage):
             self.s.notify(str(e))
             return
         self.s.notify(tr("Перенесено на {name}: {n}", name=target.name, n=len(operations)))
+        self.model.ticked.clear()
         self.refresh()
 
     def change_account_selected(self) -> None:
         """The marked lines' account (a fee on 80) changed to another one (26)."""
         operations, _others = self.marked()
         if not operations:
-            self.s.notify(tr("Отметьте строки банковских операций (Ctrl или Shift + щелчок)"))
+            self.s.notify(tr("Отметьте строки банковских операций галочкой"))
             return
         dialog = ChangeAccountDialog(self.s, operations, self)
         if dialog.exec() != QDialog.DialogCode.Accepted or (chosen := dialog.chosen()) is None:
@@ -413,6 +420,7 @@ class BankActions(ReportPage):
             self.s.notify(str(e))
             return
         self.s.notify(tr("Счёт сменён у операций: {n}", n=n))
+        self.model.ticked.clear()
         self.refresh()
 
     def check_selected(self) -> None:
@@ -423,29 +431,24 @@ class BankActions(ReportPage):
         operations, _others = self.marked()
         if not operations:
             return
-        rows = {i.row() for i in self.table.selectionModel().selectedRows()}
-        checked = all(
-            self.model.rows[r].checked for r in rows if self.model.rows[r].status != "draft"
-        )
+        checked = all(x.checked for x in self.marked_lines() if x.status != "draft")
         n = self.s.ledger.bank.mark_checked(self.s.company_id, operations, not checked)
         if n:
             self.s.notify(tr("Не проверено: {n}", n=n) if checked else tr("Проверено: {n}", n=n))
         self.refresh()
 
     def marked_drafts(self) -> int:
-        """How many of the marked lines are draft bank operations."""
-        rows = {i.row() for i in self.table.selectionModel().selectedRows()}
-        lines = [self.model.rows[r] for r in rows if r < len(self.model.rows)]
+        """How many of the ticked lines are draft bank operations."""
+        lines = self.model.ticked_rows() if self.lines_shown() else []
         return sum(
             isinstance(x, StatementLine) and x.status == "draft" and x.kind != "conversion"
             for x in lines
         )
 
     def show_post_button(self) -> None:
-        """«Провести: N» — when several lines are marked and drafts are among them (one
-        line is only the cursor: it opens and is posted there, or from «⋯»)."""
-        several = len(self.table.selectionModel().selectedRows()) > 1
-        n = self.marked_drafts() if several and self.lines_shown() else 0
+        """«Провести: N» — the drafts among the ticked lines (without ticks a line is
+        only the cursor: it opens and is posted there, or from «⋯»)."""
+        n = self.marked_drafts()
         self.post_button.setText(tr("Провести: {n}", n=n))
         self.post_button.setVisible(n > 0 and not self.s.read_only)
 
@@ -456,9 +459,10 @@ class BankActions(ReportPage):
             return
         operations, _others = self.marked()
         result = self.s.ledger.bank.post_bank_operations(self.s.company_id, operations)
+        self.model.ticked.clear()
         self.refresh()
         if not result.posted and not result.failed:
-            self.s.notify(tr("Отметьте черновики банковских операций (Ctrl или Shift + щелчок)"))
+            self.s.notify(tr("Отметьте черновики банковских операций галочкой"))
             return
         text = tr("Проведено: {n}", n=len(result.posted))
         if result.posted:
@@ -499,7 +503,7 @@ class BankActions(ReportPage):
             return
         operations, others = self.marked()
         if not operations:
-            self.s.notify(tr("Отметьте строки банковских операций (Ctrl или Shift + щелчок)"))
+            self.s.notify(tr("Отметьте строки банковских операций галочкой"))
             return
         question = tr("Удалить отмеченные операции: {n}?", n=len(operations))
         if others:
@@ -516,6 +520,7 @@ class BankActions(ReportPage):
             QMessageBox.warning(self, tr("Удалить"), tr("Ничего не удалено: {e}", e=str(e)))
             return
         self.s.notify(tr("Удалено операций: {n}", n=len(operations)))
+        self.model.ticked.clear()
         self.refresh()
 
     def choose_place(self, places: list[BankPlace]) -> BankPlace | None:

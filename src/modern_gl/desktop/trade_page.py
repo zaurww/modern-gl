@@ -8,7 +8,6 @@ from dataclasses import dataclass
 from datetime import date
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QLineEdit, QMessageBox
 
 from modern_gl.application.inventory import Inventory
@@ -28,6 +27,7 @@ from modern_gl.desktop.session import Session
 from modern_gl.desktop.shortcuts import bind
 from modern_gl.desktop.status_filter import StatusFilter
 from modern_gl.desktop.table_sort import sortable
+from modern_gl.desktop.ticks import bind_space
 from modern_gl.desktop.widgets import (
     EmptyState,
     MenuItem,
@@ -146,9 +146,7 @@ class TradePage(ReportPage):
             # only the cursor (several rows selected — Ctrl+C copies them)
             self.model.tick_key = lambda r: r.id
             self.model.ticks_changed.connect(self._show_post_button)
-            space = QShortcut(QKeySequence(Qt.Key.Key_Space), self.table)
-            space.setContext(Qt.ShortcutContext.WidgetShortcut)
-            space.activated.connect(self.tick_selected)
+            bind_space(self.table, self.tick_selected)
         bind(self.table, "delete", self.delete_selected)  # not while typing a search
         self.refresh()
 

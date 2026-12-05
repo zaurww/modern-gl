@@ -42,9 +42,6 @@ AZ: dict[str, str] = {
     "— на счёте покупателя —": "— alıcının hesabında —",
     "{n} e-qaimə": "{n} e-qaimə",
     "Перенесено на {name}: {n}": "{name} hesabına köçürüldü: {n}",
-    "Отметьте строки банковских операций (Ctrl или Shift + щелчок)": (
-        "Bank əməliyyatlarının sətirlərini seçin (Ctrl və ya Shift + klik)"
-    ),
     "Перенести отмеченные на другой счёт…": "Seçilənləri başqa hesaba köçür…",
     "Сумма в двух колонках": "Məbləğ iki sütunda",
     "Сумма одной колонкой ±": "Məbləğ bir sütunda ±",

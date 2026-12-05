@@ -8,7 +8,6 @@ AZ: dict[str, str] = {
     "yerdə silinir.",
     "Ничего не удалено: {e}": "Heç nə silinmədi: {e}",
     "Удалено операций: {n}": "Silinən əməliyyatlar: {n}",
-    "Отметьте документы (Ctrl или Shift + щелчок)": "Sənədləri seçin (Ctrl və ya Shift + klik)",
     "Удалить отмеченные документы: {n}?": "Seçilən sənədlər silinsin: {n}?",
     "Проведённых среди них: {n} — их проводки и движение товаров уйдут.": (
         "Onlardan keçirilmiş: {n} — yazılışları və mal hərəkəti silinəcək."

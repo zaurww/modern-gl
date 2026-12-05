@@ -126,7 +126,7 @@ class BankPage(BankActions):
             self.stack.addWidget(empty)
         bind(self.table, "delete", self.delete_selected)  # the marked lines
         bind(self.table, "check_row", self.check_selected)
-        self.table.selectionModel().selectionChanged.connect(lambda *_: self.show_post_button())
+        self.model.ticks_changed.connect(self.show_post_button)
         # an account or a statement opens with one click: the lists are the way in
         self.table.clicked.connect(self._clicked)
         bind(self, "up", self.up)
@@ -152,7 +152,7 @@ class BankPage(BankActions):
         self.status_filter = StatusFilter()  # of the lines: all, the drafts, the posted
         self.status_filter.changed.connect(self.refresh)
         # the marked drafts posted at once: a day's payments looked through in the list
-        self.post_button = button("", "flat", tr("Отмеченные черновики (Ctrl, Shift) — провести"))
+        self.post_button = button("", "flat", tr("Отмеченные галочкой черновики — провести"))
         self.post_button.clicked.connect(self.post_selected)
         for control in (
             self.status_filter,
@@ -340,6 +340,11 @@ class BankPage(BankActions):
             self.level, self.period = ACCOUNTS, None  # the account is gone
         if self.level == STATEMENT and (self.current is None or data.lines is None):
             self.level = JOURNAL
+        # lines are marked by a tick (to post, move, delete them); the lists above are not
+        ticks = self.lines_shown() and not self.s.read_only
+        self.model.tick_key = (lambda line: line.document_id) if ticks else None
+        if not ticks:
+            self.model.ticked.clear()
         if self.level == ACCOUNTS:
             self._build_accounts()
         elif self.level == JOURNAL:
@@ -425,7 +430,9 @@ class BankPage(BankActions):
 
     def _of_status(self, lines: Statement) -> list[StatementLine]:
         """The lines the status chosen keeps (the balance stays each line's own)."""
-        return [line for line in lines.lines if self.status_filter.keeps(line.status)]
+        kept = [line for line in lines.lines if self.status_filter.keeps(line.status)]
+        self.model.ticked &= {line.document_id for line in kept}  # none ticked out of sight
+        return kept
 
     def _show_level(self) -> None:
         level, writes = self.level, not self.s.read_only  # viewing only (D80): nothing new
@@ -439,7 +446,7 @@ class BankPage(BankActions):
         self.reconcile.setVisible(level == STATEMENT)
         self.entry.setVisible(writes and level == STATEMENT)
         self.reconcile.bank.setReadOnly(not writes)
-        self.table.setSelectionMode(  # lines are marked to move or delete them
+        self.table.setSelectionMode(  # several lines selected: Ctrl+C copies them
             QAbstractItemView.SelectionMode.ExtendedSelection
             if self.lines_shown()
             else QAbstractItemView.SelectionMode.SingleSelection

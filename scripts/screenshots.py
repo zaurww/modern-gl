@@ -102,6 +102,9 @@ def main() -> None:
     win.show_place(("journal",))
     shot("1_journal")
     journal = cast(JournalPage, win.pages[("journal",)])
+    journal.model.tick([d.id for d in journal.model.docs[:2]], True)
+    shot("1_journal_ticked")  # documents marked by a tick
+    journal.model.tick_all(False)
     journal.quick.edit.setText("71 " + i18n.tr("Мамедов Р.").split()[0][:5] + " / 50 120 Avans")
     journal.focus_quick_entry()
     shot("1b_quick_entry")
@@ -849,6 +852,9 @@ def main() -> None:
     shot("12a_bank_statements")
     bank.drill(bank.model.rows[0])
     shot("12a2_bank_statement")
+    bank.model.tick(bank.model.rows[:1], True)
+    shot("12a2_bank_statement_ticked")  # a line marked by a tick
+    bank.model.tick_all(False)
     line = bank.entry  # a line of the bank's statement typed in: who, which account, how much
     line.counterparty_box.setCurrentIndex(0)
     line.counterparty_chosen()
