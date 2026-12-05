@@ -1,4 +1,4 @@
-"""Rows of a list marked by a tick (D-new): the tick stands in the first column, the one
+"""Rows of a list marked by a tick (D238): the tick stands in the first column, the one
 in its caption ticks every row. A click on a row is only the cursor.
 
 The model gives the ticks: `CheckStateRole` and `ItemIsUserCheckable` of its first
