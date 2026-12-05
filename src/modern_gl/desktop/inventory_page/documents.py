@@ -5,7 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QMessageBox, QTableView
 
-from modern_gl.application.document_kinds import kind_name
+from modern_gl.application.document_kinds import document_done, kind_name
 from modern_gl.application.posting_preview import PreviewPosting, owned_postings
 from modern_gl.desktop.inventory_page.form import InventoryForm
 from modern_gl.desktop.list_table import ListTable
@@ -122,5 +122,5 @@ class DocumentsPart(InventoryForm):
         except LedgerError as exc:
             self.s.notify(str(exc))
             return
-        self.s.notify(tr("Складской документ №{n} удалён", n=row.number))
+        self.s.notify(document_done(row.doc_type, row.number, "deleted"))
         self.refresh()

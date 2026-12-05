@@ -565,7 +565,6 @@ AZ: dict[str, str] = {
     "Выберите складской документ": "Anbar sənədini seçin",
     "Удалить складской документ": "Anbar sənədini sil",
     "Удалить складской документ №{n}?": "{n} №-li anbar sənədi silinsin?",
-    "Складской документ №{n} удалён": "{n} №-li anbar sənədi silindi",
     "тип складского документа нельзя изменить": "anbar sənədinin növünü dəyişmək olmaz",
     "складской документ уже является черновиком": "anbar sənədi artıq qaralamadır",
     "сначала отмените проведение складского документа": "əvvəlcə anbar sənədinin keçirilməsini ləğv edin",
@@ -583,8 +582,6 @@ AZ: dict[str, str] = {
     "Комментарий складского документа": "Anbar sənədinin şərhi",
     "Открыть проводки": "Yazılışları aç",
     "Новое: {type}": "Yeni: {type}",
-    "Складской документ №{n} сохранён": "{n} №-li anbar sənədi saxlanıldı",
-    "Складской документ №{n} проведён": "{n} №-li anbar sənədi keçirildi",
     "Проведение складского документа №{n} отменено — можно исправлять": "{n} №-li anbar sənədinin keçirilməsi ləğv edildi — redaktə etmək olar",
     # ---- demo company ----------------------------------------------------------------------
     "ДЕМО ООО": "DEMO MMC",
@@ -1392,11 +1389,6 @@ AZ: dict[str, str] = {
     "«Xərc dövrü» sahəsində sənədin ayını seçin",
     # the bank operation in one column, in the order of input
     # purchase and sale drafts posted in bulk (D73)
-    "Провести черновики: {n}": "Qaralamaları keçir: {n}",
-    "Выделенные черновики (Ctrl, Shift) или все черновики списка. Строкам без "
-    "счёта — выбранный счёт или как в прошлой покупке у этого поставщика": "Seçilmiş "
-    "qaralamalar (Ctrl, Shift) və ya siyahının bütün qaralamaları. Hesabı olmayan "
-    "sətirlərə — seçilmiş hesab və ya bu təchizatçıdan əvvəlki alışdakı hesab",
     "Проведено: {n}": "Keçirildi: {n}",
     "счёт как в прошлый раз — строк: {n}": "hesab əvvəlki kimi — sətir: {n}",
     "Остались черновиками: {n}\n\n{reasons}": "Qaralama qaldı: {n}\n\n{reasons}",

@@ -53,6 +53,9 @@ SECTION_HEIGHT = 34  # a class header in the trial balance: air above it
 
 TOTAL_HEIGHT = 28
 
+TICK = 14  # px: the box of a tick with its border (theme: `QTableView::indicator`)
+TICK_ROOM = 22  # the box and the gap to the text after it
+
 
 @dataclass
 class Column:
@@ -128,8 +131,14 @@ class SectionRow(OsvRow):
 
 
 class ReportModel(QAbstractTableModel):
+    ticks_changed = Signal()
+
     def __init__(self) -> None:
         super().__init__()
+        # a list whose rows are ticked (purchases, sales): what a row is known by — the
+        # tick stands in the first column, the one in its caption ticks them all
+        self.tick_key: Callable[[Any], Any] | None = None
+        self.ticked: set[Any] = set()
         self.columns: list[Column] = []
         self.rows: list[Any] = []
         self.emphasis: Callable[[Any], bool] = lambda r: False
@@ -216,6 +225,37 @@ class ReportModel(QAbstractTableModel):
         self.columns = self._chosen()
         self.endResetModel()
 
+    def ticked_rows(self) -> list[Any]:
+        key = self.tick_key
+        return [r for r in self.rows if key is not None and key(r) in self.ticked]
+
+    def all_ticked(self) -> bool:
+        return bool(self.rows) and len(self.ticked_rows()) == len(self.rows)
+
+    def tick(self, rows: list[Any], on: bool) -> None:
+        """The ticks of `rows` set or taken away; of every row — `tick(model.rows, on)`."""
+        if self.tick_key is None or not self.rows:
+            return
+        keys = {self.tick_key(r) for r in rows}
+        self.ticked = self.ticked | keys if on else self.ticked - keys
+        last = self.index(len(self.rows) - 1, 0)
+        self.dataChanged.emit(self.index(0, 0), last, [Qt.ItemDataRole.CheckStateRole])
+        self.headerDataChanged.emit(Qt.Orientation.Horizontal, 0, 0)
+        self.ticks_changed.emit()
+
+    def flags(self, index):
+        flags = super().flags(index)
+        if self.tick_key is not None and index.column() == 0:
+            flags |= Qt.ItemFlag.ItemIsUserCheckable
+        return flags
+
+    def setData(self, index, value, role: int = Qt.ItemDataRole.EditRole) -> bool:
+        if role != Qt.ItemDataRole.CheckStateRole or self.tick_key is None or index.column():
+            return False
+        on = Qt.CheckState(value) == Qt.CheckState.Checked
+        self.tick([self.rows[index.row()]], on)
+        return True
+
     def rowCount(self, parent: QModelIndex | QPersistentModelIndex | None = None) -> int:
         return 0 if parent is not None and parent.isValid() else len(self.rows)
 
@@ -241,6 +281,11 @@ class ReportModel(QAbstractTableModel):
         row, col = self.rows[index.row()], self.columns[index.column()]
         if role == Qt.ItemDataRole.DisplayRole:
             return self._text(row, col, self.scale)
+        if role == Qt.ItemDataRole.CheckStateRole:
+            if self.tick_key is None or index.column():
+                return None
+            on = self.tick_key(row) in self.ticked
+            return Qt.CheckState.Checked if on else Qt.CheckState.Unchecked
         if role == Qt.ItemDataRole.TextAlignmentRole:
             return RIGHT if col.money or col.right else LEFT
         if role == Qt.ItemDataRole.FontRole and self.emphasis(row):
@@ -310,15 +355,48 @@ class GroupHeader(QHeaderView):
         self.setHighlightSections(False)
         self.setSectionsClickable(False)
         self.held = False
+        self._ticking = False  # the mouse went down on the tick of the caption
+
+    def tick_rect(self) -> QRect | None:
+        """The tick in the first caption of a list with ticks: it ticks every row."""
+        model = self.model()
+        if not isinstance(model, ReportModel) or model.tick_key is None or not model.columns:
+            return None
+        band = self._band()
+        top = band + (self.height() - band - TICK) // 2
+        return QRect(self.sectionViewportPosition(0) + 11, top, TICK, TICK)
 
     def mousePressEvent(self, e: QMouseEvent) -> None:
+        box, model = self.tick_rect(), self.model()
+        if box is not None and box.adjusted(-6, -6, 6, 6).contains(e.position().toPoint()):
+            assert isinstance(model, ReportModel)
+            self._ticking = True  # not a sort by the column, not its edge dragged
+            model.tick(model.rows, not model.all_ticked())
+            return
         self.held = True
         super().mousePressEvent(e)
 
     def mouseReleaseEvent(self, e: QMouseEvent) -> None:
+        if self._ticking:
+            self._ticking = False
+            return
         super().mouseReleaseEvent(e)
         self.held = False
         self.released.emit()
+
+    def _paint_tick(self, painter: QPainter, rect: QRect, box: QRect) -> None:
+        model, table = self.model(), self.parent()
+        assert isinstance(model, ReportModel) and isinstance(table, QTableView)
+        option = QStyleOptionViewItem()
+        option.rect = box
+        on = QStyle.StateFlag.State_On if model.all_ticked() else QStyle.StateFlag.State_Off
+        option.state = QStyle.StateFlag.State_Enabled | on
+        check = QStyle.PrimitiveElement.PE_IndicatorItemViewItemCheck
+        table.style().drawPrimitive(check, option, painter, table)
+        painter.save()  # the rule under the captions goes on under the tick
+        painter.setPen(QColor(P.hairline))
+        painter.drawLine(rect.left(), rect.bottom(), rect.left() + TICK_ROOM, rect.bottom())
+        painter.restore()
 
     def _columns(self) -> list[Column]:
         model = self.model()
@@ -340,7 +418,13 @@ class GroupHeader(QHeaderView):
             columns[logicalIndex].money or columns[logicalIndex].right
         )
         hang = self.fontMetrics().horizontalAdvance(")") if number else 0  # as the digits
-        super().paintSection(painter, rect.adjusted(0, self._band(), -hang, 0), logicalIndex)
+        box = self.tick_rect() if logicalIndex == 0 else None
+        room = TICK_ROOM if box is not None else 0
+        painter.save()  # the style clips to what it is given
+        super().paintSection(painter, rect.adjusted(room, self._band(), -hang, 0), logicalIndex)
+        painter.restore()
+        if box is not None:
+            self._paint_tick(painter, rect, box)
         if grid():
             # the rule between two groups goes up through their captions, the one
             # between Dt and Kt stops under the caption of the pair

@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
 )
 
-from modern_gl.application.document_kinds import kind_name
+from modern_gl.application.document_kinds import document_done, kind_name
 from modern_gl.application.inventory import (
     INCOMING_TYPES,
     RETURN_TYPES,
@@ -309,12 +309,8 @@ class InventoryDocumentPage(
         self.s.working_date = edited_date(self.date)
         self.load(document_id)
         assert self.doc is not None  # load() has just read it
-        self.s.notify(
-            tr(
-                "Складской документ №{n} проведён" if post else "Складской документ №{n} сохранён",
-                n=self.doc.number,
-            )
-        )
+        done = "posted" if post else "saved"
+        self.s.notify(document_done(self.doc.doc_type, self.doc.number, done))
         self.saved.emit(document_id)
         return True
 
@@ -468,14 +464,14 @@ class InventoryDocumentPage(
             != QMessageBox.StandardButton.Yes
         ):
             return
-        number = self.doc.number
+        deleted = document_done(self.doc.doc_type, self.doc.number, "deleted")
         try:
             self.inventory.delete_document(self.s.company_id, self.doc.id)
         except LedgerError as exc:
             self.show_error(str(exc))
             return
         self.dirty = False
-        self.s.notify(tr("Складской документ №{n} удалён", n=number))
+        self.s.notify(deleted)
         self.saved.emit(self.doc.id)
         self.close_requested.emit()
 

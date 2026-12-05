@@ -63,6 +63,20 @@ def document_title(kind: str, number: int) -> str:
     return tr("{kind} №{n}", kind=kind_name(kind), n=number)
 
 
+# what was done to a document, told after its name: «Alış №179: keçirildi»
+DONE = {
+    "posted": N_("{title}: проведено"),
+    "saved": N_("{title}: сохранено"),
+    "deleted": N_("{title}: удалено"),
+}
+
+
+def document_done(kind: str, number: int, done: str) -> str:
+    """The note after a document is posted, saved or deleted — by its own name, not
+    «складской документ»: a purchase of services is no warehouse document to the user."""
+    return tr(DONE[done], title=document_title(kind, number))
+
+
 def kinds_named(text: str) -> list[str]:
     """The kinds whose name holds the folded `text` — what a search by «alış» finds."""
     return [kind for kind in KIND_NAMES if text in fold(kind_name(kind))]

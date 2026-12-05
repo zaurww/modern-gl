@@ -3,8 +3,10 @@ month and are booked the same way. The numbers are worked out by hand in each do
 
 from __future__ import annotations
 
+from typing import cast
+
 import pytest
-from PySide6.QtCore import QItemSelectionModel, Qt
+from PySide6.QtCore import QPoint, Qt
 
 from modern_gl.application.catalog import Catalog
 from modern_gl.application.inventory import STANDARD_VAT_RATE, ReceiptLine, SaleLine
@@ -16,6 +18,7 @@ from modern_gl.application.trade_batch import (
     return_to_drafts,
 )
 from modern_gl.desktop.batch_post_dialog import BatchPostDialog
+from modern_gl.desktop.reports_page.table import GroupHeader
 from modern_gl.desktop.session import Session
 from modern_gl.desktop.trade_page import TradePage
 from modern_gl.reporting.trade import PURCHASE
@@ -177,18 +180,82 @@ def test_purchases_page_posts_the_filtered_drafts(shop, conn, qtbot):
 
     page.search.setText("")
     assert [r.id for r in page.drafts_to_post()] == [bill]
-    page.table.selectRow(0)  # one selected row: still the whole list
+    page.table.selectRow(0)  # a selected row is only the cursor: still the whole list
     assert [r.id for r in page.drafts_to_post()] == [bill]
+
+
+def test_purchases_page_posts_the_ticked_drafts(shop, conn, qtbot):
+    """Three drafts. One ticked — the button posts that one alone (it did not: one row
+    was «the cursor», and all three went); the tick of the caption takes them all, a
+    second click none; a click on a row is only the cursor."""
+    _, petrol, diesel, bill = socar_month(shop)
+    page = shown(qtbot, TradePage(session_of(shop, conn), PURCHASE))
+    table, model = page.table, page.model
+    row = next(i for i, r in enumerate(model.rows) if r.id == diesel)
+    first = model.index(row, 0)
+    assert first.data(Qt.ItemDataRole.CheckStateRole) == Qt.CheckState.Unchecked
+
+    box = table.visualRect(first)
+    qtbot.mouseClick(
+        table.viewport(), Qt.MouseButton.LeftButton, pos=box.topLeft() + QPoint(15, 12)
+    )
+    assert first.data(Qt.ItemDataRole.CheckStateRole) == Qt.CheckState.Checked
+    assert [r.id for r in page.drafts_to_post()] == [diesel]
+    assert page.post_button.text() == "Провести отмеченные: 1"
+
+    caption = cast(GroupHeader, table.horizontalHeader())
+    box = caption.tick_rect()
+    assert box is not None
+    tick = box.center()
+    qtbot.mouseClick(caption.viewport(), Qt.MouseButton.LeftButton, pos=tick)
+    assert len(page.ticked()) == len(model.rows) == 4  # the posted one of January too
+    assert {r.id for r in page.drafts_to_post()} == {petrol, diesel, bill}
+    assert page.post_button.text() == "Провести отмеченные: 3"
+    assert page.unpost_button.text() == "Вернуть в черновики: 1"
+    assert model.order is None  # the tick of the caption is not a sort by the date
+    qtbot.mouseClick(caption.viewport(), Qt.MouseButton.LeftButton, pos=tick)
+    assert page.ticked() == []
+    assert page.post_button.text() == "Провести черновики: 3"
+
+    table.selectRow(row)
+    table.setFocus()
+    qtbot.keyClick(table, Qt.Key.Key_Space)  # Space ticks the row under the cursor
+    assert [r.id for r in page.ticked()] == [diesel]
+    with qtbot.waitSignal(page.imported):
+        page.post_button.click()
+    statuses = {r.id: r.status for r in model.rows}
+    assert (statuses[petrol], statuses[diesel], statuses[bill]) == ("draft", "posted", "draft")
+    assert page.ticked() == []  # done with them
+    assert page.post_button.text() == "Провести черновики: 2"
+
+
+def test_a_double_click_on_a_tick_does_not_open_the_document(shop, conn, qtbot):
+    socar_month(shop)
+    page = shown(qtbot, TradePage(session_of(shop, conn), PURCHASE))
+    opened: list[int] = []
+    page.open_inventory_document.connect(opened.append)
+    box = page.table.visualRect(page.model.index(0, 0))
+    view = page.table.viewport()
+    qtbot.mouseDClick(view, Qt.MouseButton.LeftButton, pos=box.topLeft() + QPoint(15, 12))
+    assert opened == []
+    qtbot.mouseDClick(view, Qt.MouseButton.LeftButton, pos=box.topRight() - QPoint(10, -12))
+    assert opened == [page.model.rows[0].id]
+
+
+def test_a_viewer_has_no_ticks(shop, conn, qtbot):
+    socar_month(shop)
+    session = session_of(shop, conn)
+    session.read_only = True
+    page = shown(qtbot, TradePage(session, PURCHASE))
+    assert page.model.index(0, 0).data(Qt.ItemDataRole.CheckStateRole) is None
+    assert cast(GroupHeader, page.table.horizontalHeader()).tick_rect() is None
 
 
 def test_purchases_page_deletes_the_marked_documents(shop, conn, qtbot):
     """Two of the three February drafts marked: Del deletes them, the third stays."""
     _, petrol, diesel, bill = socar_month(shop)
     page = shown(qtbot, TradePage(session_of(shop, conn), PURCHASE))
-    marked = [i for i, r in enumerate(page.model.rows) if r.id in (petrol, diesel)]
-    flags = QItemSelectionModel.SelectionFlag
-    for i in marked:
-        page.table.selectionModel().select(page.model.index(i, 0), flags.Select | flags.Rows)
+    tick_rows(page, {petrol, diesel})
     page.table.setFocus()
     with qtbot.waitSignal(page.imported):
         qtbot.keyClick(page.table, Qt.Key.Key_Delete)
@@ -428,12 +495,9 @@ def test_a_document_of_the_closed_period_stays_posted(shop, conn):
     assert [p[:3] for p in shop.postings(petrol)] == [("26", "60", 5_000), ("19", "60", 900)]
 
 
-def select_rows(page: TradePage, ids: set[int]) -> None:
-    flags = QItemSelectionModel.SelectionFlag
-    page.table.clearSelection()
-    for i, r in enumerate(page.model.rows):
-        if r.id in ids:
-            page.table.selectionModel().select(page.model.index(i, 0), flags.Select | flags.Rows)
+def tick_rows(page: TradePage, ids: set[int]) -> None:
+    page.model.tick(page.model.rows, False)
+    page.model.tick([r for r in page.model.rows if r.id in ids], True)
 
 
 def test_purchases_page_returns_the_marked_to_drafts_and_undoes(shop, conn, qtbot):
@@ -459,9 +523,11 @@ def test_purchases_page_returns_the_marked_to_drafts_and_undoes(shop, conn, qtbo
 
     page.post_button.click()
     toasts.clear()
-    select_rows(page, {petrol})
-    assert page.unpost_button.isHidden()  # one row is only the cursor
-    select_rows(page, {petrol, diesel})
+    page.table.selectRow(0)
+    assert page.unpost_button.isHidden()  # a selected row is only the cursor
+    tick_rows(page, {petrol})
+    assert page.unpost_button.text() == "Вернуть в черновики: 1"
+    tick_rows(page, {petrol, diesel})
     assert page.unpost_button.text() == "Вернуть в черновики: 2"
     with qtbot.waitSignal(page.imported):
         page.unpost_button.click()

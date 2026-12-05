@@ -8,7 +8,8 @@ from dataclasses import dataclass
 from datetime import date
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QAbstractItemView, QLineEdit, QMessageBox
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import QLineEdit, QMessageBox
 
 from modern_gl.application.inventory import Inventory
 from modern_gl.application.posting_preview import PreviewPosting, owned_postings
@@ -119,8 +120,8 @@ class TradePage(ReportPage):
         self.post_button = button("", "flat")
         self.post_button.setToolTip(
             tr(
-                "Выделенные черновики (Ctrl, Shift) или все черновики списка. Строкам без "
-                "счёта — выбранный счёт или как в прошлой покупке у этого поставщика"
+                "Все черновики списка, а с галочками — только отмеченные. Строкам без счёта — "
+                "выбранный счёт или как в прошлой покупке у этого поставщика"
             )
         )
         self.post_button.clicked.connect(self.post_drafts)
@@ -128,7 +129,7 @@ class TradePage(ReportPage):
         # the other way, for a batch posted by mistake: the marked posted ones
         self.unpost_button = button("", "flat")
         self.unpost_button.setToolTip(
-            tr("Выделенные проведённые документы (Ctrl, Shift) снова станут черновиками")
+            tr("Отмеченные галочкой проведённые документы снова станут черновиками")
         )
         self.unpost_button.clicked.connect(lambda: self.return_to_drafts(several=True))
         self.header.add_action(self.unpost_button)
@@ -139,9 +140,15 @@ class TradePage(ReportPage):
         self.stack.removeWidget(self.empty)
         self.empty = EmptyState("○", tr(self.kind.empty), tr(self.kind.empty_hint))
         self.stack.addWidget(self.empty)
-        self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         sortable(self.table)  # a caption click: by supplier, amount, status…
-        self.table.selectionModel().selectionChanged.connect(lambda *_: self._show_post_button())
+        if not session.read_only:
+            # documents are marked by a tick, not by the selection: a click on a row is
+            # only the cursor (several rows selected — Ctrl+C copies them)
+            self.model.tick_key = lambda r: r.id
+            self.model.ticks_changed.connect(self._show_post_button)
+            space = QShortcut(QKeySequence(Qt.Key.Key_Space), self.table)
+            space.setContext(Qt.ShortcutContext.WidgetShortcut)
+            space.activated.connect(self.tick_selected)
         bind(self.table, "delete", self.delete_selected)  # not while typing a search
         self.refresh()
 
@@ -180,6 +187,7 @@ class TradePage(ReportPage):
                 for r in rows
                 if keep(f"{r.counterparties} {r.tax_ids} {self._invoice(r)} {self._status(r)}")
             ]
+        self.model.ticked &= {r.id for r in rows}  # a tick out of sight would act unseen
         at = self.table.currentIndex()  # read again, the cursor stays on its document
         was = self.model.rows[at.row()].id if at.isValid() else None
         self.model.set(
@@ -221,23 +229,34 @@ class TradePage(ReportPage):
         if self.search.text().strip() or self.status_filter.wanted:
             self.stack.setCurrentWidget(self.table)  # nothing found: not «none yet»
 
-    def drafts_to_post(self) -> list[TradeDocument]:
-        """The drafts among the selected rows when several are selected, else all the
-        drafts of the list (as the search left it)."""
-        selected = {i.row() for i in self.table.selectionModel().selectedRows()}
+    def ticked(self) -> list[TradeDocument]:
+        return self.model.ticked_rows()
+
+    def tick_selected(self) -> None:
+        """Space: the selected rows ticked, or cleared when they all are."""
+        chosen = self.selected_rows()
+        ticked = {r.id for r in self.ticked()}
+        self.model.tick(chosen, not all(r.id in ticked for r in chosen))
+
+    def selected_rows(self) -> list[TradeDocument]:
         rows = self.model.rows
-        if len(selected) > 1:
-            rows = [rows[i] for i in sorted(selected) if i < len(rows)]
+        selected = {i.row() for i in self.table.selectionModel().selectedRows()}
+        return [rows[i] for i in sorted(selected) if i < len(rows)]
+
+    def drafts_to_post(self) -> list[TradeDocument]:
+        """The drafts among the ticked rows, else all the drafts of the list (as the
+        search left it)."""
+        rows = self.ticked() or self.model.rows
         return [r for r in rows if r.status != "posted" and not r.is_return]
 
     def posted_to_return(self) -> list[TradeDocument]:
-        """The posted documents among several selected rows: one row is only the cursor."""
-        marked = self.marked()
-        return [r for r in marked if r.status == "posted"] if len(marked) > 1 else []
+        """The posted documents among the ticked rows."""
+        return [r for r in self.ticked() if r.status == "posted"]
 
     def _show_post_button(self) -> None:
         n = len(self.drafts_to_post())
-        self.post_button.setText(tr("Провести черновики: {n}", n=n))
+        text = tr("Провести отмеченные: {n}", n=n) if self.ticked() else ""
+        self.post_button.setText(text or tr("Провести черновики: {n}", n=n))
         self.post_button.setVisible(n > 0 and not self.s.read_only)
         back = len(self.posted_to_return())
         self.unpost_button.setText(tr("Вернуть в черновики: {n}", n=back))
@@ -265,20 +284,22 @@ class TradePage(ReportPage):
         if not dialog.exec():
             return
         result = post_drafts(inventory, self.s.company_id, ids, dialog.booking)
+        self.model.ticked.clear()  # done with them
         self.refresh()
         self.imported.emit()
         self._report(result, chosen=dialog.booking is not None)
 
     def return_to_drafts(self, several: bool = False) -> None:
-        """The marked posted documents are drafts again («⋯»: the one under the cursor
-        too); «Undo» posts them back."""
+        """The ticked posted documents are drafts again («⋯»: without ticks, the one
+        under the cursor); «Undo» posts them back."""
         if self.s.read_only:
             return
         rows = self.posted_to_return() if several else self.marked()
         ids = [r.id for r in rows if r.status == "posted"]
         if not ids:
-            self.s.notify(tr("Отметьте проведённые документы (Ctrl или Shift + щелчок)"))
+            self.s.notify(tr("Отметьте проведённые документы галочкой"))
             return
+        self.model.ticked.clear()
         self._returned(return_to_drafts(self._inventory(), self.s.company_id, ids))
 
     def _returned(self, result: BulkReturn) -> None:
@@ -318,10 +339,9 @@ class TradePage(ReportPage):
         self.imported.emit()
 
     def marked(self) -> list[TradeDocument]:
-        """The rows marked (Ctrl or Shift + click), or the one under the cursor."""
-        rows = self.model.rows
-        selected = {i.row() for i in self.table.selectionModel().selectedRows()}
-        return [rows[i] for i in sorted(selected) if i < len(rows)]
+        """The ticked rows; without ticks, the one under the cursor."""
+        row = self.current_row()
+        return self.ticked() or ([row] if isinstance(row, TradeDocument) else [])
 
     def delete_selected(self) -> None:
         """The marked documents deleted at once — drafts from the portal not needed, say:
@@ -331,7 +351,7 @@ class TradePage(ReportPage):
             return
         marked = self.marked()
         if not marked:
-            self.s.notify(tr("Отметьте документы (Ctrl или Shift + щелчок)"))
+            self.s.notify(tr("Отметьте документы галочкой"))
             return
         question = tr("Удалить отмеченные документы: {n}?", n=len(marked))
         posted = sum(r.status == "posted" for r in marked)
@@ -347,6 +367,7 @@ class TradePage(ReportPage):
         except LedgerError as e:
             QMessageBox.warning(self, tr("Удалить"), tr("Ничего не удалено: {e}", e=str(e)))
             return
+        self.model.ticked.clear()
         self.refresh()
         self.imported.emit()
         self.s.notify(tr("Удалено документов: {n}", n=len(marked)))
