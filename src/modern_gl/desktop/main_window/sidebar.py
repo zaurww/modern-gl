@@ -126,6 +126,13 @@ def place_icon(key) -> QIcon:
     return icons.icon(key[0], P.secondary, selected=P.accent)
 
 
+def page_icon(key) -> QIcon:
+    """The icon of any page: a place's own, an open page's by its kind."""
+    if key in PLACE_KEYS and key[0] in icons.GLYPHS:
+        return place_icon(key)
+    return open_icon(key)
+
+
 PageT = TypeVar("PageT", bound=QWidget)
 
 

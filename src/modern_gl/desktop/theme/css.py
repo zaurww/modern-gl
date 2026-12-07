@@ -257,7 +257,7 @@ QCheckBox::indicator:checked:disabled {{ background: {P.accent_soft}; }}
 def _panels_css() -> str:
     """Folded lines, notes, the bank's panels and the toast."""
     return f"""
-QDialog#palette {{
+QDialog#palette, QFrame#switcher {{
     background: {P.surface}; border: 1px solid {P.hairline}; border-radius: 12px;
 }}
 QLineEdit#paletteSearch {{

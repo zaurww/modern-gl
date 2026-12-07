@@ -83,7 +83,14 @@ def main() -> None:
                 w
                 for w in QApplication.topLevelWidgets()
                 if w.objectName()
-                in ("completer", "palette", "periodWindow", "calendarWindow", "postingsWindow")
+                in (
+                    "completer",
+                    "palette",
+                    "switcher",
+                    "periodWindow",
+                    "calendarWindow",
+                    "postingsWindow",
+                )
                 and w.isVisible()
             ),
             None,
@@ -125,6 +132,14 @@ def main() -> None:
     palette.search.setText("60")
     shot("14_command_palette")
     palette.close()
+    win.show_place(("bank",))
+    win.open_document(journal.model.docs[0].id)
+    switcher = win.switch_page()  # Ctrl+Tab: the pages shown lately
+    assert switcher is not None
+    shot("14a_page_switcher")
+    switcher.close()
+    win.close_current()
+    win.show_place(("journal",))
     win.show_import()
     importer = cast(ImportPage, win.pages[("import",)])
     alfa = i18n.tr("Альфа Трейд").split()[0]

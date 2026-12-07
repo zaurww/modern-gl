@@ -32,6 +32,7 @@ from modern_gl.desktop.main_window.navigator import Navigator
 from modern_gl.desktop.main_window.page_stack import PageStack
 from modern_gl.desktop.main_window.sidebar import Sidebar, place_icon, sections
 from modern_gl.desktop.page import EmptyPage, PageWidget
+from modern_gl.desktop.page_switcher import PageSwitcher
 from modern_gl.desktop.period_dialog import PeriodDialog
 from modern_gl.desktop.preferences import Preferences
 from modern_gl.desktop.reports_page import ReportParams
@@ -84,6 +85,8 @@ class MainWindow(QMainWindow):
         bind(self, "close_page", self.page_stack.close_current)
         bind(self, "quick_entry", self.nav.quick_entry)
         bind(self, "palette", self.command_palette)
+        bind(self, "switch_page", self.switch_page)
+        bind(self, "switch_page_back", lambda: self.switch_page(-1))
         for place in PLACES_BY_KEY:  # Ctrl+1… — the places of the sidebar
             bind(self, f"go_{place}", lambda p=place: self.nav.show_place((p,)))
         hints = QGuiApplication.styleHints()
@@ -177,6 +180,18 @@ class MainWindow(QMainWindow):
         palette.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         palette.open()
         return palette
+
+    def switch_page(self, step: int = 1) -> PageSwitcher | None:
+        """Ctrl+Tab: the pages shown lately, as Alt+Tab among windows — the one before
+        this is chosen at once (Ctrl+Shift+Tab — the oldest); Ctrl let go shows it."""
+        pages = self.page_stack.history()
+        if self.session is None or len(pages) < 2:
+            return None
+        switcher = PageSwitcher(self, pages, self.page_stack.activate)
+        switcher.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        switcher.step(step)
+        switcher.open()
+        return switcher
 
     def _company_menu(self) -> None:
         company_menu(self)
