@@ -40,6 +40,8 @@ class EntryLine(EntrySaving):
             lambda text: self.show_error(tr("Счёта «{text}» нет", text=text))
         )
         self.invoice.activated.connect(self.invoice_chosen)
+        self.invoice.picked.connect(self.invoices_picked)
+        self.invoice.payment = self.typed_payment
         self.amount.textEdited.connect(lambda _: self.account_hook())
         self.show_mode()
         self.analytics.hide()

@@ -87,6 +87,10 @@ class BankOperationPage(LinesPart, FoldedPart, CounterpartyPart, BankAccountPart
         self.counterparty_edit.added.connect(lambda text: self._add_counterparty(text, True))
         self.btn_party.clicked.connect(self._take_party)
         self.invoice.activated.connect(self._invoice_chosen)
+        self.invoice.picked.connect(
+            lambda chosen: QTimer.singleShot(0, lambda: self._pay_folded(chosen))
+        )
+        self.invoice.payment = self._folded_payment
         self.invoice.textEdited.connect(self._invoice_typed)
         self.amount.textEdited.connect(self._amount_typed)
         self.vat_amount.textEdited.connect(self._changed)

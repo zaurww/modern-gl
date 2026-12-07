@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
@@ -13,16 +13,17 @@ from PySide6.QtWidgets import (
 )
 
 from modern_gl.application.bank import BankLine
+from modern_gl.application.bank.invoice_match import VAT, matched_part
 from modern_gl.application.catalog import AccountInfo
 from modern_gl.application.invoices import OpenInvoice
 from modern_gl.desktop.bank_operation_page.common import (
-    SEVERAL,
     counterparty_kind,
     offer_invoices,
     select_data,
 )
 from modern_gl.desktop.conversion_page.common import amount_text
-from modern_gl.desktop.pick import PickBox, SuggestBox
+from modern_gl.desktop.invoice_box import InvoiceBox
+from modern_gl.desktop.pick import PickBox
 from modern_gl.desktop.session import Session
 from modern_gl.desktop.widgets import button
 from modern_gl.domain.money import to_minor
@@ -39,7 +40,7 @@ class LineRow(QWidget):
     unknown = Signal(object, int, str)  # the row, the subconto position, the typed name
     added = Signal(object, int, str)  # the same, "+ Добавить «…»" picked from the list
     error = Signal(str)
-    several = Signal(object)  # the row: one payment over several e-qaimə
+    several = Signal(object, object)  # the row, the e-qaimə ticked: one payment over them
 
     def __init__(self, session: Session) -> None:
         super().__init__()
@@ -67,9 +68,12 @@ class LineRow(QWidget):
             box.can_add = True
             self.sc.append(box)
             lay.addWidget(box, 2)
-        self.invoice = SuggestBox(tr("E-qaimə"))  # the unpaid ones of the counterparty
+        self.invoice = InvoiceBox(tr("E-qaimə"))  # the unpaid ones of the counterparty
         self.invoice.setFixedWidth(160)
         self.invoice.activated.connect(self._invoice_chosen)
+        self.invoice.picked.connect(lambda chosen: self.several.emit(self, chosen))
+        self.invoice.payment = lambda: (self.typed_amount(), self.purpose())
+        self.purpose: Callable[[], str] = lambda: ""  # the operation's, set by its form
         lay.addWidget(self.invoice)
         # the ƏDV paid from this account straight to the supplier's deposit (D145)
         self.vat = QCheckBox(tr("ƏDV"))
@@ -162,12 +166,20 @@ class LineRow(QWidget):
 
     def _invoice_chosen(self, index: int) -> None:
         chosen = self.invoice.itemData(index) if index >= 0 else None
-        if chosen == SEVERAL:
-            self.several.emit(self)
-            return
-        if isinstance(chosen, OpenInvoice) and not self.amount.text().strip():
-            self.amount.setText(amount_text(chosen.amount))  # what is left to pay on it
+        if isinstance(chosen, OpenInvoice):
+            if not self.amount.text().strip():
+                self.amount.setText(amount_text(chosen.amount))  # what is left to pay on it
+            elif not self.vat.isHidden() and matched_part(self.typed_amount(), [chosen]) == VAT:
+                self.vat.setChecked(True)  # the amount is its ƏDV: to the supplier's deposit
         self.changed.emit()
+
+    def typed_amount(self) -> int | None:
+        """The amount typed so far (None — none, or not a number yet)."""
+        text = self.amount.text().strip()
+        try:
+            return to_minor(text) if text else None
+        except ValueError:
+            return None
 
     def owner_of(self, position: int) -> int | None:
         """Whose a new element at this position is: a contract is the counterparty's."""

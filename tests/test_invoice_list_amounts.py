@@ -5,13 +5,13 @@ from __future__ import annotations
 
 from modern_gl.application.invoices import DRAFT, OpenInvoice
 from modern_gl.desktop.bank_operation_page.common import offer_invoices
-from modern_gl.desktop.pick import SuggestBox
+from modern_gl.desktop.invoice_box import InvoiceBox
 from modern_gl.i18n import set_language
 
 
 def labels(qtbot, invoices, later=()) -> list[str]:
     set_language("ru")
-    box = SuggestBox()
+    box = InvoiceBox()
     qtbot.addWidget(box)
     offer_invoices(box, invoices, later)
     return [box.itemText(i) for i in range(box.count())]
@@ -36,14 +36,13 @@ def test_only_the_vat_is_left(qtbot):
     assert labels(qtbot, [invoice]) == ["MT2601000003 · 17.01.2026 · ƏDV 180.00"]
 
 
-def test_marks_stay_after_the_amounts(qtbot):
-    """A draft's and a later one's marks, and «several» after two of the day."""
+def test_every_e_qaime_is_offered_the_later_ones_last(qtbot):
+    """The marks of a draft and of a later one are a column of the table, not here."""
     first = OpenInvoice("A1", "2026-02-01", 23_600, DRAFT, 3_600)  # 236.00 − 36.00 = 200.00
     second = OpenInvoice("A2", "2026-02-02", 10_000)
     later = OpenInvoice("A3", "2026-03-01", 11_800, vat=1_800)  # 118.00 − 18.00 = 100.00
     assert labels(qtbot, [first, second], [later]) == [
-        "A1 · 01.02.2026 · 200.00 + ƏDV 36.00 = 236.00 · черновик",
+        "A1 · 01.02.2026 · 200.00 + ƏDV 36.00 = 236.00",
         "A2 · 02.02.2026 · 100.00",
-        "A3 · 01.03.2026 · 100.00 + ƏDV 18.00 = 118.00 · позже оплаты",
-        "Несколько e-qaimə…",
+        "A3 · 01.03.2026 · 100.00 + ƏDV 18.00 = 118.00",
     ]

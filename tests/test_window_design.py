@@ -56,7 +56,6 @@ OTHER_DIALOGS = {
     "ConversionAccountsDialog",
     "HistoryDialog",
     "InventorySettingsDialog",
-    "InvoicePicker",
     "CustomsPaymentDialog",
     "ItemDialog",
     "MonthRangeDialog",

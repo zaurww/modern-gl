@@ -9,7 +9,8 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QVBoxLayou
 
 from modern_gl.application.bank import BankPlace
 from modern_gl.application.invoices import OpenInvoice
-from modern_gl.desktop.pick import PickBox, SuggestBox
+from modern_gl.desktop.invoice_box import InvoiceBox
+from modern_gl.desktop.pick import PickBox
 from modern_gl.desktop.session import Session
 from modern_gl.desktop.widgets import caption, date_edit
 from modern_gl.i18n import tr
@@ -62,7 +63,7 @@ class EntryFields(QWidget):
         self.account = PickBox(tr("Счёт: 60, 70, 68…"))
         self.analytics = PickBox()
         self.analytics.setFixedWidth(170)
-        self.invoice = SuggestBox(tr("E-qaimə"))
+        self.invoice = InvoiceBox(tr("E-qaimə"))
         self.invoice.setFixedWidth(150)
         self.money_in = amount_edit(tr("Приход"))
         self.money_out = amount_edit(tr("Расход"))

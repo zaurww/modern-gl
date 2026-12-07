@@ -260,6 +260,11 @@ def _panels_css() -> str:
 QDialog#palette, QFrame#switcher {{
     background: {P.surface}; border: 1px solid {P.hairline}; border-radius: 12px;
 }}
+QFrame#invoicePanel {{
+    background: {P.surface}; border: 1px solid {P.hairline}; border-radius: 10px;
+}}
+QFrame#invoicePanel QTreeWidget {{ background: transparent; border: none; }}
+QFrame#invoicePanel QTreeWidget::item {{ padding-right: 10px; }}
 QLineEdit#paletteSearch {{
     background: transparent; border: none; padding: 8px 6px; font-size: 16px; color: {P.text};
 }}

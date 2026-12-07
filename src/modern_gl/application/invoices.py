@@ -92,7 +92,9 @@ def gathered_invoices(
 def _pairs(conn: Connection, company_id: int) -> str:
     """`VALUES` of every (debit, credit) pair of accounts posted with an invoice: whether
     each side is a settlement turnover, the position of its counterparty and contract (0:
-    none, or no turnover), whether the posting is ƏDV, a deposit payment (D41, D120)."""
+    none, or no turnover), whether the posting is ƏDV, a deposit payment (D41, D120). A
+    payment marked «ƏDV» — from a current account to the supplier's deposit (D145) — pays the
+    ƏDV as one from the deposit account does: `_LINES` counts it by its mark."""
     accounts = invoice_accounts(conn, company_id)
     found = []
     for p in conn.execute(
@@ -128,7 +130,8 @@ _LINES = f"""
     SELECT COALESCE(p.invoice_kind, '') AS kind, p.invoice, p.document_id, p.line_no,
            docs.doc_date, docs.number,
            r.dt_turn * p.amount AS debit, r.ct_turn * p.amount AS credit,
-           r.vat * p.amount AS vat, r.deposit * p.amount AS deposit,
+           r.vat * p.amount AS vat,
+           CASE WHEN p.pays_vat = 1 THEN 1 ELSE r.deposit END * p.amount AS deposit,
            {_side("dt_partner", "dt")} AS dt_who, {_side("ct_partner", "ct")} AS ct_who,
            {_side("dt_contract", "dt")} AS dt_contract,
            {_side("ct_contract", "ct")} AS ct_contract
