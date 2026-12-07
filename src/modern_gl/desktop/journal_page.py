@@ -45,7 +45,9 @@ from modern_gl.desktop.quick_entry_bar import QuickEntryBar
 from modern_gl.desktop.reason_dialog import confirm_delete
 from modern_gl.desktop.session import Session
 from modern_gl.desktop.shortcuts import bind
+from modern_gl.desktop.status_filter import StatusFilter
 from modern_gl.desktop.theme import P
+from modern_gl.desktop.ticks import bind_space
 from modern_gl.desktop.widgets import (
     EmptyState,
     MenuItem,
@@ -118,10 +120,44 @@ class JournalModel(QAbstractTableModel):
         self.older = self.newer = False  # more documents beyond the first / the last read
         self.reading = False  # a page is on its way
         self.fetch: Callable[[bool], None] = lambda older: None
+        self.ticks = False  # documents marked by a tick (not while viewing)
+        self.ticked: set[int] = set()  # the ids of the ticked documents
+
+    def ticks_on(self) -> bool:
+        return self.ticks
+
+    def all_ticked(self) -> bool:
+        return bool(self.docs) and all(d.id in self.ticked for d in self.docs)
+
+    def tick_all(self, on: bool) -> None:
+        """Every document read so far (the list is read by pages)."""
+        self.tick([d.id for d in self.docs], on)
+
+    def tick(self, ids: list[int], on: bool) -> None:
+        if not self.ticks or not self.docs:
+            return
+        self.ticked = self.ticked | set(ids) if on else self.ticked - set(ids)
+        last = self.index(len(self.docs) - 1, DATE)
+        self.dataChanged.emit(self.index(0, DATE), last, [Qt.ItemDataRole.CheckStateRole])
+        self.headerDataChanged.emit(Qt.Orientation.Horizontal, DATE, DATE)
+
+    def flags(self, index):
+        flags = super().flags(index)
+        if self.ticks and index.column() == DATE:
+            flags |= Qt.ItemFlag.ItemIsUserCheckable
+        return flags
+
+    def setData(self, index, value, role: int = Qt.ItemDataRole.EditRole) -> bool:
+        if role != Qt.ItemDataRole.CheckStateRole or not self.ticks or index.column() != DATE:
+            return False
+        on = Qt.CheckState(value) == Qt.CheckState.Checked
+        self.tick([self.docs[index.row()].id], on)
+        return True
 
     def set_docs(self, data: JournalData) -> None:
         self.beginResetModel()
         self.docs = data.before.docs + data.after.docs
+        self.ticked &= {d.id for d in self.docs}  # none ticked out of sight
         self.authors = dict(data.authors)
         self.older, self.newer = data.before.more, data.after.more
         self.reading = False
@@ -194,6 +230,8 @@ class JournalModel(QAbstractTableModel):
                 if d.status == "draft" or d.reversal_of_number or d.reversed_by_number
                 else "",
             }[col]
+        if role == Qt.ItemDataRole.CheckStateRole and self.ticks and col == DATE:
+            return Qt.CheckState.Checked if d.id in self.ticked else Qt.CheckState.Unchecked
         if role == Qt.ItemDataRole.UserRole:
             return d.id
         if role == Qt.ItemDataRole.TextAlignmentRole:
@@ -264,6 +302,9 @@ class JournalPage(PageWidget):
         self.search.setPlaceholderText(tr("Поиск по содержанию или номеру   Ctrl+F"))
         self.search.setClearButtonEnabled(True)
         self.header.add_action(self.search)
+        self.status_filter = StatusFilter()
+        self.status_filter.changed.connect(self.refresh)
+        self.header.add_action(self.status_filter)
         self.year: int | None = None  # the year shown; None — every year
         self.all_years = False
         self.years: list[int] = []
@@ -286,10 +327,18 @@ class JournalPage(PageWidget):
         return self.header
 
     def _build_table(self, session: Session) -> None:
-        # rows are marked (Ctrl or Shift + click) to change their account together
+        # documents are marked by a tick to change their account together; several rows
+        # selected — Space ticks them
+        self.model.ticks = not session.read_only
         self.table = ListTable(
-            self.model, 36, fill=MEMO, wrap=False, selection=SelectionMode.ExtendedSelection
+            self.model,
+            36,
+            fill=MEMO,
+            wrap=False,
+            selection=SelectionMode.ExtendedSelection,
+            ticks=True,
         )
+        bind_space(self.table, self.tick_selected)
         self.table.setColumnHidden(BOOK, not session.parallel_books)  # one book (D63)
         self.table.doubleClicked.connect(self._open_current)
         bind_peek(self.table, session, self._current_postings)
@@ -323,13 +372,13 @@ class JournalPage(PageWidget):
         current = select_id or self._current_id()
         cid, wanted, every = self.s.company_id, self.year, self.all_years
         working_year, text = self.s.working_date.year, self.search.text()
-        books = tuple(self.model.layer_names.items())
+        books, status = tuple(self.model.layer_names.items()), self.status_filter.wanted
 
         def read(conn: Connection) -> JournalData:
             years = document_years(conn, cid)
             asked = document_year(conn, cid, select_id) if select_id else None
             year = None if every else shown_year(years, asked or wanted, working_year)
-            f = JournalFilter(cid, *year_bounds(year), text, books)
+            f = JournalFilter(cid, *year_bounds(year), text, books, status)
             key = document_key(conn, cid, current) if current else None
             before = documents_before(conn, f, key, including=True)
             after = documents_after(conn, f, key) if key else Rows([], False)
@@ -384,7 +433,7 @@ class JournalPage(PageWidget):
         self.year_button.setVisible(len(data.years) > 1 or self.all_years)
         self.model.set_docs(data)
         self.table.setColumnHidden(AUTHOR, not self.model.several_authors())
-        searched = bool(self.search.text().strip())
+        searched = bool(self.search.text().strip()) or data.filter.status is not None
         self.stack.setCurrentWidget(self.table if self.model.docs or searched else self.empty)
         row = next((i for i, d in enumerate(self.model.docs) if d.id == current), None)
         if row is None:
@@ -417,12 +466,17 @@ class JournalPage(PageWidget):
         if (doc_id := self._current_id()) is not None:
             self.copy_document.emit(doc_id)
 
-    def change_account_selected(self) -> None:
-        """The marked documents' lines on one account go to another (D225)."""
+    def tick_selected(self) -> None:
+        """Space: the selected rows ticked, or cleared when they all are."""
         rows = {i.row() for i in self.table.selectionModel().selectedRows()}
-        marked = [self.model.docs[r].id for r in sorted(rows)]
-        if len(marked) < 2 or self.s.read_only:  # one row is the cursor: it opens and is edited
-            self.s.notify(tr("Отметьте документы (Ctrl или Shift + щелчок)"))
+        ids = [self.model.docs[r].id for r in sorted(rows)]
+        self.model.tick(ids, not all(i in self.model.ticked for i in ids))
+
+    def change_account_selected(self) -> None:
+        """The ticked documents' lines on one account go to another (D225)."""
+        marked = [d.id for d in self.model.docs if d.id in self.model.ticked]
+        if not marked or self.s.read_only:  # the cursor's row opens and is edited there
+            self.s.notify(tr("Отметьте документы галочкой"))
             return
         cid = self.s.company_id
         dialog = AccountChangeDialog(self.s, accounts_used(self.s.conn, cid, marked), len(marked))
@@ -437,6 +491,7 @@ class JournalPage(PageWidget):
         if done.left:
             text += tr("; без изменений: {n}", n=done.left)
         self.s.notify(text)
+        self.model.ticked.clear()
         self.refresh()
 
     def _delete_current(self) -> None:

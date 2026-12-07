@@ -56,6 +56,8 @@ KEYS: dict[str, Key] = {
         _k("new_document", "Ctrl+N", Scope.WINDOW, N_("новый документ")),
         _k("close_page", ("Ctrl+W", "Ctrl+F4"), Scope.WINDOW, N_("закрыть")),
         _k("palette", "Ctrl+K", Scope.WINDOW, N_("поиск и команды")),
+        _k("switch_page", "Ctrl+Tab", Scope.WINDOW, N_("между страницами")),
+        _k("switch_page_back", "Ctrl+Shift+Tab", Scope.WINDOW, N_("между страницами назад")),
         _k("quick_entry", "Ctrl+L", Scope.WINDOW, N_("быстрая строка")),
         _k("go_journal", "Ctrl+1", Scope.WINDOW, N_("Журнал")),
         _k("go_osv", "Ctrl+2", Scope.WINDOW, N_("ОСВ")),

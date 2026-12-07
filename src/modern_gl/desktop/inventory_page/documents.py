@@ -5,7 +5,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QMessageBox, QTableView
 
-from modern_gl.application.document_kinds import kind_name
+from modern_gl.application.document_kinds import document_done, kind_name
 from modern_gl.application.posting_preview import PreviewPosting, owned_postings
 from modern_gl.desktop.inventory_page.form import InventoryForm
 from modern_gl.desktop.list_table import ListTable
@@ -47,9 +47,12 @@ class DocumentsPart(InventoryForm):
         conn, company_id = self.s.conn, self.s.company_id
         kind = self._fill_document_kinds()
         latest = list_inventory_documents(conn, company_id)
-        documents = (
-            latest if kind is None else list_inventory_documents(conn, company_id, None, kind)
-        )
+        status = self.document_status.wanted
+        documents = latest
+        if kind is not None or status is not None:  # all of the kind; of a status — the latest
+            documents = list_inventory_documents(
+                conn, company_id, None if kind else 100, kind, status
+            )
         drafts = sum(d.status != "posted" for d in latest)
         self.documents_button.setText(
             tr("Документы · черновиков: {n}", n=drafts) if drafts else tr("Документы")
@@ -119,5 +122,5 @@ class DocumentsPart(InventoryForm):
         except LedgerError as exc:
             self.s.notify(str(exc))
             return
-        self.s.notify(tr("Складской документ №{n} удалён", n=row.number))
+        self.s.notify(document_done(row.doc_type, row.number, "deleted"))
         self.refresh()

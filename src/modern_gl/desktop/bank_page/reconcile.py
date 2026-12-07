@@ -87,7 +87,17 @@ class ReconcileBar(QWidget):
         self._shown = s.bank_closing
         if not self.bank.hasFocus():
             self.bank.setText("" if s.bank_closing is None else format_minor(s.bank_closing))
-        if s.status == OK:
+        if s.removed:  # before the balances: the bank moved this money
+            self.verdict.setObjectName("error")
+            self.verdict.setText(
+                tr(
+                    "Удалено строк банка: {n} на {amount} — восстановите их (правый щелчок "
+                    "по строке) или отметьте дублем.",
+                    n=s.removed,
+                    amount=format_minor(s.removed_amount),
+                )
+            )
+        elif s.status == OK:
             self.verdict.setObjectName("reconciled")
             self.verdict.setText(tr("✓ Сверена: программа и банк сходятся."))
         elif s.status == DIFF and s.drafts:  # the drafts do not move the balance

@@ -42,9 +42,6 @@ AZ: dict[str, str] = {
     "— на счёте покупателя —": "— alıcının hesabında —",
     "{n} e-qaimə": "{n} e-qaimə",
     "Перенесено на {name}: {n}": "{name} hesabına köçürüldü: {n}",
-    "Отметьте строки банковских операций (Ctrl или Shift + щелчок)": (
-        "Bank əməliyyatlarının sətirlərini seçin (Ctrl və ya Shift + klik)"
-    ),
     "Перенести отмеченные на другой счёт…": "Seçilənləri başqa hesaba köçür…",
     "Сумма в двух колонках": "Məbləğ iki sütunda",
     "Сумма одной колонкой ±": "Məbləğ bir sütunda ±",
@@ -144,11 +141,6 @@ AZ: dict[str, str] = {
     "«{text}» нет в списке": "«{text}» siyahıda yoxdur",
     "<не указано>": "<göstərilməyib>",
     "По счёту есть проводки: субконто можно только добавить. В старых проводках оно останется пустым («<не указано>» в отчётах).": "Hesab üzrə yazılışlar var: subkontonu yalnız əlavə etmək olar. Köhnə yazılışlarda o boş qalacaq (hesabatlarda «<göstərilməyib>»).",
-    "Несколько e-qaimə…": "Bir neçə e-qaimə…",
-    "Несколько e-qaimə": "Bir neçə e-qaimə",
-    "Пробел — отметить; оплата идёт с самой старой.": "Boşluq — qeyd et; ödəniş ən köhnədən başlayır.",
-    "Отмечено: {n} · {sum}": "Qeyd edilib: {n} · {sum}",
-    "оплата {total}": "ödəniş {total}",
     "аванс {left}": "avans {left}",
     "Готово": "Hazır",
     "слой {code} не найден": "{code} qatı tapılmadı",
@@ -565,7 +557,6 @@ AZ: dict[str, str] = {
     "Выберите складской документ": "Anbar sənədini seçin",
     "Удалить складской документ": "Anbar sənədini sil",
     "Удалить складской документ №{n}?": "{n} №-li anbar sənədi silinsin?",
-    "Складской документ №{n} удалён": "{n} №-li anbar sənədi silindi",
     "тип складского документа нельзя изменить": "anbar sənədinin növünü dəyişmək olmaz",
     "складской документ уже является черновиком": "anbar sənədi artıq qaralamadır",
     "сначала отмените проведение складского документа": "əvvəlcə anbar sənədinin keçirilməsini ləğv edin",
@@ -583,8 +574,6 @@ AZ: dict[str, str] = {
     "Комментарий складского документа": "Anbar sənədinin şərhi",
     "Открыть проводки": "Yazılışları aç",
     "Новое: {type}": "Yeni: {type}",
-    "Складской документ №{n} сохранён": "{n} №-li anbar sənədi saxlanıldı",
-    "Складской документ №{n} проведён": "{n} №-li anbar sənədi keçirildi",
     "Проведение складского документа №{n} отменено — можно исправлять": "{n} №-li anbar sənədinin keçirilməsi ləğv edildi — redaktə etmək olar",
     # ---- demo company ----------------------------------------------------------------------
     "ДЕМО ООО": "DEMO MMC",
@@ -1244,7 +1233,6 @@ AZ: dict[str, str] = {
     "Деньги ушли со счёта": "Pul hesabdan çıxıb",
     "Новый приход": "Yeni mədaxil",
     "Новый расход": "Yeni məxaric",
-    "Удалить операцию №{n}?": "Əməliyyat №{n} silinsin?",
     "Операция №{n} проведена": "Əməliyyat №{n} keçirildi",
     "Счёт…": "Hesab…",
     "Убрать строку": "Sətri sil",
@@ -1392,11 +1380,6 @@ AZ: dict[str, str] = {
     "«Xərc dövrü» sahəsində sənədin ayını seçin",
     # the bank operation in one column, in the order of input
     # purchase and sale drafts posted in bulk (D73)
-    "Провести черновики: {n}": "Qaralamaları keçir: {n}",
-    "Выделенные черновики (Ctrl, Shift) или все черновики списка. Строкам без "
-    "счёта — выбранный счёт или как в прошлой покупке у этого поставщика": "Seçilmiş "
-    "qaralamalar (Ctrl, Shift) və ya siyahının bütün qaralamaları. Hesabı olmayan "
-    "sətirlərə — seçilmiş hesab və ya bu təchizatçıdan əvvəlki alışdakı hesab",
     "Проведено: {n}": "Keçirildi: {n}",
     "счёт как в прошлый раз — строк: {n}": "hesab əvvəlki kimi — sətir: {n}",
     "Остались черновиками: {n}\n\n{reasons}": "Qaralama qaldı: {n}\n\n{reasons}",

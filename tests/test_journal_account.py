@@ -3,8 +3,10 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 import pytest
-from PySide6.QtCore import QItemSelectionModel
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog
 
 from modern_gl.application.account_change import AccountChange, accounts_used, change_account
@@ -14,6 +16,7 @@ from modern_gl.application.ledger import PostingInput
 from modern_gl.desktop.change_account_dialog import AccountChangeDialog
 from modern_gl.desktop.journal_page import JournalPage
 from modern_gl.desktop.session import Session
+from modern_gl.desktop.ticks import TickHeader
 from modern_gl.domain.errors import ValidationError
 from tests.helpers.sales import Shop, make_shop
 
@@ -157,14 +160,25 @@ def test_the_journal_changes_the_marked_rows(shop, conn, qtbot, monkeypatch):
     page.change_account_selected()  # one row is the cursor's, nothing is marked
     assert turnover(conn, a26) == (0, 0) and "Отметьте" in said[-1]
 
-    rows = [i for i, d in enumerate(page.model.docs) if d.id in (operation, service)]
-    selection = page.table.selectionModel()
-    selection.clearSelection()
-    for row in rows:
-        selection.select(
-            page.model.index(row, 0),
-            QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows,
-        )
+    page.table.selectAll()
+    page.change_account_selected()  # rows selected are not marked: the ticks are
+    assert turnover(conn, a26) == (0, 0) and "Отметьте" in said[-1]
+
+    caption = cast(TickHeader, page.table.horizontalHeader())
+    box = caption.tick_rect()
+    assert box is not None
+    qtbot.mouseClick(caption.viewport(), Qt.MouseButton.LeftButton, pos=box.center())
+    assert page.model.all_ticked()  # the tick of the caption: every document read
+    qtbot.mouseClick(caption.viewport(), Qt.MouseButton.LeftButton, pos=box.center())
+    assert page.model.ticked == set()
+
+    page.model.tick([operation], True)
+    row = next(i for i, d in enumerate(page.model.docs) if d.id == service)
+    page.table.clearSelection()
+    page.table.selectRow(row)
+    page.table.setFocus()
+    qtbot.keyClick(page.table, Qt.Key.Key_Space)  # Space ticks the row under the cursor
+    assert page.model.ticked == {operation, service}
     page.change_account_selected()
     assert a20 in seen["old"]  # type: ignore[operator]
     assert turnover(conn, a20) == (0, 0)

@@ -83,7 +83,14 @@ def main() -> None:
                 w
                 for w in QApplication.topLevelWidgets()
                 if w.objectName()
-                in ("completer", "palette", "periodWindow", "calendarWindow", "postingsWindow")
+                in (
+                    "completer",
+                    "palette",
+                    "switcher",
+                    "periodWindow",
+                    "calendarWindow",
+                    "postingsWindow",
+                )
                 and w.isVisible()
             ),
             None,
@@ -102,6 +109,9 @@ def main() -> None:
     win.show_place(("journal",))
     shot("1_journal")
     journal = cast(JournalPage, win.pages[("journal",)])
+    journal.model.tick([d.id for d in journal.model.docs[:2]], True)
+    shot("1_journal_ticked")  # documents marked by a tick
+    journal.model.tick_all(False)
     journal.quick.edit.setText("71 " + i18n.tr("Мамедов Р.").split()[0][:5] + " / 50 120 Avans")
     journal.focus_quick_entry()
     shot("1b_quick_entry")
@@ -122,6 +132,14 @@ def main() -> None:
     palette.search.setText("60")
     shot("14_command_palette")
     palette.close()
+    win.show_place(("bank",))
+    win.open_document(journal.model.docs[0].id)
+    switcher = win.switch_page()  # Ctrl+Tab: the pages shown lately
+    assert switcher is not None
+    shot("14a_page_switcher")
+    switcher.close()
+    win.close_current()
+    win.show_place(("journal",))
     win.show_import()
     importer = cast(ImportPage, win.pages[("import",)])
     alfa = i18n.tr("Альфа Трейд").split()[0]
@@ -537,6 +555,12 @@ def main() -> None:
     purchases.table.horizontalHeader().sectionClicked.emit(total)
     shot("8c0b_purchases_sorted")  # by the total, the largest first
     purchases.table.horizontalHeader().sectionClicked.emit(total)
+    # ticked: the drafts to post, the posted ones to take back
+    purchases.model.tick(purchases.model.rows[:2], True)
+    shot("8c0c_purchases_marked")
+    purchases.model.tick(purchases.model.rows, True)
+    shot("8c0d_purchases_all_ticked")
+    purchases.model.tick(purchases.model.rows, False)
     win.open_inventory_document(waiting)
     shot("8c10_purchase_awaiting")
     win.show_place(("home",))
@@ -843,6 +867,9 @@ def main() -> None:
     shot("12a_bank_statements")
     bank.drill(bank.model.rows[0])
     shot("12a2_bank_statement")
+    bank.model.tick(bank.model.rows[:1], True)
+    shot("12a2_bank_statement_ticked")  # a line marked by a tick
+    bank.model.tick_all(False)
     line = bank.entry  # a line of the bank's statement typed in: who, which account, how much
     line.counterparty_box.setCurrentIndex(0)
     line.counterparty_chosen()

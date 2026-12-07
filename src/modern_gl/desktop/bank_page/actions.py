@@ -9,13 +9,14 @@ from collections.abc import Callable, Sequence
 from datetime import date, timedelta
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QDialog, QFileDialog, QMenu, QMessageBox, QWidget
+from PySide6.QtWidgets import QDialog, QFileDialog, QMenu, QMessageBox, QPushButton, QWidget
 
 from modern_gl.application.bank import (
     BankAccount,
     BankOperationInput,
     BankPlace,
     BankStatement,
+    BulkPosted,
     StatementLine,
     transfer_targets,
 )
@@ -30,10 +31,11 @@ from modern_gl.desktop.bank_page.entry import ONE, TWO
 from modern_gl.desktop.bank_page.file_dialog import BankFileDialog
 from modern_gl.desktop.bank_page.offset_dialog import AdvanceOffsetDialog
 from modern_gl.desktop.bank_page.portal import DepositDialog
+from modern_gl.desktop.bank_page.removal_actions import RemovalActions
 from modern_gl.desktop.bank_page.settings import BankSettingsDialog
 from modern_gl.desktop.cbar_rates import MAX_DAYS, days_to_load, load_rates
 from modern_gl.desktop.preferences import BANK_AMOUNTS, prefs
-from modern_gl.desktop.reports_page import MenuAction, ReportPage
+from modern_gl.desktop.reports_page import MenuAction
 from modern_gl.desktop.session import Session
 from modern_gl.desktop.widgets import MenuItem
 from modern_gl.domain.errors import LedgerError
@@ -50,12 +52,17 @@ def next_workday(day: str) -> str:
     return d.isoformat()
 
 
+def reasons(result: BulkPosted) -> str:
+    """«№163: строка 1: не указан счёт» — a line for each operation left as it was."""
+    return "\n".join(f"№{number}: {why}" for number, why in result.failed)
+
+
 def edit_bank_account(session: Session, account: BankAccount, parent: QWidget) -> bool:
     """The window of an account's details; True — saved."""
     return BankAccountDialog(session, account, parent).exec() == QDialog.DialogCode.Accepted
 
 
-class BankActions(ReportPage):
+class BankActions(RemovalActions):
     """What the bank page does; the page's state and hooks below are `BankPage`'s."""
 
     new_bank_operation = Signal(object)  # BankOperationInput: what is known already
@@ -65,6 +72,7 @@ class BankActions(ReportPage):
     statements: list[BankStatement]
     portal_sign_in: Callable[..., str | None] | None  # tests: a token
     _amount_mode: str | None
+    post_button: QPushButton  # «Провести: N» of the marked drafts
     _start_entry: bool  # the cursor to the entry line once the statement is shown
 
     @property
@@ -123,9 +131,10 @@ class BankActions(ReportPage):
         if self.level == JOURNAL:
             items.append((tr("Выписка за период…"), self.new_period))
         if self.lines_shown():
+            items.append((tr("Провести отмеченные"), self.post_selected))
             items.append((tr("Перенести отмеченные на другой счёт…"), self.move_selected))
             items.append((tr("Сменить счёт у отмеченных…"), self.change_account_selected))
-            items.append((tr("Удалить отмеченные…  Del"), self.delete_selected))
+            items.append((tr("Удалить отмеченные  Del"), self.delete_selected))
         if self.level == STATEMENT:
             one = self.amount_mode() == ONE
             items.append(
@@ -163,8 +172,10 @@ class BankActions(ReportPage):
         return self.s.working_date.isoformat()
 
     def new_statement(self) -> None:
+        """The next working day, opened: nothing is written until a line or the bank's
+        balance is entered — a day left empty leaves no row behind."""
         day = self._next_day()
-        self._add_statement(day, day)
+        self.open_statement(day, day)
 
     def new_period(self) -> None:
         dialog = PeriodDialog(date.fromisoformat(self._next_day()), self)
@@ -247,7 +258,7 @@ class BankActions(ReportPage):
         IBAN): what became of the lines — in the window, a double click opens a document."""
         if paths is None:
             paths, _ = QFileDialog.getOpenFileNames(
-                self, tr("Выписка из файла"), "", tr("Выписки банка (*.xlsx)")
+                self, tr("Выписка из файла"), "", tr("Выписки банка (*.xlsx *.xls)")
             )
         if not paths:
             return
@@ -288,6 +299,8 @@ class BankActions(ReportPage):
     def menu_actions(self, row: object) -> list[MenuAction | None]:
         """A right click on an account of the list: its details — the kind (the group),
         the name, IBAN — are fixed where the mistake is seen; a cash desk has none."""
+        if isinstance(row, StatementLine):  # a removed line of the bank: restore it
+            return self.removed_actions(row)
         if self.s.read_only or not isinstance(row, BankAccount) or row.place.is_cash:
             return []
         return [(tr("Реквизиты счёта…"), lambda: self.edit_details(row))]
@@ -359,11 +372,18 @@ class BankActions(ReportPage):
         """A statement, or all the lines of the account's period: lines to mark."""
         return self.level == STATEMENT or (self.level == JOURNAL and self.view == LINES)
 
+    def marked_lines(self) -> list[StatementLine]:
+        """The ticked lines; without ticks, the one under the cursor."""
+        if not self.lines_shown():
+            return []
+        row = self.current_row()
+        return self.model.ticked_rows() or ([row] if isinstance(row, StatementLine) else [])
+
     def marked(self) -> tuple[list[int], int]:
-        """The bank operations of the marked lines (Ctrl or Shift + click), and how many
-        marked lines are other documents (a conversion, a journal entry)."""
-        rows = {i.row() for i in self.table.selectionModel().selectedRows()}
-        docs = [self.model.rows[r].document_id for r in sorted(rows)]
+        """The bank operations of the marked lines, and how many marked lines are other
+        documents (a conversion, a journal entry)."""
+        lines = [line for line in self.marked_lines() if line.removal_id is None]
+        docs = list(dict.fromkeys(line.document_id for line in lines))
         owners = [document_owner(self.s.conn, self.s.company_id, d) for d in docs]
         operations = [o.id for o in owners if o is not None and o.module == "bank"]
         return operations, len(docs) - len(operations)
@@ -375,7 +395,7 @@ class BankActions(ReportPage):
         operations, _others = self.marked()
         conn, cid = self.s.conn, self.s.company_id
         if place is None or not operations:
-            self.s.notify(tr("Отметьте строки банковских операций (Ctrl или Shift + щелчок)"))
+            self.s.notify(tr("Отметьте строки банковских операций галочкой"))
             return
         target = self.choose_place(transfer_targets(conn, cid, place.key, place.currency_id))
         if target is None:
@@ -388,13 +408,14 @@ class BankActions(ReportPage):
             self.s.notify(str(e))
             return
         self.s.notify(tr("Перенесено на {name}: {n}", name=target.name, n=len(operations)))
+        self.model.ticked.clear()
         self.refresh()
 
     def change_account_selected(self) -> None:
         """The marked lines' account (a fee on 80) changed to another one (26)."""
         operations, _others = self.marked()
         if not operations:
-            self.s.notify(tr("Отметьте строки банковских операций (Ctrl или Shift + щелчок)"))
+            self.s.notify(tr("Отметьте строки банковских операций галочкой"))
             return
         dialog = ChangeAccountDialog(self.s, operations, self)
         if dialog.exec() != QDialog.DialogCode.Accepted or (chosen := dialog.chosen()) is None:
@@ -405,6 +426,7 @@ class BankActions(ReportPage):
             self.s.notify(str(e))
             return
         self.s.notify(tr("Счёт сменён у операций: {n}", n=n))
+        self.model.ticked.clear()
         self.refresh()
 
     def check_selected(self) -> None:
@@ -415,40 +437,70 @@ class BankActions(ReportPage):
         operations, _others = self.marked()
         if not operations:
             return
-        rows = {i.row() for i in self.table.selectionModel().selectedRows()}
-        checked = all(
-            self.model.rows[r].checked for r in rows if self.model.rows[r].status != "draft"
-        )
+        checked = all(x.checked for x in self.marked_lines() if x.status != "draft")
         n = self.s.ledger.bank.mark_checked(self.s.company_id, operations, not checked)
         if n:
             self.s.notify(tr("Не проверено: {n}", n=n) if checked else tr("Проверено: {n}", n=n))
         self.refresh()
 
-    def delete_selected(self) -> None:
-        """The marked lines deleted at once — loaded twice or by mistake: all of them or
-        none (one in the closed period keeps them all). Other documents among them stay."""
+    def marked_drafts(self) -> int:
+        """How many of the ticked lines are draft bank operations."""
+        lines = self.model.ticked_rows() if self.lines_shown() else []
+        return sum(
+            isinstance(x, StatementLine) and x.status == "draft" and x.kind != "conversion"
+            for x in lines
+        )
+
+    def show_post_button(self) -> None:
+        """«Провести: N» — the drafts among the ticked lines (without ticks a line is
+        only the cursor: it opens and is posted there, or from «⋯»)."""
+        n = self.marked_drafts()
+        self.post_button.setText(tr("Провести: {n}", n=n))
+        self.post_button.setVisible(n > 0 and not self.s.read_only)
+
+    def post_selected(self) -> None:
+        """The marked drafts posted at once as they are, each on its own: one that cannot
+        post stays a draft and says why; «Undo» makes them drafts again."""
         if self.s.read_only or not self.lines_shown():
             return
-        operations, others = self.marked()
-        if not operations:
-            self.s.notify(tr("Отметьте строки банковских операций (Ctrl или Shift + щелчок)"))
-            return
-        question = tr("Удалить отмеченные операции: {n}?", n=len(operations))
-        if others:
-            question += "\n\n" + tr(
-                "Других документов среди отмеченных: {n} — они останутся, их удаляют там, "
-                "где они сделаны.",
-                n=others,
-            )
-        if QMessageBox.question(self, tr("Удалить"), question) != QMessageBox.StandardButton.Yes:
-            return
-        try:
-            self.s.ledger.bank.delete_bank_operations(self.s.company_id, operations)
-        except LedgerError as e:
-            QMessageBox.warning(self, tr("Удалить"), tr("Ничего не удалено: {e}", e=str(e)))
-            return
-        self.s.notify(tr("Удалено операций: {n}", n=len(operations)))
+        operations, _others = self.marked()
+        result = self.s.ledger.bank.post_bank_operations(self.s.company_id, operations)
+        self.model.ticked.clear()
         self.refresh()
+        if not result.posted and not result.failed:
+            self.s.notify(tr("Отметьте черновики банковских операций галочкой"))
+            return
+        text = tr("Проведено: {n}", n=len(result.posted))
+        if result.posted:
+            self.s.notify_undoable(text, lambda: self._unpost_posted(result))
+        else:
+            self.s.notify(text)
+        if result.failed:
+            QMessageBox.warning(
+                self,
+                tr("Провести"),
+                tr(
+                    "Остались черновиками: {n}\n\n{reasons}",
+                    n=len(result.failed),
+                    reasons=reasons(result),
+                ),
+            )
+
+    def _unpost_posted(self, done: BulkPosted) -> None:
+        """«Undo» of the batch: what it posted is drafts again, with the notes it had."""
+        back = self.s.ledger.bank.unpost_bank_operations(self.s.company_id, done.posted, done.notes)
+        self.refresh()
+        self.s.notify(tr("Возвращено в черновики: {n}", n=len(back.posted)))
+        if back.failed:
+            QMessageBox.warning(
+                self,
+                tr("Вернуть в черновики"),
+                tr(
+                    "Остались проведёнными: {n}\n\n{reasons}",
+                    n=len(back.failed),
+                    reasons=reasons(back),
+                ),
+            )
 
     def choose_place(self, places: list[BankPlace]) -> BankPlace | None:
         """The account to move the lines to, from a menu by the table."""

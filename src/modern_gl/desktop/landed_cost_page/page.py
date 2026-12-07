@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from modern_gl.application.currencies import rate_on
+from modern_gl.application.document_kinds import document_done
 from modern_gl.application.posting_preview import PostingPreview
 from modern_gl.desktop.landed_cost_page.columns import (
     ACCOUNT,
@@ -419,12 +420,8 @@ class LandedCostPage(LandedCostForm):
         self.s.working_date = edited_date(self.date)
         self.load(document_id)
         assert self.doc is not None
-        self.s.notify(
-            tr(
-                "Складской документ №{n} проведён" if post else "Складской документ №{n} сохранён",
-                n=self.doc.number,
-            )
-        )
+        done = "posted" if post else "saved"
+        self.s.notify(document_done("landed_cost", self.doc.number, done))
         self.saved.emit(document_id)
         return True
 
@@ -497,7 +494,7 @@ class LandedCostPage(LandedCostForm):
             self.show_error(str(exc))
             return
         self.dirty = False
-        self.s.notify(tr("Складской документ №{n} удалён", n=number))
+        self.s.notify(document_done("landed_cost", number, "deleted"))
         self.saved.emit(self.doc.id)
         self.close_requested.emit()
 

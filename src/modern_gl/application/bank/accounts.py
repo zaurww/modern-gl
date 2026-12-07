@@ -37,7 +37,7 @@ class BankAccount:
     balance: int
     last_statement: str | None  # the end of the latest statement
     unchecked: int  # statements the bank's balance is not entered for
-    differences: int  # statements that do not agree with the bank
+    differences: int  # statements that do not agree with the bank, or lack a line of it
 
     @property
     def title(self) -> str:
@@ -81,7 +81,7 @@ def bank_accounts(conn: Connection, company_id: int, day: str) -> list[BankAccou
                 place_balance(conn, company_id, place, day),
                 statements[-1].date_to if statements else None,
                 0 if place.is_cash else sum(1 for s in statements if s.status == OPEN),
-                0 if place.is_cash else sum(1 for s in statements if s.status == DIFF),
+                0 if place.is_cash else sum(1 for s in statements if s.status == DIFF or s.removed),
             )
         )
     result.sort(key=lambda a: order[a.kind])  # stable: the places' order within a kind

@@ -124,3 +124,14 @@ def shown_page(qtbot, session: Session) -> BankOperationPage:
     page.activateWindow()
     qtbot.waitUntil(page.counterparty_edit.hasFocus)
     return page
+
+
+def invoice_table(qtbot, page) -> None:
+    """The table of unpaid e-qaimə is open under the field. Without a screen the window is
+    not made active again after a list closed (a real one is): Enter would not go on."""
+    qtbot.waitUntil(page.invoice.panel_shown)
+    page.activateWindow()
+    qtbot.waitUntil(page.isActiveWindow)
+    page.invoice.setFocus()  # the window, active again, gave the cursor to its last field
+    qtbot.waitUntil(page.invoice.hasFocus)
+    qtbot.waitUntil(page.invoice.panel_shown)  # it closed as the cursor left

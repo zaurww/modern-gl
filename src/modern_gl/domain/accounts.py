@@ -20,6 +20,9 @@ SALES_REVENUE = "sales_revenue"
 COST_OF_SALES = "cost_of_sales"
 OUTPUT_VAT = "output_vat"
 SALES_VAT = "sales_vat"
+# ƏDV is owed by the receipt of money (D142): where a sale's ƏDV waits until then; none —
+# the sale credits OUTPUT_VAT at once
+DEFERRED_OUTPUT_VAT = "deferred_output_vat"
 # A purchase whose expense belongs to an earlier month (D65): the accrual is credited here
 ACCRUED_EXPENSES = "accrued_expenses"
 # A sale whose income belongs to an earlier month (D65 for sales): the accrual is debited here
@@ -55,6 +58,7 @@ ACCOUNT_ROLES = (
     COST_OF_SALES,
     OUTPUT_VAT,
     SALES_VAT,
+    DEFERRED_OUTPUT_VAT,
     ACCRUED_EXPENSES,
     ACCRUED_INCOME,
     ADVANCE_PAID,

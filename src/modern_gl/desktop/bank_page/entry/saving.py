@@ -3,6 +3,8 @@ its kind by that account, the direction by the column the amount is in (or its s
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from modern_gl.application.bank import (
     FEE,
     IN,
@@ -13,6 +15,12 @@ from modern_gl.application.bank import (
     default_memo,
     kind_of_account,
     payment_lines,
+)
+from modern_gl.application.bank.invoice_match import (
+    VAT,
+    matched_part,
+    payment_parts,
+    pays_vat_alone,
 )
 from modern_gl.application.catalog import AccountInfo
 from modern_gl.desktop.bank_page.entry.choices import EntryChoices
@@ -82,7 +90,15 @@ class EntrySaving(EntryChoices):
         cid = self.s.company_id
         role = ADVANCE_PAID if direction == OUT else ADVANCE_RECEIVED
         advance = self.s.ledger.account_role(cid, role)
-        return payment_lines(
+        chosen = self.paid_invoices()
+        typed = self.invoice.text().strip()
+        # the ƏDV alone, sent to the supplier's deposit: marked, and no advance of it (D145)
+        to_deposit = pays_vat_alone(amount, chosen, direction, self._on_deposit())
+        invoices: list[tuple[str, int | None]] = [(typed, None)] if typed else []
+        if chosen:
+            vat_only = matched_part(amount, chosen) == VAT
+            invoices = [*payment_parts(amount, chosen, vat_only)]
+        lines = payment_lines(
             self.s.conn,
             cid,
             account_id=info.id,
@@ -92,9 +108,15 @@ class EntrySaving(EntryChoices):
             amount=amount,
             direction=direction,
             day=self.day(),
-            invoices=self.invoices_of_line(),
-            advance_account=advance,
+            invoices=invoices,
+            advance_account=None if to_deposit else advance,
         )
+        return [replace(line, pays_vat=True) for line in lines] if to_deposit else lines
+
+    def _on_deposit(self) -> bool:
+        """The statement is of the ƏDV deposit account itself."""
+        info = self.s.catalog.accounts.get(self.place.account_id) if self.place else None
+        return info is not None and info.account_type == "vat_deposit"
 
     def _kind(self, account_id: int, account_type: str | None) -> str:
         fee = self.s.ledger.account_role(self.s.company_id, BANK_FEE)

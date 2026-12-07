@@ -13,6 +13,7 @@ from modern_gl.desktop.directories_page import DirectoriesPage
 from modern_gl.desktop.main_window.sidebar import sections
 from modern_gl.desktop.reports_hub.catalog import names
 from modern_gl.desktop.reports_page import usual_period
+from modern_gl.desktop.shortcuts import label
 from modern_gl.desktop.widgets import ru_date
 from modern_gl.i18n import tr
 from modern_gl.reporting.trade import PURCHASE, SALE
@@ -60,8 +61,16 @@ def _commands(win: MainWindow) -> list[Entry]:
                 (tr("Импорт проводок из Excel"), win.show_import, "", "import"),
                 (tr("Закрытие периода…"), win.close_period, "", "lock"),
             ]
+    # Ctrl+Tab without the keys: Enter or a click shows the page
+    items.append(
+        (tr("Открытые страницы"), lambda: _switch_page(win), label("switch_page"), "history")
+    )
     items.append((tr("AI-помощник…"), win.show_assistant, "", "command"))
     return [Entry(group, title, run, hint, icon) for title, run, hint, icon in items]
+
+
+def _switch_page(win: MainWindow) -> None:
+    win.switch_page()
 
 
 def _places(win: MainWindow) -> list[Entry]:

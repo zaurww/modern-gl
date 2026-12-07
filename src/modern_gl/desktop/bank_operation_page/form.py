@@ -37,8 +37,9 @@ from modern_gl.desktop.bank_operation_page.common import (
 from modern_gl.desktop.bank_operation_page.line_row import LineRow
 from modern_gl.desktop.directories_page import added_value, new_value
 from modern_gl.desktop.document_shell import DocumentShell
+from modern_gl.desktop.invoice_box import InvoiceBox
 from modern_gl.desktop.page import PageWidget
-from modern_gl.desktop.pick import PickBox, SuggestBox
+from modern_gl.desktop.pick import PickBox
 from modern_gl.desktop.posting_preview import PostingsPanel
 from modern_gl.desktop.rate_note import rate_note
 from modern_gl.desktop.session import Session
@@ -198,7 +199,7 @@ class BankOperationForm(DocumentShell, PageWidget):
         form.setRowMinimumHeight(2, 8)
         # while the operation is one line, its e-qaimə and amount are typed up here
         self.invoice_caption = caption(tr("E-qaimə"))
-        self.invoice = SuggestBox(tr("Номер e-qaimə"))
+        self.invoice = InvoiceBox(tr("Номер e-qaimə"))
         self.invoice.setFixedWidth(FIELD_WIDTH)
         form.addWidget(self.invoice_caption, 3, 0)
         form.addWidget(self.invoice, 3, 1)
@@ -441,7 +442,7 @@ class BankOperationForm(DocumentShell, PageWidget):
     def _default_lines(self) -> None:  # LinesPart
         raise NotImplementedError
 
-    def _pay_several(self, row: LineRow) -> None:  # LinesPart
+    def _pay_several(self, row: LineRow, chosen: list[OpenInvoice]) -> None:  # LinesPart
         raise NotImplementedError
 
     def _layout_lines(self) -> None:  # FoldedPart

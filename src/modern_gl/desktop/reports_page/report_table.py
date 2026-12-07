@@ -7,7 +7,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from PySide6.QtCore import QEvent, QSignalBlocker, Qt
-from PySide6.QtGui import QFontMetrics
+from PySide6.QtGui import QFontMetrics, QMouseEvent
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableView
 
 from modern_gl.desktop.reports_page.column_choice import ColumnChoice, column_id, width_id
@@ -20,6 +20,7 @@ from modern_gl.desktop.reports_page.table import (
     ReportModel,
     fit_rows,
 )
+from modern_gl.desktop.ticks import TICK_ROOM, double_click_ticks
 
 SelectionMode = QAbstractItemView.SelectionMode
 NAME_MIN = 180  # px an account name keeps before it is cut in a narrow window
@@ -179,6 +180,8 @@ class ReportTable(QTableView):
             text = self.report.data(self.report.index(r, column), Qt.ItemDataRole.DisplayRole)
             widest = max(widest, metrics.horizontalAdvance(str(text or "")))
         width = widest + 28 + (24 if icon else 0)  # the cell padding of the theme
+        if column == 0 and self.report.tick_key is not None:
+            width += TICK_ROOM
         self._measured[column] = width
         return width
 
@@ -213,6 +216,12 @@ class ReportTable(QTableView):
         }
         for i, width in fitted.items():
             self.setColumnWidth(i, width)
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        if double_click_ticks(self, event):
+            self.mousePressEvent(event)
+            return
+        super().mouseDoubleClickEvent(event)
 
     def eventFilter(self, watched, event) -> bool:
         if watched is self.viewport() and event.type() == QEvent.Type.Resize:

@@ -33,6 +33,7 @@ from modern_gl.infrastructure.db import connect
 from tests.helpers.bank_ui import (
     acc,
     choose,
+    invoice_table,
     key,
     new_page,
     pay_alfa,
@@ -376,6 +377,13 @@ def test_a_new_statement_and_a_new_card(qtbot, session, monkeypatch):
     page.new_statement()
     assert page.level == "statement" and page.current is not None
     assert (page.current.date_from, page.current.opening) == ("2026-03-02", 1_000_000)
+    # the day is only opened: left empty, it is no statement and the button offers it again
+    page.up()
+    assert [s.date_from for s in page.statements] == ["2026-03-01"]
+    assert page.new_statement_button.text().endswith("02.03")
+    assert "01.03.2026" in page.new_statement_button.toolTip()
+    written = session.conn.execute("SELECT COUNT(*) AS n FROM bank_statements").fetchone()
+    assert written["n"] == 0
     session.ledger.bank.add_bank_account(
         session.company_id, "ABB Visa", acc(session, "55"), "card", card_digits="4417"
     )
@@ -557,11 +565,36 @@ def test_lines_with_keys_insert_copy_and_remove(qtbot, session):
     copy = page.line_rows[1]
     assert copy.account.currentData() == line.account.currentData()
     assert copy.amount.text() == "100.00"
-    key(qtbot, Qt.Key.Key_Insert)  # an empty one, the cursor on its account
-    assert len(page.line_rows) == 3 and page.line_rows[2].account.hasFocus()
+    key(qtbot, Qt.Key.Key_Insert)  # one more like the line above, the amount to type
+    assert len(page.line_rows) == 3
+    added = page.line_rows[2]
+    assert added.account.currentData() == line.account.currentData()
+    assert added.amount.text() == "" and added.invoice.text() == ""
+    assert (added.amount if added.invoice.isHidden() else added.invoice).hasFocus()
     key(qtbot, Qt.Key.Key_Delete, Qt.KeyboardModifier.ControlModifier)
     assert len(page.line_rows) == 2 and copy.account.hasFocus()
     assert page.total.text() == "200.00 AZN"
+
+
+def test_a_line_added_takes_the_account_and_contract_of_the_line_above(qtbot, session):
+    """«+ Строка»: the account and the contract are not typed again — only the e-qaimə
+    and the amount differ; nothing above to take from — an empty line, on its account."""
+    page = shown_page(qtbot, session)
+    first = page.line_rows[0]
+    first.invoice.setText("MT0001")
+    first.amount.setText("100.00")
+    page.btn_add_line.click()
+    added = page.line_rows[1]
+    assert added.account.currentData() == first.account.currentData() is not None
+    assert added.subconto() == first.subconto()
+    assert added.invoice.text() == "" and added.amount.text() == ""
+    assert page.total.text() == "100.00 AZN"
+    first.account.setCurrentIndex(-1)
+    first.amount.clear()
+    added.account.setCurrentIndex(-1)
+    page.btn_add_line.click()
+    assert page.line_rows[2].account.currentData() is None
+    assert page.line_rows[2].account.hasFocus()
 
 
 def test_a_new_counterparty_is_added_right_in_the_operation(qtbot, session, monkeypatch):
@@ -661,7 +694,7 @@ def test_the_unpaid_e_qaime_of_the_counterparty_are_offered(qtbot, session):
     ]
     line = page.line_rows[0]
     assert page.invoice.hasFocus()  # the list opens by itself
-    qtbot.waitUntil(lambda: QApplication.activePopupWidget() is not None)
+    invoice_table(qtbot, page)
     key(qtbot, Qt.Key.Key_Down)
     key(qtbot, Qt.Key.Key_Return)
     assert line.invoice.text() == "MT1" and line.amount.text() == "1 000.00"
@@ -673,20 +706,19 @@ def test_one_payment_over_several_e_qaime(qtbot, session, monkeypatch):
     """2 000.00 typed, then «several»: MT1 1 000.00 in full, MT2 the other 1 000.00
     (of 1 239.00); posted, MT1 is closed and MT2 has 239.00 left."""
     from modern_gl.application.invoices import open_invoices
-    from modern_gl.desktop.invoice_picker import InvoicePicker
 
     owe_alfa(session)
-    monkeypatch.setattr(
-        InvoicePicker, "exec", lambda dialog: (dialog._done(), QDialog.DialogCode.Accepted)[1]
-    )
     page = shown_page(qtbot, session)
     choose(page.sc[0], "Kapital AZN")
     typed("alfa")
     key(qtbot, Qt.Key.Key_Return)
     type_text(page.amount, "2000")
-    several = page.invoice.findText("Несколько e-qaimə…")
-    assert several == page.invoice.count() - 1  # after the e-qaimə themselves
-    page.invoice._choose(several)
+    page.invoice.setFocus()
+    page.invoice._open("", everything=True)
+    assert [row[0] for row in page.invoice.shown_rows()] == ["MT1", "MT2"]
+    for row in (0, 1):
+        page.invoice.toggle(row)
+    key(qtbot, Qt.Key.Key_Return)
     qtbot.waitUntil(lambda: len(page.line_rows) == 2)
     assert [(r.invoice.text(), r.amount.text()) for r in page.line_rows] == [
         ("MT1", "1 000.00"),
@@ -748,7 +780,7 @@ def test_the_vat_part_goes_from_the_deposit_account(qtbot, session):
     typed("alfa")
     key(qtbot, Qt.Key.Key_Return)
     assert page.invoice.hasFocus()
-    qtbot.waitUntil(lambda: QApplication.activePopupWidget() is not None)
+    invoice_table(qtbot, page)
     key(qtbot, Qt.Key.Key_Down)
     key(qtbot, Qt.Key.Key_Return)
     assert (page.amount.text(), page.vat_amount.text()) == ("1 000.00", "180.00")
@@ -833,11 +865,17 @@ def test_a_payment_dated_before_the_e_qaime_is_offered_it(qtbot, session):
     assert offered() == [
         "MT1 · 02.03.2026 · 1 000.00",
         "MT2 · 04.03.2026 · 1 239.00",
-        "Несколько e-qaimə…",
     ]
     page.date.setDate(QDate(2026, 3, 3))
     assert offered() == [
         "MT1 · 02.03.2026 · 1 000.00",
-        "MT2 · 04.03.2026 · 1 239.00 · позже оплаты",
+        "MT2 · 04.03.2026 · 1 239.00",
     ]
+    page.invoice.setFocus()
+    page.invoice._open("", everything=True)
+    assert [(row[0], row[5]) for row in page.invoice.shown_rows()] == [
+        ("MT1", ""),
+        ("MT2", "позже оплаты"),
+    ]
+    page.invoice._close()
     assert [i.invoice for i in page.open_invoices] == ["MT1"]  # what the day itself owes

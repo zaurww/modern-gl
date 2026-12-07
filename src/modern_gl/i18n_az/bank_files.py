@@ -4,7 +4,10 @@ bank, the window of the load."""
 AZ: dict[str, str] = {
     # the window
     "Выписка из файла": "Fayldan çıxarış",
-    "Выписки банка (*.xlsx)": "Bank çıxarışları (*.xlsx)",
+    "Выписки банка (*.xlsx *.xls)": "Bank çıxarışları (*.xlsx *.xls)",
+    "файл {file}: старый формат Excel (.xls) — откройте его в Excel и сохраните как .xlsx": (
+        "fayl {file}: köhnə Excel formatı (.xls) — onu Excel-də açıb .xlsx kimi saxlayın"
+    ),
     "Загрузить выписку из файла…": "Fayldan çıxarış yüklə…",
     "— выберите счёт —": "— hesabı seçin —",
     "Выберите счёт для: {files}.": "Hesabı seçin: {files}.",

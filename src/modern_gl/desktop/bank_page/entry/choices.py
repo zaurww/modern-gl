@@ -4,8 +4,6 @@ asks for, the unpaid e-qaimə of the counterparty."""
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QDialog
-
 from modern_gl.application.bank import (
     BANK_TYPES,
     IN,
@@ -16,17 +14,15 @@ from modern_gl.application.bank import (
 )
 from modern_gl.application.catalog import AccountInfo
 from modern_gl.application.free_money import unpaid_invoices
+from modern_gl.application.invoices import OpenInvoice
 from modern_gl.desktop.bank_operation_page.common import (
-    SEVERAL,
     counterparty_kind,
     offer_invoices,
     select_data,
 )
 from modern_gl.desktop.bank_page.entry.fields import ONE, EntryFields
-from modern_gl.desktop.invoice_picker import InvoicePicker
 from modern_gl.desktop.widgets import edited_date
 from modern_gl.domain.money import format_minor, to_minor
-from modern_gl.i18n import tr
 
 ADVANCE_OF = {"advance_paid": "payable", "advance_received": "receivable"}
 
@@ -176,46 +172,40 @@ class EntryChoices(EntryFields):
         self.invoice.setEnabled(self.invoices_apply())
 
     def invoice_chosen(self, *_) -> None:
-        """One e-qaimə: what it still owes goes into the amount, unless one is typed;
-        «several»: ticked in a list, the amount spread over them oldest first."""
+        """One e-qaimə: what it still owes goes into the amount, unless one is typed."""
         target = self.amount_target()
-        if self.invoice.currentData() == SEVERAL:
-            self._pick_several(target)
-            return
         chosen = next((i for i in self.invoices if i.invoice == self.invoice.text()), None)
         self.chosen_invoices = [chosen] if chosen is not None else []
         if chosen is not None and not target.text().strip():
             target.setText(format_minor(chosen.amount))
 
-    def _pick_several(self, target) -> None:
-        typed = target.text().strip()
-        try:
-            total = to_minor(typed.lstrip("+-−")) if typed else None
-        except ValueError:
-            total = None
-        picker = InvoicePicker(self.invoices, total, self)
-        if picker.exec() != QDialog.DialogCode.Accepted:
-            self.invoice.setText("")
-            return
-        numbers = {number for number, _ in picker.chosen}
-        self.chosen_invoices = [i for i in self.invoices if i.invoice in numbers]
-        self.invoice.setText(tr("{n} e-qaimə", n=len(self.chosen_invoices)))
-        if total is None:
-            target.setText(format_minor(sum(amount for _, amount in picker.chosen)))
+    def invoices_picked(self, chosen: list[OpenInvoice]) -> None:
+        """Several e-qaimə ticked: with no amount typed — what they still owe together."""
+        self.chosen_invoices = list(chosen)
+        target = self.amount_target()
+        if not target.text().strip():
+            target.setText(format_minor(sum(i.amount for i in chosen)))
 
     def amount_target(self):
         if self.mode == ONE:
             return self.amount
         return self.money_in if self.guessed_direction() == IN else self.money_out
 
-    def invoices_of_line(self) -> list[tuple[str, int | None]]:
-        """(number, what it still owes) of the e-qaimə the line pays; a number typed that
-        the list does not know: None, it takes the whole amount."""
+    def paid_invoices(self) -> list[OpenInvoice]:
+        """The unpaid e-qaimə the line pays: the ticked ones, or the one typed."""
         if self.chosen_invoices:
-            return [(i.invoice, i.amount) for i in self.chosen_invoices]
+            return list(self.chosen_invoices)
         typed = self.invoice.text().strip()
-        known = next((i for i in self.invoices if i.invoice == typed), None)
-        return [(typed, known.amount if known else None)] if typed else []
+        return [i for i in self.invoices if i.invoice == typed]
+
+    def typed_payment(self) -> tuple[int | None, str]:
+        """The amount typed so far and the purpose: what the e-qaimə are checked against."""
+        text = self.amount_target().text().strip().lstrip("+-−")
+        try:
+            amount = to_minor(text) if text else None
+        except ValueError:
+            amount = None
+        return amount, self.memo.text()
 
     def account_hook(self) -> None:  # the line: the sign of the amount, the purpose
         pass

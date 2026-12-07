@@ -5,13 +5,12 @@ from __future__ import annotations
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication
 
 from modern_gl.application.bank import load_bank_operation
 from modern_gl.application.ledger import PostingInput
 from modern_gl.application.vat import credit_events, purchase_facts, rule_for
 from modern_gl.desktop.bank_operation_page.common import FROM_BANK
-from tests.helpers.bank_ui import acc, choose, key, shown_page, typed, value
+from tests.helpers.bank_ui import acc, choose, invoice_table, key, shown_page, typed, value
 
 pytestmark = pytest.mark.questions("Yes")
 
@@ -59,7 +58,7 @@ def test_the_payment_form_pays_the_vat_from_the_bank(qtbot, session):
     typed("alfa")
     key(qtbot, Qt.Key.Key_Return)
     assert page.deposit_shown and page.deposit.currentData() == FROM_BANK
-    qtbot.waitUntil(lambda: QApplication.activePopupWidget() is not None)
+    invoice_table(qtbot, page)
     key(qtbot, Qt.Key.Key_Down)
     key(qtbot, Qt.Key.Key_Return)
     assert (page.amount.text(), page.vat_amount.text()) == ("1 000.00", "180.00")

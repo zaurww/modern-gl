@@ -9,7 +9,6 @@ from itertools import pairwise
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
     QApplication,
-    QDialog,
     QWidget,
 )
 
@@ -23,15 +22,15 @@ from modern_gl.application.bank import (
     last_lines,
     transfer_targets,
 )
+from modern_gl.application.bank.invoice_match import VAT, matched_part, spread
+from modern_gl.application.invoices import OpenInvoice
 from modern_gl.desktop.bank_operation_page.common import (
     TYPE_KINDS,
     select_data,
 )
 from modern_gl.desktop.bank_operation_page.form import BankOperationForm
 from modern_gl.desktop.bank_operation_page.line_row import LineRow
-from modern_gl.desktop.invoice_picker import InvoicePicker
 from modern_gl.domain.accounts import BANK_FEE
-from modern_gl.domain.money import to_minor
 from modern_gl.i18n import trd
 
 
@@ -104,7 +103,10 @@ class LinesPart(BankOperationForm):
         row = LineRow(self.s)
         row.set_counterparty(self.counterparty)
         row.set_invoices(self.open_invoices, self.later_invoices)
-        row.several.connect(lambda r: QTimer.singleShot(0, lambda: self._pay_several(r)))
+        row.several.connect(
+            lambda r, chosen: QTimer.singleShot(0, lambda: self._pay_several(r, chosen))
+        )
+        row.purpose = self.memo.text
         row.set_read_only(self.read_only)
         row.changed.connect(self._changed)
         row.edited.connect(self._line_edited)
@@ -122,9 +124,20 @@ class LinesPart(BankOperationForm):
         return row
 
     def _insert_line(self) -> None:
-        if not self.read_only:
-            self._unfolded = True
+        """«+ Строка», Ins: one more line with the account and subconto of the line the
+        cursor is in (else the last one) — the e-qaimə and the amount are what differ.
+        Nothing to take from — an empty line, the cursor on its account."""
+        if self.read_only:
+            return
+        above = self._current_line() or (self.line_rows[-1] if self.line_rows else None)
+        self._unfolded = True
+        if above is None or above.account.currentData() is None:
             self.add_line(focus=True)
+            return
+        row = self.add_line()
+        row.set_line(BankLine(above.account.currentData(), 0, above.subconto()), amount=False)
+        (row.amount if row.invoice.isHidden() else row.invoice).setFocus()
+        self._changed()
 
     def _current_line(self) -> LineRow | None:
         focused = QApplication.focusWidget()
@@ -176,28 +189,29 @@ class LinesPart(BankOperationForm):
         row.set_subconto(position, value)
         self._focus_after(row.sc[position], listed)
 
-    def _pay_several(self, row: LineRow) -> None:
-        """One payment over several e-qaimə: a line for each, the same account; the
-        amount typed in the line is spread oldest first, what is left — an advance."""
-        typed = row.amount.text().strip()
-        try:
-            total = to_minor(typed) if typed else None
-        except ValueError:
-            total = None
-        picker = InvoicePicker(self.open_invoices, total, self)
-        if picker.exec() != QDialog.DialogCode.Accepted:
-            (self.invoice if self.folded else row.invoice).setFocus()
+    def _pay_several(self, row: LineRow, chosen: list[OpenInvoice]) -> None:
+        """One payment over the e-qaimə ticked: a line for each, the same account. The
+        amount typed in the line is spread as `spread` says — each in full if it covers
+        them, else each without its ƏDV first; what is left — an advance. An amount that
+        is their ƏDV alone goes to the supplier's deposit (the line's «ƏDV»)."""
+        if row not in self.line_rows:
             return
+        total = row.typed_amount()
+        vat_only = matched_part(total, chosen) == VAT
+        to_deposit = vat_only and not row.vat.isHidden()
+        parts, left = spread(total, chosen, vat_only)
         line = row.value() or BankLine(row.account.currentData(), 0, row.subconto())
         at = self.line_rows.index(row)
-        parts = [*picker.chosen, *([("", picker.left)] if picker.left else [])]
-        for n, (invoice, amount) in enumerate(parts):
+        lines = [replace(line, amount=a, invoice=n, pays_vat=to_deposit) for n, a in parts]
+        if left:
+            lines.append(replace(line, amount=left, invoice="", pays_vat=False))
+        for n, part in enumerate(lines):
             target = row if n == 0 else self.add_line(at=at + n)
-            target.set_line(replace(line, amount=amount, invoice=invoice))
+            target.set_line(part)
         self._lines_edited = True
-        self._unfolded |= len(parts) > 1
+        self._unfolded |= len(lines) > 1
         self._changed()
-        self._amount_of(self.line_rows[at + len(parts) - 1]).setFocus()
+        self._amount_of(self.line_rows[at + len(lines) - 1]).setFocus()
 
     def _chain(self) -> None:
         """Enter and Tab go in the order things are typed: who, the e-qaimə and amount (or

@@ -13,6 +13,8 @@ are missing and none are left without a tr/trd/N_ in the code.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from modern_gl.i18n_az import AZ
 
 LANGUAGES = {"az": "Azərbaycanca", "ru": "Русский"}
@@ -83,6 +85,21 @@ _FOLD = str.maketrans(
 def fold(text: str) -> str:
     """Search form: case-insensitive, and 'işçi' == 'isci' for keyboards without AZ letters."""
     return text.replace("İ", "i").replace("I", "i").casefold().translate(_FOLD)
+
+
+def word_filter(query: str) -> Callable[[str], bool]:
+    """What a search field typed with several words asks of a row's text: every word in
+    it, and none of the words written with a minus — «araz -aa»: Araz, but not the AA
+    series. Folded as `fold` does; an empty query takes every row."""
+    words = fold(query).split()
+    wanted = [w for w in words if not w.startswith("-")]
+    unwanted = [w[1:] for w in words if len(w) > 1 and w.startswith("-")]
+
+    def matches(text: str) -> bool:
+        folded = fold(text)
+        return all(w in folded for w in wanted) and not any(w in folded for w in unwanted)
+
+    return matches
 
 
 def upper(text: str) -> str:

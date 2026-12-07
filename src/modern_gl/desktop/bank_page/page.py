@@ -48,6 +48,7 @@ from modern_gl.desktop.bank_page.levels import (
     line_columns,
     period_summary,
     period_text,
+    removed_tone,
     statement_columns,
     where,
 )
@@ -55,6 +56,7 @@ from modern_gl.desktop.bank_page.reconcile import ReconcileBar
 from modern_gl.desktop.period_field import PeriodField
 from modern_gl.desktop.session import Session
 from modern_gl.desktop.shortcuts import bind
+from modern_gl.desktop.status_filter import StatusFilter
 from modern_gl.desktop.widgets import (
     EmptyState,
     button,
@@ -125,6 +127,7 @@ class BankPage(BankActions):
             self.stack.addWidget(empty)
         bind(self.table, "delete", self.delete_selected)  # the marked lines
         bind(self.table, "check_row", self.check_selected)
+        self.model.ticks_changed.connect(self.show_post_button)
         # an account or a statement opens with one click: the lists are the way in
         self.table.clicked.connect(self._clicked)
         bind(self, "up", self.up)
@@ -147,7 +150,14 @@ class BankPage(BankActions):
         self.previous.clicked.connect(lambda: self.step(-1))
         self.following = icon_button("forward", tr("Следующая выписка") + " (Alt+→)")
         self.following.clicked.connect(lambda: self.step(1))
+        self.status_filter = StatusFilter()  # of the lines: all, the drafts, the posted
+        self.status_filter.changed.connect(self.refresh)
+        # the marked drafts posted at once: a day's payments looked through in the list
+        self.post_button = button("", "flat", tr("Отмеченные галочкой черновики — провести"))
+        self.post_button.clicked.connect(self.post_selected)
         for control in (
+            self.status_filter,
+            self.post_button,
             self.previous,
             self.following,
             self.new_account_button,
@@ -313,14 +323,15 @@ class BankPage(BankActions):
         def read(conn: Connection) -> BankData:
             accounts = bank_accounts(conn, cid, day)
             account = next((a for a in accounts if a.place.key == key), None)
-            statements = bank_statements(conn, cid, account.place) if account else []
+            opened = period if level == STATEMENT else None  # an empty day is listed open
+            statements = bank_statements(conn, cid, account.place, opened) if account else []
             here = any((s.date_from, s.date_to) == period for s in statements)
             lines = None
             if account and period and level == STATEMENT and here:
-                lines = statement(conn, cid, account.place, *period)
+                lines = statement(conn, cid, account.place, *period, removed=True)
             of_period = None
             if account and level == JOURNAL:
-                of_period = statement(conn, cid, account.place, *chosen)
+                of_period = statement(conn, cid, account.place, *chosen, removed=True)
             return BankData(level, accounts, statements, lines, of_period)
 
         return read
@@ -331,6 +342,11 @@ class BankPage(BankActions):
             self.level, self.period = ACCOUNTS, None  # the account is gone
         if self.level == STATEMENT and (self.current is None or data.lines is None):
             self.level = JOURNAL
+        # lines are marked by a tick (to post, move, delete them); the lists above are not
+        ticks = self.lines_shown() and not self.s.read_only
+        self.model.tick_key = (lambda line: line.document_id) if ticks else None
+        if not ticks:
+            self.model.ticked.clear()
         if self.level == ACCOUNTS:
             self._build_accounts()
         elif self.level == JOURNAL:
@@ -342,8 +358,11 @@ class BankPage(BankActions):
 
     def _shown(self) -> None:
         super()._shown()
-        if not self.model.rows:
+        cut = self.lines_shown() and self.status_filter.wanted  # none of the status: not «no lines»
+        if not self.model.rows and not cut:
             self.stack.setCurrentWidget(self.empty_states[self.level])
+        elif cut:
+            self.stack.setCurrentWidget(self.table)
         self._show_level()
         if self._start_entry and self.level == STATEMENT:
             self.entry.start()
@@ -377,8 +396,9 @@ class BankPage(BankActions):
         self.model.bands = True
         if self.view == LINES:
             self.model.set(
-                line_columns(True), lines.lines, muted=lambda r: r.status != "draft" and r.checked
+                line_columns(True), self._of_status(lines), muted=done, tone=removed_tone
             )
+            self.model.struck = was_removed
         else:
             first, last = self.period_dates()
             shown = [s for s in self.statements if s.date_from <= last and s.date_to >= first]
@@ -401,9 +421,11 @@ class BankPage(BankActions):
         self.model.bands = True
         self.model.set(
             line_columns(s.date_from != s.date_to),
-            lines.lines,
+            self._of_status(lines),
             muted=done,
+            tone=removed_tone,
         )
+        self.model.struck = was_removed
         self.header.title.setText(period_text(s))
         waiting = sum(1 for line in lines.lines if line.status == "draft" or not line.checked)
         about = f"{account.title}  ·  {where(account)}"
@@ -412,6 +434,12 @@ class BankPage(BankActions):
         self.header.subtitle.setText(about)
         self.reconcile.show_statement(s, account.place.is_cash)
         self.entry.show_for(account.place, s.date_from, s.date_to, self.amount_mode())
+
+    def _of_status(self, lines: Statement) -> list[StatementLine]:
+        """The lines the status chosen keeps (the balance stays each line's own)."""
+        kept = [line for line in lines.lines if self.status_filter.keeps(line.status)]
+        self.model.ticked &= {line.document_id for line in kept}  # none ticked out of sight
+        return kept
 
     def _show_level(self) -> None:
         level, writes = self.level, not self.s.read_only  # viewing only (D80): nothing new
@@ -425,16 +453,23 @@ class BankPage(BankActions):
         self.reconcile.setVisible(level == STATEMENT)
         self.entry.setVisible(writes and level == STATEMENT)
         self.reconcile.bank.setReadOnly(not writes)
-        self.table.setSelectionMode(  # lines are marked to move or delete them
+        self.table.setSelectionMode(  # several lines selected: Ctrl+C copies them
             QAbstractItemView.SelectionMode.ExtendedSelection
             if self.lines_shown()
             else QAbstractItemView.SelectionMode.SingleSelection
         )
+        self.status_filter.setVisible(self.lines_shown())
+        self.show_post_button()
         self.bar_box.setVisible(level == JOURNAL)
         self.footer.setVisible(level != STATEMENT and bool(self.footer.text()))
         if level == JOURNAL:
             day = ru_date(self._next_day())[:5]
             self.new_statement_button.setText(tr("+ Выписка · {day}", day=day))
+            if self.statements:  # what the day on the button is counted from
+                last = ru_date(self.statements[-1].date_to)
+                self.new_statement_button.setToolTip(
+                    tr("Следующий рабочий день после последней выписки ({day})", day=last)
+                )
         if level == STATEMENT and self.current is not None:
             i = self.statements.index(self.current)
             self.previous.setEnabled(i > 0)
@@ -458,7 +493,7 @@ class BankPage(BankActions):
 
     def row_postings(self) -> list[PreviewPosting] | None:
         row = self.current_row()
-        if not isinstance(row, StatementLine):
+        if not isinstance(row, StatementLine) or row.removal_id is not None:
             return None
         return gl_postings(self.s.conn, self.s.company_id, row.document_id)
 
@@ -467,8 +502,14 @@ class BankPage(BankActions):
             self.open_account(row.place.key)
         elif isinstance(row, BankStatement):
             self.open_statement(row.date_from, row.date_to)
+        elif isinstance(row, StatementLine) and row.removal_id is not None:
+            self.s.notify(tr("Строка удалена: правый щелчок — «Восстановить»"))
         elif isinstance(row, StatementLine):
             self.open_document.emit(row.document_id)
+
+
+def was_removed(line: object) -> bool:
+    return isinstance(line, StatementLine) and line.removal_id is not None
 
 
 def done(line) -> bool:

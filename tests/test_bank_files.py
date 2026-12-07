@@ -255,6 +255,14 @@ def test_the_file_is_read_as_the_bank_shows_it(files):
     assert eur.closing == 149400
 
 
+def test_an_account_in_another_bank_may_come_with_a_slash():
+    assert other_side(f"/AZ21PAHA40090AZNHK0290065279 / {OWN_NAME} / {OWN_TIN}") == (
+        "AZ21PAHA40090AZNHK0290065279",
+        OWN_NAME,
+        OWN_TIN,
+    )
+
+
 def test_the_other_side_abroad_keeps_its_name():
     assert other_side("BY35PJCB3012 / LLC 'VIAL-CAS-BEL' / NOVODVORSKIJ S") == (
         "BY35PJCB3012",

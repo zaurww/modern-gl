@@ -5,7 +5,7 @@ Kapital AZN on 51, hand-calculated:
   02.03  out  1 200.00, in 300.00       →  9 100.00   bank says 9 100.00: reconciled
   06.03  out     50.00                  →  9 050.00   bank says 9 040.00: −10.00
   07–09.03 (weekend + Monday) out 100.00 on 09.03 → 8 950.00   bank not entered
-  10.03  nothing, a statement opened    →  8 950.00
+  10.03  nothing, the bank's balance entered →  8 950.00
 """
 
 from __future__ import annotations
@@ -81,18 +81,53 @@ def test_the_bank_closing_reconciles_a_statement(ledger, firm):
     cid, a51, azn = firm
     ledger.bank.set_bank_closing(cid, a51, azn, "2026-03-02", "2026-03-02", 910_000)
     ledger.bank.set_bank_closing(cid, a51, azn, "2026-03-06", "2026-03-06", 904_000)
-    ledger.bank.add_bank_statement(cid, a51, azn, "2026-03-10", "2026-03-10")
+    ledger.bank.set_bank_closing(cid, a51, azn, "2026-03-10", "2026-03-10", 895_000)
     rows = bank_statements(ledger.conn, cid, place_of(ledger, cid, azn))
     assert [(s.date_from, s.status, s.difference) for s in rows] == [
         ("2026-03-01", OPEN, None),
         ("2026-03-02", OK, 0),
         ("2026-03-06", DIFF, -1_000),  # the bank has 10.00 less: a fee not entered?
         ("2026-03-07", OPEN, None),
-        ("2026-03-10", OPEN, None),
+        ("2026-03-10", OK, 0),  # nothing moved, the bank says the same 8 950.00
     ]
     assert (rows[-1].opening, rows[-1].closing, rows[-1].lines) == (895_000, 895_000, 0)
     ledger.bank.set_bank_closing(cid, a51, azn, "2026-03-06", "2026-03-06", None)
     assert bank_statements(ledger.conn, cid, place_of(ledger, cid, azn))[2].status == OPEN
+
+
+def test_an_empty_day_is_not_a_statement(ledger, firm):
+    """A day opened with no line and no balance of the bank (03.03, 04.03 — entered by
+    «+ Выписка» before) is not listed; the day being opened is (`also`), entered or not,
+    with what the account holds: 9 100.00 after 02.03. An empty period stays — it was
+    asked for. A draft or the bank's balance makes the day a statement again."""
+    cid, a51, azn = firm
+    place = place_of(ledger, cid, azn)
+    ledger.bank.add_bank_statement(cid, a51, azn, "2026-03-03", "2026-03-03")
+    ledger.bank.add_bank_statement(cid, a51, azn, "2026-03-04", "2026-03-04")
+    ledger.bank.add_bank_statement(cid, a51, azn, "2026-03-14", "2026-03-15")
+    days = ["2026-03-01", "2026-03-02", "2026-03-06", "2026-03-07", "2026-03-14"]
+    assert [s.date_from for s in bank_statements(ledger.conn, cid, place)] == days
+    rows = bank_statements(ledger.conn, cid, place, ("2026-03-03", "2026-03-03"))
+    opened = rows[2]
+    assert (opened.date_from, opened.id is None, opened.opening, opened.closing, opened.lines) == (
+        "2026-03-03",
+        False,
+        910_000,
+        910_000,
+        0,
+    )
+    rows = bank_statements(ledger.conn, cid, place, ("2026-03-05", "2026-03-05"))
+    assert [(s.date_from, s.id, s.opening) for s in rows if s.date_from == "2026-03-05"] == [
+        ("2026-03-05", None, 910_000)
+    ]
+    # a day inside a period entered is that period's, not a statement of its own
+    rows = bank_statements(ledger.conn, cid, place, ("2026-03-08", "2026-03-08"))
+    assert [s.date_from for s in rows] == days
+    ledger.bank.set_bank_closing(cid, a51, azn, "2026-03-04", "2026-03-04", 910_000)
+    rows = bank_statements(ledger.conn, cid, place)
+    assert [(s.date_from, s.status) for s in rows if s.date_from == "2026-03-04"] == [
+        ("2026-03-04", OK)
+    ]
 
 
 def test_statements_of_one_account_do_not_overlap(ledger, firm):

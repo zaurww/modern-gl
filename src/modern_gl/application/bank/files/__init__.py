@@ -1,5 +1,5 @@
 """Bank statements from files: every bank has a form of its own — a module per bank
-(`kapital`, `yapikredi`), each recognises its form and reads it into the same `BankFile`.
+(`kapital`, `yapikredi`, `pasha`), each recognises its form and reads it into the same `BankFile`.
 A new bank — a new module and its line in `_formats`; nothing else changes.
 
 A file is read whole and checked against itself: the balance after every line, the
@@ -65,9 +65,9 @@ class BankFormat:
 
 
 def _formats() -> tuple[BankFormat, ...]:
-    from modern_gl.application.bank.files import kapital, yapikredi
+    from modern_gl.application.bank.files import kapital, pasha, yapikredi
 
-    return (kapital.FORMAT, yapikredi.FORMAT)
+    return (kapital.FORMAT, yapikredi.FORMAT, pasha.FORMAT)
 
 
 def read_bank_file(path: str | Path) -> BankFile:

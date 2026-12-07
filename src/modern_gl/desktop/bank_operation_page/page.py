@@ -11,10 +11,8 @@ from dataclasses import replace
 from datetime import date
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (
-    QApplication,
-    QMessageBox,
-)
+from PySide6.QtWidgets import QApplication
+from shiboken6 import isValid
 
 from modern_gl.application.bank import (
     CUSTOMER,
@@ -24,6 +22,7 @@ from modern_gl.application.bank import (
     SUPPLIER,
     BankOperationInput,
     BankPlace,
+    Removed,
     load_bank_operation,
     next_to_check,
 )
@@ -41,6 +40,7 @@ from modern_gl.desktop.bank_operation_page.counterparty import CounterpartyPart
 from modern_gl.desktop.bank_operation_page.folded import FoldedPart
 from modern_gl.desktop.bank_operation_page.lines import LinesPart
 from modern_gl.desktop.bank_page.cash_papers import save_cash_order
+from modern_gl.desktop.bank_page.removal_actions import removed_text
 from modern_gl.desktop.posting_preview import document_postings
 from modern_gl.desktop.rate_note import load_day_rates
 from modern_gl.desktop.session import Session
@@ -87,12 +87,16 @@ class BankOperationPage(LinesPart, FoldedPart, CounterpartyPart, BankAccountPart
         self.counterparty_edit.added.connect(lambda text: self._add_counterparty(text, True))
         self.btn_party.clicked.connect(self._take_party)
         self.invoice.activated.connect(self._invoice_chosen)
+        self.invoice.picked.connect(
+            lambda chosen: QTimer.singleShot(0, lambda: self._pay_folded(chosen))
+        )
+        self.invoice.payment = self._folded_payment
         self.invoice.textEdited.connect(self._invoice_typed)
         self.amount.textEdited.connect(self._amount_typed)
         self.vat_amount.textEdited.connect(self._changed)
         self.deposit.unknown.connect(self._not_listed)
         self.deposit.activated.connect(self._changed)
-        self.btn_add_line.clicked.connect(lambda: self.add_line(focus=True))
+        self.btn_add_line.clicked.connect(self._insert_line)
         self.btn_unfold.clicked.connect(self.unfold)
 
         self.btn_save.clicked.connect(lambda: self.save(post=False))
@@ -233,6 +237,10 @@ class BankOperationPage(LinesPart, FoldedPart, CounterpartyPart, BankAccountPart
         self.btn_party.setVisible(not ro)
         for edit in (self.memo, self.reference, self.invoice, self.amount):
             edit.setReadOnly(ro)
+        if self.doc is not None and self.doc.bank_amount is not None:
+            self.reference.setReadOnly(True)  # the bank's own number of its line
+            self.btn_in.setEnabled(False)  # and the way the money went
+            self.btn_out.setEnabled(False)
         for row in self.line_rows:
             row.set_read_only(ro)
         self.btn_add_line.setVisible(not ro)
@@ -335,7 +343,14 @@ class BankOperationPage(LinesPart, FoldedPart, CounterpartyPart, BankAccountPart
             text = row.amount.text().strip()
             with suppress(ValueError):  # a typo: counted once it is a number
                 total += to_minor(text) if text else 0
-        self.total.setText(f"{format_minor(total)} {self.currency_code()}")
+        text = f"{format_minor(total)} {self.currency_code()}"
+        fact = self.doc.bank_amount if self.doc is not None else None
+        if fact is not None:  # a line of the bank: its parts add up to the bank's amount
+            text += "  ·  " + tr("по банку {amount}", amount=format_minor(fact))
+        self.total.setText(text)
+        self.total.setObjectName("error" if fact is not None and total != fact else "")
+        self.total.style().unpolish(self.total)
+        self.total.style().polish(self.total)
         self.amount_currency.setText(self.currency_code())
         self._layout_lines()
         self._update_rate_note()
@@ -441,17 +456,23 @@ class BankOperationPage(LinesPart, FoldedPart, CounterpartyPart, BankAccountPart
     def delete(self) -> None:
         if self.doc is None:
             return
-        question = tr("Удалить операцию №{n}?", n=self.doc.number)
-        if QMessageBox.question(self, tr("Удалить"), question) != QMessageBox.StandardButton.Yes:
-            return
+        bank, cid = self.s.ledger.bank, self.s.company_id
         try:
-            self.s.ledger.bank.delete_bank_operation(self.s.company_id, self.doc.id)
+            done = bank.remove_bank_operations(cid, [self.doc.id])
         except LedgerError as e:
             self.show_error(str(e))
             return
+        # no question: «Undo» takes it back (D106); a line of the bank stays in the statement
+        self.s.notify_undoable(removed_text(done), lambda: self._undo_delete(done))
         self.saved.emit(self.doc.document_id)
         self.dirty = False
         self.close_requested.emit()
+
+    def _undo_delete(self, done: Removed) -> None:
+        """«Undo» on the toast: the page is closed by then — the lists learn of it."""
+        self.s.ledger.bank.undo_removal(self.s.company_id, done)
+        if isValid(self):
+            self.saved.emit(0)
 
     def _open_gl(self) -> None:
         if self.doc is not None:

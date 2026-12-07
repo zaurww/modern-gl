@@ -12,6 +12,7 @@ from PySide6.QtCore import (
     QPropertyAnimation,
     Signal,
 )
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QGraphicsOpacityEffect,
     QLayout,
@@ -33,6 +34,7 @@ from modern_gl.desktop.main_window.sidebar import (
     PageT,
     Sidebar,
     open_icon,
+    page_icon,
 )
 from modern_gl.desktop.page import PageWidget
 from modern_gl.desktop.reports_hub import HUB, PIN_KEYS
@@ -56,6 +58,7 @@ class PageStack(QObject):
         self.pages: dict[object, PageWidget] = {}
         self.came_from: dict[PageWidget, object] = {}  # an open page → the page it was opened from
         self.recent: list = []  # open pages, the last shown first (the sidebar shows a few)
+        self.shown: list = []  # every page, places too, the last shown first (Ctrl+Tab)
         self.stack.currentChanged.connect(self._size_by_current_page)
         self.sidebar.nav.currentItemChanged.connect(self._on_nav)
         self.sidebar.nav.itemClicked.connect(self._on_nav_click)
@@ -77,6 +80,7 @@ class PageStack(QObject):
         self.pages.clear()
         self.came_from.clear()
         self.recent.clear()
+        self.shown.clear()
 
     def add(self, key, page: PageWidget, open_item: bool = False) -> None:
         self.pages[key] = page
@@ -132,6 +136,7 @@ class PageStack(QObject):
     def activate(self, key) -> None:
         page = self.pages[key]
         self._touch(key)
+        self.shown = [key] + [k for k in self.shown if k != key]
         if self.stack.currentWidget() is not page:
             self.stack.setCurrentWidget(page)
             self._fade_in(page)
@@ -220,6 +225,16 @@ class PageStack(QObject):
         page = self.stack.currentWidget()
         return page if isinstance(page, PageWidget) else None
 
+    def history(self) -> list[tuple[object, str, QIcon]]:
+        """Ctrl+Tab: every page (key, title, icon), the one shown first, then the one
+        before it… A place is named as in the sidebar."""
+        rows = []
+        for key in self.shown:
+            item = self.sidebar.item_for(key)
+            title = item.text() if item is not None else self.pages[key].title()
+            rows.append((key, title, page_icon(key)))
+        return rows
+
     def current_key(self):
         return self.key_of(self.stack.currentWidget())
 
@@ -242,6 +257,7 @@ class PageStack(QObject):
             self.sidebar.nav.takeItem(self.sidebar.nav.row(item))
         del self.pages[key]
         self.recent = [k for k in self.recent if k != key]
+        self.shown = [k for k in self.shown if k != key]
         self.sidebar.arrange_open(self.recent)
         self.sidebar.nav.blockSignals(False)
         self.stack.removeWidget(page)
@@ -308,6 +324,7 @@ class PageStack(QObject):
         if old_key is not None and old_key != page.key:
             self.pages[page.key] = self.pages.pop(old_key)
             self.recent = [page.key if k == old_key else k for k in self.recent]
+            self.shown = [page.key if k == old_key else k for k in self.shown]
             item = self.sidebar.item_for(old_key)
             if item is not None:
                 item.setData(KEY_ROLE, page.key)

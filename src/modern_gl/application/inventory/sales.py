@@ -18,7 +18,13 @@ from modern_gl.application.inventory.amounts import (
 from modern_gl.application.inventory.model import SALE_ROLE_NAMES, Movement, SaleLine, StoredLine
 from modern_gl.application.inventory.stock import StockCommands
 from modern_gl.application.ledger import PostingInput
-from modern_gl.domain.accounts import COST_OF_SALES, OUTPUT_VAT, SALES_REVENUE, SALES_VAT
+from modern_gl.domain.accounts import (
+    COST_OF_SALES,
+    DEFERRED_OUTPUT_VAT,
+    OUTPUT_VAT,
+    SALES_REVENUE,
+    SALES_VAT,
+)
 from modern_gl.domain.errors import ValidationError
 from modern_gl.i18n import tr, trd
 from modern_gl.infrastructure.db import Row, transaction
@@ -315,7 +321,7 @@ class SaleCommands(StockCommands):
         customer. The output VAT account takes the customer's subconto by kind."""
         if not totals:
             return []
-        vat_id = self._sale_account(company_id, OUTPUT_VAT)
+        vat_id = self._output_vat_account(company_id)
         return [
             PostingInput(
                 debit_id,
@@ -328,6 +334,12 @@ class SaleCommands(StockCommands):
             )
             for (debit_id, debit_sc, customer_sc), amount in totals.items()
         ]
+
+    def _output_vat_account(self, company_id: int) -> int:
+        """Where a sale's ƏDV goes: the account it waits on until the money comes, when
+        one is chosen (the tax is owed by the receipt, D142), else the ƏDV to pay."""
+        waiting = self._role_account(company_id, DEFERRED_OUTPUT_VAT)
+        return waiting if waiting is not None else self._sale_account(company_id, OUTPUT_VAT)
 
     def _vat_charge_account(self, company_id: int, revenue_id: int) -> int | None:
         """The account a line's VAT is charged from; None — the customer's own. Where it

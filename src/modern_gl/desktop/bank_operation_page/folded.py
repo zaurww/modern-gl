@@ -5,8 +5,6 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from PySide6.QtCore import QTimer
-
 from modern_gl.application.bank import (
     IN,
     BankOperationInput,
@@ -15,10 +13,7 @@ from modern_gl.application.bank import (
     vat_deposit_part,
 )
 from modern_gl.application.invoices import OpenInvoice
-from modern_gl.desktop.bank_operation_page.common import (
-    FROM_BANK,
-    SEVERAL,
-)
+from modern_gl.desktop.bank_operation_page.common import FROM_BANK
 from modern_gl.desktop.bank_operation_page.form import BankOperationForm
 from modern_gl.desktop.conversion_page.common import amount_text
 from modern_gl.desktop.widgets import (
@@ -90,9 +85,6 @@ class FoldedPart(BankOperationForm):
             return
         row = self.line_rows[0]
         chosen = self.invoice.itemData(index) if index >= 0 else None
-        if chosen == SEVERAL:
-            QTimer.singleShot(0, lambda: self._pay_several(row))
-            return
         i = row.invoice.findData(chosen) if chosen is not None else -1
         if i < 0:
             self._invoice_typed(self.invoice.text())
@@ -107,6 +99,16 @@ class FoldedPart(BankOperationForm):
                 self.vat_amount.setText(amount_text(vat) if vat else "")
         row.invoice.setCurrentIndex(i)
         row.invoice.activated.emit(i)
+
+    def _pay_folded(self, chosen: list[OpenInvoice]) -> None:
+        """Several e-qaimə ticked in the field above the lines: the one line pays them."""
+        if self.line_rows:
+            self._pay_several(self.line_rows[0], chosen)
+
+    def _folded_payment(self) -> tuple[int | None, str]:
+        """What the e-qaimə are checked against: the amount above the lines, the purpose."""
+        row = self.line_rows[0] if self.line_rows else None
+        return (row.typed_amount() if row is not None else None), self.memo.text()
 
     def _invoice_typed(self, text: str) -> None:
         if self.line_rows:

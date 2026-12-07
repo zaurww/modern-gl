@@ -1,7 +1,7 @@
 """Yapı Kredi Bank Azərbaycan's statement («Hesab Hərəkətləri», Excel of the internet
-bank): a label and its value per row over the table (the account «07871759 - AZN», IBAN,
-the period, the balances), a row of headers, «Əvvəlki Balans», a line per movement,
-«Son Balans».
+bank — .xlsx, or «.xls» that is a web page with the same rows, less the title): a label
+and its value per row over the table (the account «07871759 - AZN», IBAN, the period, the
+balances), a row of headers, «Əvvəlki Balans», a line per movement, «Son Balans».
 
 What the form holds that is not plain:
 - amounts are «80.077,83»: a point between thousands, a comma before the kopecks; money
@@ -52,10 +52,11 @@ FEE = re.compile(r"^comm?\b|commission|\bkom\b|komissi")
 
 
 def recognises(rows: Sequence[Sequence[str]]) -> bool:
+    """The Excel file has the title over the table; the «.xls» of the internet bank (a web
+    page inside) has none — there the row of headers tells the form."""
     head = [c.strip() for row in rows[:16] for c in row if c]
-    return TITLE in head and any(
-        c.replace(" ", "")[4:8] == BANK_CODE for c in head if c.startswith("AZ")
-    )
+    titled = TITLE in head or all(h in head for h in HEADERS)
+    return titled and any(c.replace(" ", "")[4:8] == BANK_CODE for c in head if c.startswith("AZ"))
 
 
 def read(rows: Sequence[Sequence[str]], file_name: str) -> BankFile:

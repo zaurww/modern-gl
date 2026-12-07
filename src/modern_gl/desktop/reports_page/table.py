@@ -17,7 +17,7 @@ from PySide6.QtCore import (
     Qt,
     Signal,
 )
-from PySide6.QtGui import QColor, QFontMetrics, QMouseEvent, QPainter
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QMouseEvent, QPainter
 from PySide6.QtWidgets import (
     QHeaderView,
     QStyle,
@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 
 from modern_gl.desktop.preferences import prefs
 from modern_gl.desktop.theme import P, fonts
+from modern_gl.desktop.ticks import TICK_ROOM, TickHeader
 from modern_gl.domain.money import SCALE, format_minor, round_ratio
 from modern_gl.i18n import fold
 from modern_gl.reporting.reports import OsvRow
@@ -128,8 +129,14 @@ class SectionRow(OsvRow):
 
 
 class ReportModel(QAbstractTableModel):
+    ticks_changed = Signal()
+
     def __init__(self) -> None:
         super().__init__()
+        # a list whose rows are ticked (purchases, sales): what a row is known by — the
+        # tick stands in the first column, the one in its caption ticks them all
+        self.tick_key: Callable[[Any], Any] | None = None
+        self.ticked: set[Any] = set()
         self.columns: list[Column] = []
         self.rows: list[Any] = []
         self.emphasis: Callable[[Any], bool] = lambda r: False
@@ -137,6 +144,9 @@ class ReportModel(QAbstractTableModel):
         self.total: Callable[[Any], bool] = lambda r: False
         self.section: Callable[[Any], bool] = lambda r: False
         self.tone: Callable[[Any], str | None] = lambda r: None
+        # a row crossed out: it was, and is not any more (a bank's line deleted); set by
+        # the page after `set`, which clears it
+        self.struck: Callable[[Any], bool] = lambda r: False
         self.banded: list[bool] = []
         self.bands = True  # a list (the chart of accounts) goes without
         self.scale = 1  # figures in thousands (1000) or millions, whole
@@ -160,6 +170,7 @@ class ReportModel(QAbstractTableModel):
         self.total = total or (lambda r: False)  # a rule above it
         self.section = section or (lambda r: False)  # a header: air above, bands restart
         self.tone = tone or (lambda r: None)  # a palette color of a whole row (a currency)
+        self.struck = lambda r: False
         self.banded = []
         run, bands = 0, self.bands and zebra()
         for r in rows:
@@ -216,6 +227,43 @@ class ReportModel(QAbstractTableModel):
         self.columns = self._chosen()
         self.endResetModel()
 
+    def ticked_rows(self) -> list[Any]:
+        key = self.tick_key
+        return [r for r in self.rows if key is not None and key(r) in self.ticked]
+
+    def ticks_on(self) -> bool:
+        return self.tick_key is not None
+
+    def tick_all(self, on: bool) -> None:
+        self.tick(self.rows, on)
+
+    def all_ticked(self) -> bool:
+        return bool(self.rows) and len(self.ticked_rows()) == len(self.rows)
+
+    def tick(self, rows: list[Any], on: bool) -> None:
+        """The ticks of `rows` set or taken away; of every row — `tick(model.rows, on)`."""
+        if self.tick_key is None or not self.rows:
+            return
+        keys = {self.tick_key(r) for r in rows}
+        self.ticked = self.ticked | keys if on else self.ticked - keys
+        last = self.index(len(self.rows) - 1, 0)
+        self.dataChanged.emit(self.index(0, 0), last, [Qt.ItemDataRole.CheckStateRole])
+        self.headerDataChanged.emit(Qt.Orientation.Horizontal, 0, 0)
+        self.ticks_changed.emit()
+
+    def flags(self, index):
+        flags = super().flags(index)
+        if self.tick_key is not None and index.column() == 0:
+            flags |= Qt.ItemFlag.ItemIsUserCheckable
+        return flags
+
+    def setData(self, index, value, role: int = Qt.ItemDataRole.EditRole) -> bool:
+        if role != Qt.ItemDataRole.CheckStateRole or self.tick_key is None or index.column():
+            return False
+        on = Qt.CheckState(value) == Qt.CheckState.Checked
+        self.tick([self.rows[index.row()]], on)
+        return True
+
     def rowCount(self, parent: QModelIndex | QPersistentModelIndex | None = None) -> int:
         return 0 if parent is not None and parent.isValid() else len(self.rows)
 
@@ -241,10 +289,19 @@ class ReportModel(QAbstractTableModel):
         row, col = self.rows[index.row()], self.columns[index.column()]
         if role == Qt.ItemDataRole.DisplayRole:
             return self._text(row, col, self.scale)
+        if role == Qt.ItemDataRole.CheckStateRole:
+            if self.tick_key is None or index.column():
+                return None
+            on = self.tick_key(row) in self.ticked
+            return Qt.CheckState.Checked if on else Qt.CheckState.Unchecked
         if role == Qt.ItemDataRole.TextAlignmentRole:
             return RIGHT if col.money or col.right else LEFT
         if role == Qt.ItemDataRole.FontRole and self.emphasis(row):
             return fonts().cell_bold
+        if role == Qt.ItemDataRole.FontRole and self.struck(row):
+            font = QFont(fonts().table)
+            font.setStrikeOut(True)
+            return font
         if role in (Qt.ItemDataRole.ForegroundRole, Qt.ItemDataRole.ToolTipRole) and col.warn:
             message = col.warn(row)
             if message and col.get(row):
@@ -298,7 +355,7 @@ def _grid_lines(painter: QPainter, rect: QRect, first: bool) -> None:
     painter.restore()
 
 
-class GroupHeader(QHeaderView):
+class GroupHeader(TickHeader):
     """Column captions; a group caption ("İlkin qalıq") stands over its Dt and Kt with
     no rule of its own (D127); with the grid, the captions are cells of it too. `held`
     — the mouse is down on it: a width changing now is the user's (`ReportTable`)."""
@@ -306,17 +363,21 @@ class GroupHeader(QHeaderView):
     released = Signal()
 
     def __init__(self, parent=None) -> None:
-        super().__init__(Qt.Orientation.Horizontal, parent)
+        super().__init__(parent)
         self.setHighlightSections(False)
         self.setSectionsClickable(False)
         self.held = False
 
     def mousePressEvent(self, e: QMouseEvent) -> None:
+        if self.tick_pressed(e):
+            return
         self.held = True
-        super().mousePressEvent(e)
+        QHeaderView.mousePressEvent(self, e)
 
     def mouseReleaseEvent(self, e: QMouseEvent) -> None:
-        super().mouseReleaseEvent(e)
+        if self.tick_released():
+            return
+        QHeaderView.mouseReleaseEvent(self, e)
         self.held = False
         self.released.emit()
 
@@ -340,7 +401,14 @@ class GroupHeader(QHeaderView):
             columns[logicalIndex].money or columns[logicalIndex].right
         )
         hang = self.fontMetrics().horizontalAdvance(")") if number else 0  # as the digits
-        super().paintSection(painter, rect.adjusted(0, self._band(), -hang, 0), logicalIndex)
+        box = self.tick_rect() if logicalIndex == 0 else None
+        room = TICK_ROOM if box is not None else 0
+        painter.save()  # the style clips to what it is given
+        inner = rect.adjusted(room, self._band(), -hang, 0)
+        QHeaderView.paintSection(self, painter, inner, logicalIndex)
+        painter.restore()
+        if box is not None:
+            self.paint_tick(painter, rect, box)
         if grid():
             # the rule between two groups goes up through their captions, the one
             # between Dt and Kt stops under the caption of the pair

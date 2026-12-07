@@ -41,12 +41,17 @@ def inventory_document_kinds(conn: Connection, company_id: int) -> list[str]:
 
 
 def list_inventory_documents(
-    conn: Connection, company_id: int, limit: int | None = 100, doc_type: str | None = None
+    conn: Connection,
+    company_id: int,
+    limit: int | None = 100,
+    doc_type: str | None = None,
+    status: str | None = None,
 ) -> list[InventoryDocumentSummary]:
     """The latest `limit` (None: all) inventory documents with their total amount, of one
-    kind if asked, listed oldest first. Purchases and sales without goods are left to
-    «Покупки» and «Продажи»."""
+    kind and of one status ("draft", "posted") if asked, listed oldest first. Purchases
+    and sales without goods are left to «Покупки» and «Продажи»."""
     kind = "AND d.doc_type = ?" if doc_type is not None else ""
+    kind += " AND d.status = ?" if status is not None else ""
     latest = "LIMIT ?" if limit is not None else ""
     rows = conn.execute(
         f"""
@@ -70,6 +75,7 @@ def list_inventory_documents(
         (
             company_id,
             *([doc_type] if doc_type is not None else []),
+            *([status] if status is not None else []),
             *([limit] if limit is not None else []),
         ),
     )
