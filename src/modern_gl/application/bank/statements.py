@@ -33,7 +33,7 @@ class BankStatement:
     lines: int  # posted documents
     drafts: int  # draft bank operations: listed, they do not move the balance
     bank_closing: int | None  # the balance at the end by the bank, None: not entered
-    # the bank's lines the user deleted and did not mark duplicates (D-new): money the
+    # the bank's lines the user deleted and did not mark duplicates (D243): money the
     # bank moved and the books lack — and their sum
     removed: int = 0
     removed_amount: int = 0

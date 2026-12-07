@@ -1,4 +1,4 @@
-"""What the bank says is a fact (D-new): a line loaded from the bank keeps the bank's amount
+"""What the bank says is a fact (D243): a line loaded from the bank keeps the bank's amount
 — only what the money went to is the user's — and a line deleted stays in the statement,
 to be restored.
 

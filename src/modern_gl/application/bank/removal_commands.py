@@ -1,4 +1,4 @@
-"""Deleting a line of a statement (D-new): a line of the bank stays listed as removed —
+"""Deleting a line of a statement (D243): a line of the bank stays listed as removed —
 its operation and GL document go, a row keeps the bank's amount and the operation as it
 was entered — and is restored as it was; a line typed by hand goes for good, and the
 «Undo» right after writes it again. All of the marked lines or none."""

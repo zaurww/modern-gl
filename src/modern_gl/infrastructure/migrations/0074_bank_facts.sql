@@ -1,4 +1,4 @@
--- What the bank says is a fact (D-new): a line of a bank's statement — loaded from a file or
+-- What the bank says is a fact (D243): a line of a bank's statement — loaded from a file or
 -- from the portal — keeps its amount by the bank, and a line the user deletes stays in the
 -- statement, to be restored.
 --

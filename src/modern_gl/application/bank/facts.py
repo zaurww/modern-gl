@@ -1,4 +1,4 @@
-"""What the bank says is a fact (D-new): a line of a bank's statement — loaded from a file or
+"""What the bank says is a fact (D243): a line of a bank's statement — loaded from a file or
 the portal, or typed by hand and found in one — keeps the amount by the bank
 (`bank_operations.bank_amount`) and the way the money went. What it paid — the accounts,
 the e-qaimə, the parts — is the user's; the parts of a posted operation add up to the

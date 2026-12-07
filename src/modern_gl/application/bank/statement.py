@@ -33,7 +33,7 @@ class StatementLine:
     # the import's note: why a draft, why on the unidentified account (the line never
     # vanishes without a word — the statement says what waits and why)
     note: str = ""
-    # a line of the bank the user deleted (status "removed", D-new): no document —
+    # a line of the bank the user deleted (status "removed", D243): no document —
     # `document_id` is minus the removal's id — and no balance; `duplicate` — the bank's
     # file had it twice, nothing is missing
     removal_id: int | None = None

@@ -1,4 +1,4 @@
-"""What the bank says is a fact (D-new), in the windows: a deleted line of the bank stays
+"""What the bank says is a fact (D243), in the windows: a deleted line of the bank stays
 in the statement — red, crossed out, restored by a right click — a deletion asks nothing
 and is taken back by «Undo», and the form of a bank's line shows the bank's amount.
 

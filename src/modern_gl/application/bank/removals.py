@@ -1,4 +1,4 @@
-"""The bank's lines the user deleted (D-new): each stays in the statement of its day —
+"""The bank's lines the user deleted (D243): each stays in the statement of its day —
 no operation, no postings, the bank's amount — until it is restored or marked a duplicate
 (the bank's file had the line twice). A line typed by hand leaves nothing behind."""
 

@@ -1,4 +1,4 @@
-"""Deleting the lines of a statement and bringing them back (D-new): no question — the
+"""Deleting the lines of a statement and bringing them back (D243): no question — the
 toast's «Undo» takes a deletion back (D106); a line of the bank stays in the statement
 crossed out, and a right click restores it or marks it a duplicate."""
 

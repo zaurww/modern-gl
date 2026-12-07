@@ -36,7 +36,7 @@ def statements_against_bank(ledger: Ledger, company_id: int) -> CheckResult:
 
 
 def _facts(ledger: Ledger, company_id: int, place: BankPlace) -> list[Finding]:
-    """What the bank said and the books do not say (D-new): a line of the bank whose
+    """What the bank said and the books do not say (D243): a line of the bank whose
     amount in the books is another, a line of the bank the user deleted."""
     conn = ledger.conn
     found = [
