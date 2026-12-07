@@ -171,8 +171,10 @@ class BankActions(ReportPage):
         return self.s.working_date.isoformat()
 
     def new_statement(self) -> None:
+        """The next working day, opened: nothing is written until a line or the bank's
+        balance is entered — a day left empty leaves no row behind."""
         day = self._next_day()
-        self._add_statement(day, day)
+        self.open_statement(day, day)
 
     def new_period(self) -> None:
         dialog = PeriodDialog(date.fromisoformat(self._next_day()), self)

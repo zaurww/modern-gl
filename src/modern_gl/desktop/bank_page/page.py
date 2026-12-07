@@ -322,7 +322,8 @@ class BankPage(BankActions):
         def read(conn: Connection) -> BankData:
             accounts = bank_accounts(conn, cid, day)
             account = next((a for a in accounts if a.place.key == key), None)
-            statements = bank_statements(conn, cid, account.place) if account else []
+            opened = period if level == STATEMENT else None  # an empty day is listed open
+            statements = bank_statements(conn, cid, account.place, opened) if account else []
             here = any((s.date_from, s.date_to) == period for s in statements)
             lines = None
             if account and period and level == STATEMENT and here:
@@ -458,6 +459,11 @@ class BankPage(BankActions):
         if level == JOURNAL:
             day = ru_date(self._next_day())[:5]
             self.new_statement_button.setText(tr("+ Выписка · {day}", day=day))
+            if self.statements:  # what the day on the button is counted from
+                last = ru_date(self.statements[-1].date_to)
+                self.new_statement_button.setToolTip(
+                    tr("Следующий рабочий день после последней выписки ({day})", day=last)
+                )
         if level == STATEMENT and self.current is not None:
             i = self.statements.index(self.current)
             self.previous.setEnabled(i > 0)

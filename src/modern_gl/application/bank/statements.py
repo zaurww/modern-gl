@@ -1,7 +1,8 @@
 """The statements of one bank account (D78): a day, or a period (a weekend, a card's
 month), with the balance at its start and end and what the bank's own statement says.
 Lines are read from postings; a statement row keeps only the period and the bank's
-balance, so a day money moved on is a statement even before anything is entered for it."""
+balance, so a day money moved on is a statement even before anything is entered for it —
+and a day with no line and no balance of the bank is not one, entered or not."""
 
 from __future__ import annotations
 
@@ -49,9 +50,12 @@ class BankStatement:
         return OK if self.difference == 0 else DIFF
 
 
-def bank_statements(conn: Connection, company_id: int, place: BankPlace) -> list[BankStatement]:
+def bank_statements(
+    conn: Connection, company_id: int, place: BankPlace, also: tuple[str, str] | None = None
+) -> list[BankStatement]:
     """Every statement of the bank account, oldest first: those entered (a period, the
-    bank's balance) and each other day money moved on."""
+    bank's balance) and each other day money moved on. `also` — the day being opened: it
+    is listed while it is empty, and is written only with its first line or balance."""
     lines = statement(conn, company_id, place, *EVER).lines
     posted = [line for line in lines if line.status == "posted"]
     days = [line.doc_date for line in posted]
@@ -59,11 +63,21 @@ def bank_statements(conn: Connection, company_id: int, place: BankPlace) -> list
     money_in = list(accumulate((line.money_in for line in posted), initial=0))
     money_out = list(accumulate((line.money_out for line in posted), initial=0))
     draft_days = sorted(line.doc_date for line in lines if line.status == "draft")
-    periods = _entered(conn, company_id, place)
-    covered = [(p[1], p[2]) for p in periods]
-    for day in sorted({line.doc_date for line in lines}):
-        if not any(start <= day <= end for start, end in covered):
-            periods.append((None, day, day, None))
+    entered = _entered(conn, company_id, place)
+    covered = [(p[1], p[2]) for p in entered]
+    busy = {line.doc_date for line in lines}
+    # a day opened and left empty (no line, no balance of the bank) is not a statement
+    periods = [
+        p for p in entered if p[1] != p[2] or p[3] is not None or p[1] in busy or p[1:3] == also
+    ]
+    if also and not any(start <= also[1] and end >= also[0] for start, end in covered):
+        periods.append((None, *also, None))
+        covered.append(also)
+    periods.extend(
+        (None, day, day, None)
+        for day in sorted(busy)
+        if not any(start <= day <= end for start, end in covered)
+    )
     periods.sort(key=lambda p: p[1])
     result = []
     for statement_id, start, end, bank_closing in periods:

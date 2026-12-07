@@ -377,6 +377,13 @@ def test_a_new_statement_and_a_new_card(qtbot, session, monkeypatch):
     page.new_statement()
     assert page.level == "statement" and page.current is not None
     assert (page.current.date_from, page.current.opening) == ("2026-03-02", 1_000_000)
+    # the day is only opened: left empty, it is no statement and the button offers it again
+    page.up()
+    assert [s.date_from for s in page.statements] == ["2026-03-01"]
+    assert page.new_statement_button.text().endswith("02.03")
+    assert "01.03.2026" in page.new_statement_button.toolTip()
+    written = session.conn.execute("SELECT COUNT(*) AS n FROM bank_statements").fetchone()
+    assert written["n"] == 0
     session.ledger.bank.add_bank_account(
         session.company_id, "ABB Visa", acc(session, "55"), "card", card_digits="4417"
     )
