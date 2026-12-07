@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from modern_gl.application.bank.balance import account_balance
 from modern_gl.application.bank.operations import IN, OUT
 from modern_gl.application.bank.places import BankPlace
+from modern_gl.application.bank.removals import removed_lines
 from modern_gl.domain.dates import iso_date
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection, Row
@@ -32,6 +33,11 @@ class StatementLine:
     # the import's note: why a draft, why on the unidentified account (the line never
     # vanishes without a word — the statement says what waits and why)
     note: str = ""
+    # a line of the bank the user deleted (status "removed", D-new): no document —
+    # `document_id` is minus the removal's id — and no balance; `duplicate` — the bank's
+    # file had it twice, nothing is missing
+    removal_id: int | None = None
+    duplicate: bool = False
 
 
 @dataclass
@@ -60,9 +66,12 @@ def statement(
     place: BankPlace,
     date_from: str,
     date_to: str,
+    *,
+    removed: bool = False,
 ) -> Statement:
     """Every document that moved the bank account in the period (one row per document),
-    with the running balance, in the account's currency; draft bank operations too."""
+    with the running balance, in the account's currency; draft bank operations too.
+    `removed` — and the bank's lines the user deleted, where they were (the bank page)."""
     params = {
         "c": company_id,
         "a": place.account_id,
@@ -98,6 +107,8 @@ def statement(
             )
         )
     result.lines += _drafts(conn, place, params) + _conversion_drafts(conn, place, params)
+    if removed:
+        result.lines += _removed(conn, company_id, place, params["from"], params["to"])
     result.lines.sort(key=lambda line: (line.doc_date, line.number))
     return result
 
@@ -193,6 +204,30 @@ def _drafts(conn: Connection, place: BankPlace, params: dict) -> list[StatementL
             note=r["note"],
         )
         for r in rows
+    ]
+
+
+def _removed(
+    conn: Connection, company_id: int, place: BankPlace, date_from: str, date_to: str
+) -> list[StatementLine]:
+    return [
+        StatementLine(
+            -r.id,
+            r.number,
+            r.doc_date,
+            r.memo,
+            "removed",
+            r.money_in,
+            r.money_out,
+            None,
+            r.party,
+            "",
+            r.kind,
+            r.direction,
+            removal_id=r.id,
+            duplicate=r.duplicate,
+        )
+        for r in removed_lines(conn, company_id, place, date_from, date_to)
     ]
 
 

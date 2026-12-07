@@ -14,6 +14,7 @@ from collections.abc import Sequence
 from dataclasses import fields, replace
 from datetime import date
 
+from modern_gl.application.bank.facts import require_bank_fact
 from modern_gl.application.bank.operations import (
     CASH_KINDS,
     FEE,
@@ -87,6 +88,7 @@ class BankCommands(ModuleBase):
         self._check_bank_input(company_id, data)
         with transaction(self.conn):
             if operation_id is None:
+                require_bank_fact(None, data, post)
                 doc_id = self.documents.new(company_id, data.doc_date, data.memo)
                 saved: int = self.conn.execute(
                     "INSERT INTO bank_operations (company_id, document_id, direction) "
@@ -97,6 +99,7 @@ class BankCommands(ModuleBase):
             else:
                 saved = operation_id
                 row = self._bank_row(company_id, saved)
+                require_bank_fact(row, data, post)
                 doc = self.documents.get(company_id, row["document_id"])
                 if doc["status"] == "posted":
                     if not post:
@@ -380,8 +383,10 @@ class BankCommands(ModuleBase):
     def _store_bank(self, company_id: int, operation_id: int, data: BankOperationInput) -> None:
         self.conn.execute(
             "UPDATE bank_operations SET direction = ?, kind = ?, account_id = ?, "
-            "sc1 = ?, sc2 = ?, sc3 = ?, currency_id = ?, counterparty_id = ?, reference = ? "
-            "WHERE company_id = ? AND id = ?",
+            "sc1 = ?, sc2 = ?, sc3 = ?, currency_id = ?, counterparty_id = ?, "
+            # a line of the bank keeps its reference and amount: the form sends neither
+            "reference = CASE WHEN bank_amount IS NULL THEN ? ELSE reference END, "
+            "bank_amount = COALESCE(?, bank_amount) WHERE company_id = ? AND id = ?",
             (
                 data.direction,
                 data.kind,
@@ -390,6 +395,7 @@ class BankCommands(ModuleBase):
                 data.currency_id,
                 data.counterparty_id,
                 data.reference.strip(),
+                data.bank_amount,
                 company_id,
                 operation_id,
             ),

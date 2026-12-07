@@ -292,6 +292,8 @@ def preview_summary(seen: FileImported) -> str:
     )
     if seen.known:
         text += tr(", уже есть {n}", n=seen.known)
+    if seen.differ:
+        text += tr(", сумма не как в банке: {n} (красные строки)", n=seen.differ)
     if seen.unknown_parties:
         text += tr(", контрагентов нет в справочнике: {n}", n=seen.unknown_parties)
     return text + ". " + tr("Снимите галочку с того, что загружать не нужно.")
@@ -305,6 +307,8 @@ def summary(done: FileImported) -> str:
     )
     if done.known:
         text += tr(", уже есть {n}", n=done.known)
+    if done.differ:
+        text += tr(", сумма не как в банке: {n} (красные строки)", n=done.differ)
     if done.skipped:
         text += tr(", не загружено {n} (строки сверху, причина — в строке)", n=done.skipped)
     if done.linked:

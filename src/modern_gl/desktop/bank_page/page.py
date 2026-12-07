@@ -48,6 +48,7 @@ from modern_gl.desktop.bank_page.levels import (
     line_columns,
     period_summary,
     period_text,
+    removed_tone,
     statement_columns,
     where,
 )
@@ -327,10 +328,10 @@ class BankPage(BankActions):
             here = any((s.date_from, s.date_to) == period for s in statements)
             lines = None
             if account and period and level == STATEMENT and here:
-                lines = statement(conn, cid, account.place, *period)
+                lines = statement(conn, cid, account.place, *period, removed=True)
             of_period = None
             if account and level == JOURNAL:
-                of_period = statement(conn, cid, account.place, *chosen)
+                of_period = statement(conn, cid, account.place, *chosen, removed=True)
             return BankData(level, accounts, statements, lines, of_period)
 
         return read
@@ -394,7 +395,10 @@ class BankPage(BankActions):
         assert account is not None
         self.model.bands = True
         if self.view == LINES:
-            self.model.set(line_columns(True), self._of_status(lines), muted=done)
+            self.model.set(
+                line_columns(True), self._of_status(lines), muted=done, tone=removed_tone
+            )
+            self.model.struck = was_removed
         else:
             first, last = self.period_dates()
             shown = [s for s in self.statements if s.date_from <= last and s.date_to >= first]
@@ -419,7 +423,9 @@ class BankPage(BankActions):
             line_columns(s.date_from != s.date_to),
             self._of_status(lines),
             muted=done,
+            tone=removed_tone,
         )
+        self.model.struck = was_removed
         self.header.title.setText(period_text(s))
         waiting = sum(1 for line in lines.lines if line.status == "draft" or not line.checked)
         about = f"{account.title}  ·  {where(account)}"
@@ -487,7 +493,7 @@ class BankPage(BankActions):
 
     def row_postings(self) -> list[PreviewPosting] | None:
         row = self.current_row()
-        if not isinstance(row, StatementLine):
+        if not isinstance(row, StatementLine) or row.removal_id is not None:
             return None
         return gl_postings(self.s.conn, self.s.company_id, row.document_id)
 
@@ -496,8 +502,14 @@ class BankPage(BankActions):
             self.open_account(row.place.key)
         elif isinstance(row, BankStatement):
             self.open_statement(row.date_from, row.date_to)
+        elif isinstance(row, StatementLine) and row.removal_id is not None:
+            self.s.notify(tr("Строка удалена: правый щелчок — «Восстановить»"))
         elif isinstance(row, StatementLine):
             self.open_document.emit(row.document_id)
+
+
+def was_removed(line: object) -> bool:
+    return isinstance(line, StatementLine) and line.removal_id is not None
 
 
 def done(line) -> bool:

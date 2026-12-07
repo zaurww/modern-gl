@@ -7,8 +7,10 @@ deposit marked reconciled with the portal (D118) still has its figures. A postin
 from __future__ import annotations
 
 from modern_gl.application.bank.deposit_reconciliation import changed_since
+from modern_gl.application.bank.facts import amounts_that_differ
 from modern_gl.application.bank.places import BankPlace, bank_places
-from modern_gl.application.bank.statements import DIFF, BankStatement, bank_statements
+from modern_gl.application.bank.removals import removed_lines
+from modern_gl.application.bank.statements import DIFF, EVER, BankStatement, bank_statements
 from modern_gl.application.ledger import Ledger
 from modern_gl.application.verification import CheckResult, Finding
 from modern_gl.domain.dates import ru_date
@@ -29,7 +31,42 @@ def statements_against_bank(ledger: Ledger, company_id: int) -> CheckResult:
             Finding(f"{_name(place)}: {change}")
             for change in changed_since(ledger.conn, company_id, place)
         ]
+        findings += _facts(ledger, company_id, place)
     return CheckResult(tr("Банк сходится с выписками банка"), tuple(findings))
+
+
+def _facts(ledger: Ledger, company_id: int, place: BankPlace) -> list[Finding]:
+    """What the bank said and the books do not say (D-new): a line of the bank whose
+    amount in the books is another, a line of the bank the user deleted."""
+    conn = ledger.conn
+    found = [
+        Finding(
+            tr(
+                "{place}, операция №{n} от {day}: по банку {bank}, в книгах {books}",
+                place=_name(place),
+                n=x.number,
+                day=ru_date(x.doc_date),
+                bank=_amount(place, x.bank_amount),
+                books=_amount(place, x.total),
+            ),
+            x.document_id,
+        )
+        for x in amounts_that_differ(conn, company_id, place.account_id, place.value_id)
+    ]
+    found += [
+        Finding(
+            tr(
+                "{place}, {day}: строка банка на {amount} удалена — восстановите её в "
+                "выписке или отметьте дублем",
+                place=_name(place),
+                day=ru_date(r.doc_date),
+                amount=_amount(place, r.amount),
+            )
+        )
+        for r in removed_lines(conn, company_id, place, *EVER)
+        if not r.duplicate
+    ]
+    return found
 
 
 def _differs(place: BankPlace, st: BankStatement) -> str:

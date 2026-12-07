@@ -31,10 +31,11 @@ from modern_gl.desktop.bank_page.entry import ONE, TWO
 from modern_gl.desktop.bank_page.file_dialog import BankFileDialog
 from modern_gl.desktop.bank_page.offset_dialog import AdvanceOffsetDialog
 from modern_gl.desktop.bank_page.portal import DepositDialog
+from modern_gl.desktop.bank_page.removal_actions import RemovalActions
 from modern_gl.desktop.bank_page.settings import BankSettingsDialog
 from modern_gl.desktop.cbar_rates import MAX_DAYS, days_to_load, load_rates
 from modern_gl.desktop.preferences import BANK_AMOUNTS, prefs
-from modern_gl.desktop.reports_page import MenuAction, ReportPage
+from modern_gl.desktop.reports_page import MenuAction
 from modern_gl.desktop.session import Session
 from modern_gl.desktop.widgets import MenuItem
 from modern_gl.domain.errors import LedgerError
@@ -61,7 +62,7 @@ def edit_bank_account(session: Session, account: BankAccount, parent: QWidget) -
     return BankAccountDialog(session, account, parent).exec() == QDialog.DialogCode.Accepted
 
 
-class BankActions(ReportPage):
+class BankActions(RemovalActions):
     """What the bank page does; the page's state and hooks below are `BankPage`'s."""
 
     new_bank_operation = Signal(object)  # BankOperationInput: what is known already
@@ -133,7 +134,7 @@ class BankActions(ReportPage):
             items.append((tr("Провести отмеченные"), self.post_selected))
             items.append((tr("Перенести отмеченные на другой счёт…"), self.move_selected))
             items.append((tr("Сменить счёт у отмеченных…"), self.change_account_selected))
-            items.append((tr("Удалить отмеченные…  Del"), self.delete_selected))
+            items.append((tr("Удалить отмеченные  Del"), self.delete_selected))
         if self.level == STATEMENT:
             one = self.amount_mode() == ONE
             items.append(
@@ -298,6 +299,8 @@ class BankActions(ReportPage):
     def menu_actions(self, row: object) -> list[MenuAction | None]:
         """A right click on an account of the list: its details — the kind (the group),
         the name, IBAN — are fixed where the mistake is seen; a cash desk has none."""
+        if isinstance(row, StatementLine):  # a removed line of the bank: restore it
+            return self.removed_actions(row)
         if self.s.read_only or not isinstance(row, BankAccount) or row.place.is_cash:
             return []
         return [(tr("Реквизиты счёта…"), lambda: self.edit_details(row))]
@@ -379,7 +382,8 @@ class BankActions(ReportPage):
     def marked(self) -> tuple[list[int], int]:
         """The bank operations of the marked lines, and how many marked lines are other
         documents (a conversion, a journal entry)."""
-        docs = list(dict.fromkeys(line.document_id for line in self.marked_lines()))
+        lines = [line for line in self.marked_lines() if line.removal_id is None]
+        docs = list(dict.fromkeys(line.document_id for line in lines))
         owners = [document_owner(self.s.conn, self.s.company_id, d) for d in docs]
         operations = [o.id for o in owners if o is not None and o.module == "bank"]
         return operations, len(docs) - len(operations)
@@ -497,33 +501,6 @@ class BankActions(ReportPage):
                     reasons=reasons(back),
                 ),
             )
-
-    def delete_selected(self) -> None:
-        """The marked lines deleted at once — loaded twice or by mistake: all of them or
-        none (one in the closed period keeps them all). Other documents among them stay."""
-        if self.s.read_only or not self.lines_shown():
-            return
-        operations, others = self.marked()
-        if not operations:
-            self.s.notify(tr("Отметьте строки банковских операций галочкой"))
-            return
-        question = tr("Удалить отмеченные операции: {n}?", n=len(operations))
-        if others:
-            question += "\n\n" + tr(
-                "Других документов среди отмеченных: {n} — они останутся, их удаляют там, "
-                "где они сделаны.",
-                n=others,
-            )
-        if QMessageBox.question(self, tr("Удалить"), question) != QMessageBox.StandardButton.Yes:
-            return
-        try:
-            self.s.ledger.bank.delete_bank_operations(self.s.company_id, operations)
-        except LedgerError as e:
-            QMessageBox.warning(self, tr("Удалить"), tr("Ничего не удалено: {e}", e=str(e)))
-            return
-        self.s.notify(tr("Удалено операций: {n}", n=len(operations)))
-        self.model.ticked.clear()
-        self.refresh()
 
     def choose_place(self, places: list[BankPlace]) -> BankPlace | None:
         """The account to move the lines to, from a menu by the table."""

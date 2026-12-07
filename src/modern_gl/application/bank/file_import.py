@@ -299,7 +299,11 @@ def lines_in_books(conn: Connection, company_id: int) -> set[BookKey]:
             "UNION SELECT from_reference, from_account_id, from_sc1 FROM currency_conversions "
             "WHERE company_id = :c AND from_reference <> '' AND from_account_id IS NOT NULL "
             "UNION SELECT to_reference, to_account_id, to_sc1 FROM currency_conversions "
-            "WHERE company_id = :c AND to_reference <> '' AND to_account_id IS NOT NULL",
+            "WHERE company_id = :c AND to_reference <> '' AND to_account_id IS NOT NULL "
+            # a line deleted as a duplicate is known too; one deleted otherwise is not — the
+            # file loaded again brings it anew (a year loaded wrong, deleted, loaded again)
+            "UNION SELECT reference, account_id, value_id FROM bank_operation_removals "
+            "WHERE company_id = :c AND reference <> '' AND is_duplicate = 1",
             {"c": company_id},
         )
     }

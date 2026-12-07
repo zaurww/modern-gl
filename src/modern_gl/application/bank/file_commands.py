@@ -63,7 +63,18 @@ class FileImported:
     unknown_parties: int = 0  # senders the directory lacks: their lines wait
     closings: int = 0  # days whose balance by the bank was written
     skipped: int = 0  # lines of the files left out of the books (why — in the rows)
+    differ: int = 0  # in the books with another amount than the bank's (which — in the rows)
     rows: list[ImportRow] = field(default_factory=list)  # in the order of the files
+
+    def count(self, rows: list[ImportRow]) -> None:
+        self.rows = rows
+        self.skipped = sum(1 for row in rows if row.state == SKIPPED)
+        self.known = sum(1 for row in rows if row.state == KNOWN)
+        # a known line carries its document only when the books differ from the bank
+        self.differ = sum(1 for row in rows if row.state == KNOWN and row.document_id is not None)
+        self.linked = sum(1 for row in rows if row.state == LINKED)
+        self.posted = sum(1 for row in rows if row.state == POSTED)
+        self.drafts = sum(1 for row in rows if row.state == DRAFT)
 
 
 def _left_out(
@@ -147,6 +158,7 @@ class BankFileCommands(FileLinkCommands):
         redo = [op for op in ops if take is None or op.reference in take]
         held, replaced, gone = self._redo_conversion_lines(company_id, redo)
         known = lines_in_books(self.conn, company_id)
+        facts = self._known_facts(company_id)
         references = {key[0] for key in known}
         unknown_yet = [op for op in ops if book_key(op) not in known]
         elsewhere = self._other_bank_sides(company_id, unknown_yet, ops)  # the other bank's file
@@ -168,7 +180,11 @@ class BankFileCommands(FileLinkCommands):
             in_books = book_key(op) in known and op.kind != CONVERSION
             twin = op.same_as or op.reference  # the other bank's line of the same transfer
             if {op.reference, twin} & written or in_books or id(op) in elsewhere:
-                rows.append(ImportRow(op, KNOWN))
+                mine = in_books and op.reference not in written
+                key = book_key(op)
+                rows.append(
+                    self._known_row(company_id, op, key, facts) if mine else ImportRow(op, KNOWN)
+                )
                 continue
             if take is not None and op.reference not in take:
                 continue
@@ -193,13 +209,12 @@ class BankFileCommands(FileLinkCommands):
             handled.update(id(row.op) for row in found)
             written.add(op.reference)
             rows += found
-        done.rows = rows + _left_out(ops, rows, take is not None)
-        done.skipped = sum(1 for row in done.rows if row.state == SKIPPED)
-        rows = done.rows
-        done.known = sum(1 for row in rows if row.state == KNOWN)
-        done.linked = sum(1 for row in rows if row.state == LINKED)
-        done.posted = sum(1 for row in rows if row.state == POSTED)
-        done.drafts = sum(1 for row in rows if row.state == DRAFT)
+        new = (POSTED, DRAFT, LINKED)
+        self._forget_removed(
+            company_id,
+            [book_key(r.op) for r in rows if r.state in new and isinstance(r.op, FileOperation)],
+        )
+        done.count(rows + _left_out(ops, rows, take is not None))
         for file in files:
             if file.iban in places:
                 done.closings += self._file_closings(company_id, places[file.iban], file)
@@ -335,6 +350,7 @@ class BankFileCommands(FileLinkCommands):
             lines=tuple(lines),
             memo=op.memo or default_memo(op.direction, op.kind, name),
             reference=op.reference,
+            bank_amount=op.amount,
             party_tin=op.tin if payment else "",
             party_name=op.name if payment else "",
         )

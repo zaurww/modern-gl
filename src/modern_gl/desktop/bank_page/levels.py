@@ -138,6 +138,8 @@ def account_columns() -> list[Column]:
 
 
 def status_text(s: BankStatement) -> str:
+    if s.removed:  # the bank moved this money: the books lack it, whatever the balances
+        return tr("удалено строк банка: {n}", n=s.removed)
     if s.status == OK:
         return tr("сверена")
     if s.status == DIFF and s.drafts:  # the drafts do not move the balance: say so
@@ -152,7 +154,7 @@ def status_text(s: BankStatement) -> str:
 
 
 def status_tone(s: BankStatement) -> str:
-    return {OK: "green", DIFF: "red"}.get(s.status, "amber")
+    return "red" if s.removed else {OK: "green", DIFF: "red"}.get(s.status, "amber")
 
 
 def statement_columns(cash: bool = False) -> list[Column]:
@@ -175,6 +177,8 @@ def statement_columns(cash: bool = False) -> list[Column]:
 
 
 def line_kind(r: StatementLine) -> str:
+    if r.status == "removed":
+        return tr("Удалена · дубль") if r.duplicate else tr("Удалена")
     if r.status == "draft":
         return tr("Черновик")
     if r.kind == "conversion":
@@ -182,6 +186,19 @@ def line_kind(r: StatementLine) -> str:
     if r.kind in KIND_NAMES:
         return tr(KIND_NAMES[r.kind])
     return tr("Журнал")
+
+
+def line_purpose(r: StatementLine) -> str:
+    note = r.note
+    if r.status == "removed" and not r.duplicate:  # what to do with it, where it is seen
+        note = tr("удалена — правый щелчок: восстановить")
+    return f"{note} — {r.memo}" if note and r.memo else note or r.memo
+
+
+def removed_tone(r: object) -> str | None:
+    """A bank's line deleted and not a duplicate: red — money the books lack."""
+    missing = isinstance(r, StatementLine) and r.status == "removed" and not r.duplicate
+    return "red" if missing else None
 
 
 def line_columns(period: bool) -> list[Column]:
@@ -196,15 +213,17 @@ def line_columns(period: bool) -> list[Column]:
             width=190,
             # a draft — an amber dot and word; posted by the import — a grey lightning, to
             # check; checked by a person — the check (D73)
-            icon=lambda r: bank_status_icon(r.status != "draft", r.checked),
+            icon=lambda r: (
+                None if r.status == "removed" else bank_status_icon(r.status != "draft", r.checked)
+            ),
             tone=lambda r: "amber" if r.status == "draft" else None,
         ),
         Column(tr("Контрагент"), lambda r: r.counterparty or r.corr, width=200),
         # the import's note first — why the line waits — then the bank's purpose
         Column(
             tr("Назначение"),
-            lambda r: f"{r.note} — {r.memo}" if r.note and r.memo else r.note or r.memo,
-            tone=lambda r: "amber" if r.note else None,
+            line_purpose,
+            tone=lambda r: "amber" if r.note and r.status != "removed" else None,
         ),
         Column(tr("Приход"), lambda r: r.money_in, money=True, width=120),
         Column(tr("Расход"), lambda r: r.money_out, money=True, width=120),

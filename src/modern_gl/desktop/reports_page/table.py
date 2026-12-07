@@ -17,7 +17,7 @@ from PySide6.QtCore import (
     Qt,
     Signal,
 )
-from PySide6.QtGui import QColor, QFontMetrics, QMouseEvent, QPainter
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QMouseEvent, QPainter
 from PySide6.QtWidgets import (
     QHeaderView,
     QStyle,
@@ -144,6 +144,9 @@ class ReportModel(QAbstractTableModel):
         self.total: Callable[[Any], bool] = lambda r: False
         self.section: Callable[[Any], bool] = lambda r: False
         self.tone: Callable[[Any], str | None] = lambda r: None
+        # a row crossed out: it was, and is not any more (a bank's line deleted); set by
+        # the page after `set`, which clears it
+        self.struck: Callable[[Any], bool] = lambda r: False
         self.banded: list[bool] = []
         self.bands = True  # a list (the chart of accounts) goes without
         self.scale = 1  # figures in thousands (1000) or millions, whole
@@ -167,6 +170,7 @@ class ReportModel(QAbstractTableModel):
         self.total = total or (lambda r: False)  # a rule above it
         self.section = section or (lambda r: False)  # a header: air above, bands restart
         self.tone = tone or (lambda r: None)  # a palette color of a whole row (a currency)
+        self.struck = lambda r: False
         self.banded = []
         run, bands = 0, self.bands and zebra()
         for r in rows:
@@ -294,6 +298,10 @@ class ReportModel(QAbstractTableModel):
             return RIGHT if col.money or col.right else LEFT
         if role == Qt.ItemDataRole.FontRole and self.emphasis(row):
             return fonts().cell_bold
+        if role == Qt.ItemDataRole.FontRole and self.struck(row):
+            font = QFont(fonts().table)
+            font.setStrikeOut(True)
+            return font
         if role in (Qt.ItemDataRole.ForegroundRole, Qt.ItemDataRole.ToolTipRole) and col.warn:
             message = col.warn(row)
             if message and col.get(row):

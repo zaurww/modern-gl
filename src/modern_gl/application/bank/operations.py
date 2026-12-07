@@ -92,6 +92,9 @@ class BankOperationInput:
     # never its name (the import of a file keeps them; a form that leaves them empty too)
     party_tin: str = ""
     party_name: str = ""
+    # the amount by the bank, of a line loaded from it (`facts`): only an import gives it;
+    # None keeps what the operation has — typed by hand, it has none
+    bank_amount: int | None = None
 
     @property
     def total(self) -> int:
@@ -179,6 +182,7 @@ def _load_part(conn: Connection, company_id: int, ids: Sequence[int]) -> dict[in
             reference=r["reference"],
             party_tin=r["party_tin"],
             party_name=r["party_name"],
+            bank_amount=r["bank_amount"],
             id=r["id"],
             document_id=r["document_id"],
             number=r["number"],

@@ -51,6 +51,8 @@ def becomes(row: ImportRow) -> str:
 
 def state(row: ImportRow, written: bool) -> str:
     """What the import does with the operation — or, `written`, what it did."""
+    if row.state == KNOWN and row.reason:  # deleted there, or another amount than the bank's
+        return tr("уже есть: {why}", why=row.reason)
     if row.state == KNOWN:
         return tr("уже есть")
     if row.state == SKIPPED:  # not in the books: never unsaid
@@ -115,6 +117,8 @@ class ImportRows(QTreeWidget):
                 item.setForeground(column, QColor(P.muted if written else P.tertiary))
         if waits and row.state != KNOWN:
             item.setForeground(STATE, QColor(P.red if row.state == SKIPPED else P.amber))
+        if row.state == KNOWN and row.reason:  # in the books, and not as the bank says
+            item.setForeground(STATE, QColor(P.red))
         if row.document_id is not None:
             hint = tr("Двойной щелчок — открыть документ")
             item.setToolTip(STATE, f"{item.text(STATE)}\n{hint}")

@@ -107,8 +107,9 @@ class VatDepositCommands(BankImportCommands):
         taken = [x for x in plan.linked if take is None or x[0].reference in take]
         for op, operation_id in taken:
             self.conn.execute(
-                "UPDATE bank_operations SET reference = ? WHERE company_id = ? AND id = ?",
-                (op.reference, company_id, operation_id),
+                "UPDATE bank_operations SET reference = ?, bank_amount = ? "
+                "WHERE company_id = ? AND id = ?",
+                (op.reference, op.amount, company_id, operation_id),
             )
             self._audit(company_id, "bank_operation", operation_id, "update", {"reference": ""})
             document = self._bank_row(company_id, operation_id)["document_id"]
@@ -121,6 +122,13 @@ class VatDepositCommands(BankImportCommands):
             self._deposit_new(company_id, place, x, parties.get(party_key(x)), post, done)
             for x in new
         ]
+        self._forget_removed(
+            company_id,
+            [
+                (x.reference, place.account_id, place.value_id)
+                for x in (*new, *(t[0] for t in taken))
+            ],
+        )
         for day, amount in sorted(closings.items()):
             done.closings += self._import_closing(company_id, place, day, amount, "api")
         if period is not None and len(taken) + len(new) == len(plan.linked) + len(plan.new):
@@ -247,4 +255,5 @@ class VatDepositCommands(BankImportCommands):
             lines=tuple(lines),
             memo=op.memo or default_memo(op.direction, op.kind, name),
             reference=op.reference,
+            bank_amount=op.amount,
         )

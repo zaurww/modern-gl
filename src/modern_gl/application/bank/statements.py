@@ -13,6 +13,7 @@ from itertools import accumulate
 from modern_gl.application import attention
 from modern_gl.application.attention import Attention, attention_source
 from modern_gl.application.bank.places import BankPlace, bank_places
+from modern_gl.application.bank.removals import removed_lines
 from modern_gl.application.bank.statement import statement
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
@@ -32,6 +33,10 @@ class BankStatement:
     lines: int  # posted documents
     drafts: int  # draft bank operations: listed, they do not move the balance
     bank_closing: int | None  # the balance at the end by the bank, None: not entered
+    # the bank's lines the user deleted and did not mark duplicates (D-new): money the
+    # bank moved and the books lack — and their sum
+    removed: int = 0
+    removed_amount: int = 0
 
     @property
     def closing(self) -> int:
@@ -57,6 +62,8 @@ def bank_statements(
     bank's balance) and each other day money moved on. `also` — the day being opened: it
     is listed while it is empty, and is written only with its first line or balance."""
     lines = statement(conn, company_id, place, *EVER).lines
+    gone = removed_lines(conn, company_id, place, *EVER)
+    missing = [(r.doc_date, r.amount) for r in gone if not r.duplicate]
     posted = [line for line in lines if line.status == "posted"]
     days = [line.doc_date for line in posted]
     # running sums: a period's figures are two lookups, not a pass over the lines
@@ -65,7 +72,7 @@ def bank_statements(
     draft_days = sorted(line.doc_date for line in lines if line.status == "draft")
     entered = _entered(conn, company_id, place)
     covered = [(p[1], p[2]) for p in entered]
-    busy = {line.doc_date for line in lines}
+    busy = {line.doc_date for line in lines} | {r.doc_date for r in gone}
     # a day opened and left empty (no line, no balance of the bank) is not a statement
     periods = [
         p for p in entered if p[1] != p[2] or p[3] is not None or p[1] in busy or p[1:3] == also
@@ -94,6 +101,8 @@ def bank_statements(
                 last - first,
                 drafts,
                 bank_closing,
+                sum(1 for day, _ in missing if start <= day <= end),
+                sum(amount for day, amount in missing if start <= day <= end),
             )
         )
     return result
@@ -117,16 +126,19 @@ def _entered(
 def bank_attention(conn: Connection, company_id: int, day: str) -> list[Attention]:
     """«Bu gün» (D86): statements whose balance is not the bank's, and bank operations
     left as drafts — up to the day."""
-    differ = drafts = 0
+    differ = drafts = removed = removed_amount = 0
     for place in bank_places(conn, company_id):
         for st in bank_statements(conn, company_id, place):
             if st.date_from <= day:
                 differ += st.status == DIFF
                 drafts += st.drafts
+                removed += st.removed
+                removed_amount += st.removed_amount
     count, amount = _unidentified(conn, company_id, day)
     return [
         Attention(tr("Выписки не сходятся с банком"), differ, ("bank",)),
         Attention(tr("Черновики в банке"), drafts, ("bank",)),
+        Attention(tr("Удалённые строки банка"), removed, ("bank",), removed_amount),
         Attention(tr("Невыясненные поступления и списания"), count, ("bank",), amount),
     ]
 

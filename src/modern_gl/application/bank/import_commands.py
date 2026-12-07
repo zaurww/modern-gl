@@ -6,11 +6,17 @@ end of a day written on the day's statement."""
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 
 from modern_gl.application.bank.account_commands import BankStatementCommands
 from modern_gl.application.bank.advance_commands import BankAdvanceCommands
-from modern_gl.application.bank.imported import DRAFT, POSTED, ImportedOperation
+from modern_gl.application.bank.imported import (
+    DRAFT,
+    KNOWN,
+    POSTED,
+    ImportedOperation,
+    ImportRow,
+)
 from modern_gl.application.bank.operations import (
     CUSTOMER,
     OTHER,
@@ -21,6 +27,7 @@ from modern_gl.application.bank.places import BankPlace
 from modern_gl.application.counterparties import known_counterparty, short_name
 from modern_gl.domain.accounts import UNIDENTIFIED
 from modern_gl.domain.errors import LedgerError
+from modern_gl.domain.money import format_minor
 from modern_gl.i18n import fold, tr, trd
 from modern_gl.infrastructure.db import transaction
 
@@ -30,7 +37,81 @@ def party_key(op: ImportedOperation) -> str:
     return op.tin or fold(" ".join(op.name.split()))
 
 
+# a line of a statement in the books: (its reference, the GL account, the bank account)
+FactKey = tuple[str, int, int | None]
+
+
+@dataclass
+class KnownFacts:
+    """What the books hold of the lines loaded before, by `FactKey`: the operations —
+    (id, GL document, number, the amount by the bank, the sum of the lines) — and the
+    lines the user deleted as duplicates (the others a file brings anew)."""
+
+    held: dict[FactKey, tuple[int, int, int, int | None, int]] = field(default_factory=dict)
+    removed: set[FactKey] = field(default_factory=set)
+
+
 class BankImportCommands(BankAdvanceCommands, BankStatementCommands):
+    def _known_facts(self, company_id: int) -> KnownFacts:
+        facts = KnownFacts()
+        for r in self.conn.execute(
+            "SELECT o.id, o.document_id, d.number, o.reference, o.account_id, o.sc1, "
+            "o.bank_amount, COALESCE((SELECT SUM(l.amount) FROM bank_operation_lines l "
+            "WHERE l.company_id = o.company_id AND l.operation_id = o.id), 0) AS total "
+            "FROM bank_operations o "
+            "JOIN documents d ON d.company_id = o.company_id AND d.id = o.document_id "
+            "WHERE o.company_id = ? AND o.reference <> '' AND o.account_id IS NOT NULL",
+            (company_id,),
+        ):
+            key = (r["reference"], r["account_id"], r["sc1"])
+            facts.held[key] = (r["id"], r["document_id"], r["number"], r["bank_amount"], r["total"])
+        for r in self.conn.execute(
+            "SELECT reference, account_id, value_id FROM bank_operation_removals "
+            "WHERE company_id = ? AND reference <> '' AND is_duplicate = 1",
+            (company_id,),
+        ):
+            facts.removed.add((r["reference"], r["account_id"], r["value_id"]))
+        return facts
+
+    def _forget_removed(self, company_id: int, keys: Iterable[FactKey]) -> None:
+        """The lines an import wrote anew are removed lines no more: a statement loaded
+        wrong and deleted is loaded again, and nothing of the first load is left."""
+        self.conn.executemany(
+            "DELETE FROM bank_operation_removals WHERE company_id = ? AND reference = ? "
+            "AND account_id = ? AND COALESCE(value_id, 0) = ? AND is_duplicate = 0",
+            [(company_id, ref, account, value or 0) for ref, account, value in keys],
+        )
+
+    def _known_row(
+        self, company_id: int, op: ImportedOperation, key: FactKey, facts: KnownFacts
+    ) -> ImportRow:
+        """A line the books have already — and what is wrong with it there: deleted by the
+        user, or its amount is not the bank's (the bank's amount is written: a line loaded
+        before the amount was kept learns it from the file)."""
+        if key in facts.removed:
+            return ImportRow(op, KNOWN, reason=tr("удалена как дубль"))
+        held = facts.held.get(key)
+        if held is None:
+            return ImportRow(op, KNOWN)
+        operation_id, document_id, number, bank_amount, total = held
+        if bank_amount != op.amount:
+            self.conn.execute(
+                "UPDATE bank_operations SET bank_amount = ? WHERE company_id = ? AND id = ?",
+                (op.amount, company_id, operation_id),
+            )
+            self._audit(
+                company_id, "bank_operation", operation_id, "update", {"bank_amount": bank_amount}
+            )
+        if total == op.amount:
+            return ImportRow(op, KNOWN)
+        why = tr(
+            "по банку {bank}, в книгах {books} — исправьте операцию №{n}",
+            bank=format_minor(op.amount),
+            books=format_minor(total),
+            n=number,
+        )
+        return ImportRow(op, KNOWN, reason=why, document_id=document_id)
+
     def _import_parties(
         self, company_id: int, operations: Iterable[ImportedOperation]
     ) -> tuple[dict[str, int], set[int]]:

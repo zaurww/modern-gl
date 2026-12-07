@@ -2,10 +2,6 @@
 
 AZ: dict[str, str] = {
     "Удалить отмеченные…  Del": "Seçilənləri sil…  Del",
-    "Удалить отмеченные операции: {n}?": "Seçilən əməliyyatlar silinsin: {n}?",
-    "Других документов среди отмеченных: {n} — они останутся, их удаляют там, где они "
-    "сделаны.": "Seçilənlər arasında başqa sənədlər: {n} — onlar qalır, yaradıldıqları "
-    "yerdə silinir.",
     "Ничего не удалено: {e}": "Heç nə silinmədi: {e}",
     "Удалено операций: {n}": "Silinən əməliyyatlar: {n}",
     "Удалить отмеченные документы: {n}?": "Seçilən sənədlər silinsin: {n}?",
