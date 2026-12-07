@@ -4,6 +4,7 @@ tests of bank statement files."""
 from __future__ import annotations
 
 from decimal import Decimal
+from html import escape
 
 from openpyxl import Workbook
 
@@ -69,7 +70,32 @@ def yapikredi_file(path, opening, lines, iban=YK_IBAN, period=("2025-01-01", "20
         )
     rows.append(["", "", "", "", "Son Balans", "", "", bank_number(closing)])
     rows.append(["Tәrәflәr arasındakı mübahisәlәrdә Bank sistemi üzrə məlumatlar əsasdır."])
+    if str(path).endswith(".xls"):  # the internet bank's «Excel»: a web page, no title
+        head, table = rows[4:14], rows[14:-1]
+        path.write_text(PAGE.format(head=html_rows(head), table=html_rows(table)), "utf-8")
+        return path
     for row in rows:
         sheet.append(row or [None])
     book.save(path)
     return path
+
+
+PAGE = """<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN">
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head><title></title><meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<style>
+</style></head>
+<body><html><head><title>HesabHərəkətləri_</title></head><body>
+<table><tr><td></td><td></td></tr>
+{head}</table>
+<table>
+{table}</table>
+</body></html></body></html>
+"""
+
+
+def html_rows(rows: list[list[str]]) -> str:
+    return "".join(
+        "<tr>" + "".join(f"<td>{escape(c)}</td>" for c in row or ["", ""]) + "</tr>\n"
+        for row in rows
+    )

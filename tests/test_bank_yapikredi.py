@@ -25,6 +25,7 @@ from modern_gl.application.bank.files import BankFileError, read_bank_file
 from modern_gl.application.bank.imported import KNOWN, POSTED
 from modern_gl.application.bank.statement import place_balance
 from modern_gl.application.chart_csv import apply_chart_template
+from modern_gl.domain.errors import LedgerError
 from tests.helpers.kapital import AZN_IBAN, OWN_NAME, OWN_TIN, kapital_file
 from tests.helpers.yapikredi import YK_IBAN, yapikredi_file
 
@@ -52,6 +53,23 @@ KAPITAL_LINE = (
 @pytest.fixture
 def yk(tmp_path):
     return read_bank_file(yapikredi_file(tmp_path / "yk.xlsx", "0", YK_LINES))
+
+
+def test_the_xls_of_the_internet_bank_is_a_web_page(tmp_path, yk):
+    """«.xls» from the internet bank is a web page with two tables and no title: the same
+    statement as the Excel one — 30.00 + 5 000.00 − 300.00 − 2.50 − 9.84 − 3 274.01 − 4.91
+    = 1 438.74 at the end, line for line."""
+    page = read_bank_file(yapikredi_file(tmp_path / "yk.xls", "0", YK_LINES))
+    assert (page.bank, page.iban, page.currency) == (yk.bank, YK_IBAN, "AZN")
+    assert (page.opening, page.closing, page.date_from) == (0, 143_874, "2025-01-01")
+    assert page.lines == yk.lines
+
+
+def test_an_old_excel_file_is_refused_in_words(tmp_path):
+    old = tmp_path / "old.xls"
+    old.write_bytes(bytes.fromhex("d0cf11e0a1b11ae1") + b"\x00" * 64)
+    with pytest.raises(LedgerError, match="сохраните как"):
+        read_bank_file(old)
 
 
 @pytest.fixture

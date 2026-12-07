@@ -257,7 +257,7 @@ class BankActions(ReportPage):
         IBAN): what became of the lines — in the window, a double click opens a document."""
         if paths is None:
             paths, _ = QFileDialog.getOpenFileNames(
-                self, tr("Выписка из файла"), "", tr("Выписки банка (*.xlsx)")
+                self, tr("Выписка из файла"), "", tr("Выписки банка (*.xlsx *.xls)")
             )
         if not paths:
             return
