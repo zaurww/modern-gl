@@ -238,3 +238,38 @@ def test_the_entry_line_of_a_statement_pays_the_ticked_the_same_way(qtbot, sessi
 
     assert pay("1500") == [(FIRST, 100_000, False), (SECOND, 50_000, False)]
     assert pay("270") == [(FIRST, 18_000, True), (SECOND, 9_000, True)]
+
+
+def test_a_field_with_a_number_opens_the_table_too(qtbot, session):
+    """A line of a bank's file comes with its e-qaimə written: entering the field shows
+    what there is to check it against, the number ticked; Enter goes on as it was."""
+    page = payment(qtbot, session, "1180.00")
+    key(qtbot, Qt.Key.Key_Return)  # the cursor is on the row the amount equals
+    assert page.invoice.text() == FIRST
+    taken: list[object] = []
+    page.invoice.activated.connect(taken.append)
+
+    page.invoice.setFocus()
+    invoice_table(qtbot, page)
+
+    assert [r[NUMBER] for r in page.invoice.shown_rows()] == [FIRST, SECOND]
+    assert page.invoice.ticked == [FIRST]
+    key(qtbot, Qt.Key.Key_Return)
+    assert not page.invoice.panel_shown()
+    assert page.invoice.text() == FIRST and taken == []  # nothing chosen anew
+
+
+def test_a_number_not_in_the_table_stays_when_passed_by(qtbot, session):
+    """A number typed that is not among the unpaid (paid already, not loaded): the table
+    opens with no row to take — Enter keeps what is written."""
+    page = payment(qtbot, session, "1180.00")
+    key(qtbot, Qt.Key.Key_Escape)
+    page.invoice.setText("MT269900000009")
+    page.amount.setFocus()
+
+    page.invoice.setFocus()
+    invoice_table(qtbot, page)
+
+    assert len(page.invoice.shown_rows()) == 2
+    key(qtbot, Qt.Key.Key_Return)
+    assert page.invoice.text() == "MT269900000009"

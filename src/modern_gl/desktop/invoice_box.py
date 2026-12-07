@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 
-from PySide6.QtCore import QPoint, Qt, Signal
+from PySide6.QtCore import QPoint, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import (
     QFrame,
@@ -224,6 +224,13 @@ class InvoiceBox(SuggestBox):
 
     # ---- the table -----------------------------------------------------------------------
 
+    def focusInEvent(self, event) -> None:
+        """With a number written too (a line of a bank's file comes with it): the table
+        is what it is checked against."""
+        super().focusInEvent(event)  # an empty field offers by itself
+        if self.text() and not self.isReadOnly() and self.invoices():
+            QTimer.singleShot(0, self._offer)
+
     def panel_shown(self) -> bool:
         return self._panel is not None and self._panel.isVisible()
 
@@ -270,6 +277,8 @@ class InvoiceBox(SuggestBox):
         numbers = [i.invoice for i in self._rows]
         if self.ticked:
             return next((n for n, number in enumerate(numbers) if number in self.ticked), -1)
+        if self.text().strip():
+            return -1  # a number not of the table: Enter keeps it
         agree = [n for n, i in enumerate(self._rows) if matched_part(self._amount, [i])]
         return agree[0] if len(agree) == 1 else -1
 
@@ -363,6 +372,10 @@ class InvoiceBox(SuggestBox):
             self.picked.emit(chosen)
         return True
 
+    def _taken_already(self) -> bool:
+        """The ticks are what the field holds: there is nothing to take."""
+        return bool(self.applied) and self.ticked == self.applied
+
     def _done_clicked(self) -> None:
         if self.accept():
             self.focusNextChild()
@@ -395,6 +408,9 @@ class InvoiceBox(SuggestBox):
         elif key == Qt.Key.Key_Escape:
             self.ticked = list(self.applied)
             self._close()
+        elif key in ENTER and not event.modifiers() and self._taken_already():
+            self._close()  # passed by: nothing is chosen anew
+            super().keyPressEvent(event)
         elif key in ENTER and not event.modifiers() and self.accept():
             self.focusNextChild()
         else:
