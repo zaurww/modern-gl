@@ -51,6 +51,17 @@ def place_label(place: BankPlace) -> str:
     return f"{place.name}  ·  {place.account_code}  ·  {place.currency or 'AZN'}"
 
 
+def left_to_pay(invoice: OpenInvoice) -> str:
+    """What is left to pay of an e-qaimə: «1 000.00 + ƏDV 180.00 = 1 180.00» — without
+    the ƏDV, the ƏDV, the total; with no ƏDV — the sum alone, with nothing but it — the ƏDV."""
+    total, vat = invoice.amount, invoice.vat
+    if not vat:
+        return format_minor(total)
+    if vat >= total:
+        return f"ƏDV {format_minor(vat)}"
+    return f"{format_minor(total - vat)} + ƏDV {format_minor(vat)} = {format_minor(total)}"
+
+
 def offer_invoices(
     box: SuggestBox, invoices: Sequence[OpenInvoice], later: Sequence[OpenInvoice] = ()
 ) -> None:
@@ -60,9 +71,7 @@ def offer_invoices(
     typed = box.text()
     box.clear()
     for i in (*invoices, *later):
-        label = f"{i.invoice} · {ru_date(i.doc_date)} · {format_minor(i.amount)}"
-        if i.vat:
-            label += f" · ƏDV {format_minor(i.vat)}"
+        label = f"{i.invoice} · {ru_date(i.doc_date)} · {left_to_pay(i)}"
         if i.source in SOURCES:
             label += f" · {tr(SOURCES[i.source])}"
         if i in later:
