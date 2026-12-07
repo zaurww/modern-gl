@@ -565,11 +565,36 @@ def test_lines_with_keys_insert_copy_and_remove(qtbot, session):
     copy = page.line_rows[1]
     assert copy.account.currentData() == line.account.currentData()
     assert copy.amount.text() == "100.00"
-    key(qtbot, Qt.Key.Key_Insert)  # an empty one, the cursor on its account
-    assert len(page.line_rows) == 3 and page.line_rows[2].account.hasFocus()
+    key(qtbot, Qt.Key.Key_Insert)  # one more like the line above, the amount to type
+    assert len(page.line_rows) == 3
+    added = page.line_rows[2]
+    assert added.account.currentData() == line.account.currentData()
+    assert added.amount.text() == "" and added.invoice.text() == ""
+    assert (added.amount if added.invoice.isHidden() else added.invoice).hasFocus()
     key(qtbot, Qt.Key.Key_Delete, Qt.KeyboardModifier.ControlModifier)
     assert len(page.line_rows) == 2 and copy.account.hasFocus()
     assert page.total.text() == "200.00 AZN"
+
+
+def test_a_line_added_takes_the_account_and_contract_of_the_line_above(qtbot, session):
+    """«+ Строка»: the account and the contract are not typed again — only the e-qaimə
+    and the amount differ; nothing above to take from — an empty line, on its account."""
+    page = shown_page(qtbot, session)
+    first = page.line_rows[0]
+    first.invoice.setText("MT0001")
+    first.amount.setText("100.00")
+    page.btn_add_line.click()
+    added = page.line_rows[1]
+    assert added.account.currentData() == first.account.currentData() is not None
+    assert added.subconto() == first.subconto()
+    assert added.invoice.text() == "" and added.amount.text() == ""
+    assert page.total.text() == "100.00 AZN"
+    first.account.setCurrentIndex(-1)
+    first.amount.clear()
+    added.account.setCurrentIndex(-1)
+    page.btn_add_line.click()
+    assert page.line_rows[2].account.currentData() is None
+    assert page.line_rows[2].account.hasFocus()
 
 
 def test_a_new_counterparty_is_added_right_in_the_operation(qtbot, session, monkeypatch):
