@@ -251,4 +251,4 @@ docs/decisions`. Новое решение в ветке — `D-new-<slug>.md`, 
 | D239 | Ctrl+Tab: между страницами, как Alt+Tab между окнами | принято | [D239-page-switcher.md](D239-page-switcher.md) |
 | D240 | E-qaimə оплаты: таблица под ячейкой, галочки, зелёная сверка | принято (уточняет D67, D69, D78; окно «Несколько e-qaimə» убрано) | [D240-invoice-table.md](D240-invoice-table.md) |
 | D241 | Выписка PAŞA Bank: три формы; строка, не назвавшая счёт, узнаётся по номеру другой | принято (дополняет D146, D230) | [D241-pasha-bank.md](D241-pasha-bank.md) |
-| D-new | Пустой день — не выписка | принято (уточняет D78) | [D-new-empty-day-not-statement.md](D-new-empty-day-not-statement.md) |
+| D242 | Пустой день — не выписка | принято (уточняет D78) | [D242-empty-day-not-statement.md](D242-empty-day-not-statement.md) |
