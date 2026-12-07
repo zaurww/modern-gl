@@ -59,7 +59,8 @@ class FileOperation:
     """A line of a file and what it is: `kind` (SUPPLIER… or CONVERSION), the company's
     other account of a transfer or a conversion (`target`; None — not known), the ƏDV to
     a supplier's deposit (`pays_vat`), the e-qaimə its purpose names; `fees` — the bank's
-    fee lines of a conversion, taken into it."""
+    fee lines of a conversion, taken into it; `same_as` — the reference of the other
+    bank's line of the same transfer, loaded with this one."""
 
     line: FileLine
     place: BankPlace
@@ -67,6 +68,7 @@ class FileOperation:
     target: BankPlace | None = None
     pays_vat: bool = False
     fees: tuple[FileLine, ...] = ()
+    same_as: str = ""
 
     @property
     def day(self) -> str:
@@ -181,6 +183,27 @@ def file_operations(
                 found.append(FileOperation(op.line, op.place, op.kind, op.target, fees=taken))
             else:
                 found.append(op)
+    return _one_transfer_two_banks(_named_by_the_other_line(found))
+
+
+def names_no_account(op: FileOperation) -> bool:
+    """The line is money between the company's accounts, or may be, and its form does not
+    say which account is on the other side (a card account's statement)."""
+    return op.target is None and not op.line.iban and op.kind != FEE
+
+
+def _named_by_the_other_line(ops: Sequence[FileOperation]) -> list[FileOperation]:
+    """A line whose form names no account on the other side is the other account's line of
+    the same reference when that one names this account: the same transfer or conversion,
+    in whichever order the files come."""
+    naming = {(op.reference, op.target.key): op for op in ops if op.target is not None}
+    found = []
+    for op in ops:
+        other = naming.get((op.reference, op.place.key)) if names_no_account(op) else None
+        if other is not None and other.place != op.place and other.direction != op.direction:
+            found.append(replace(op, kind=other.kind, target=other.place))
+        else:
+            found.append(op)
     return found
 
 
@@ -213,6 +236,42 @@ def _operation(
     if any(w in words for w in POS_WORDS):
         return FileOperation(line, place, OTHER)  # cards paid: the shop's takings
     return FileOperation(line, place, SUPPLIER if out else CUSTOMER)
+
+
+def _one_transfer_two_banks(ops: Sequence[FileOperation]) -> list[FileOperation]:
+    """A transfer between the company's accounts in two banks is a line in each bank's
+    file, each under its bank's own number: the lines of a day and an amount that go
+    towards one another — each names the other's account, or one names none — are one
+    transfer. Each gets the other's reference (`same_as`): the first is loaded, the
+    second is in the books by it. The lines of a number two accounts share are a pair
+    already."""
+    found = list(ops)
+    places: dict[str, set[tuple[int, int | None]]] = {}
+    for op in found:
+        places.setdefault(op.reference, set()).add(op.place.key)
+    free = [
+        n for n, op in enumerate(found) if op.kind == TRANSFER and len(places[op.reference]) == 1
+    ]
+    for n in free:
+        other = next((m for m in free if m > n and _towards(found[n], found[m])), None)
+        if other is None or found[n].same_as:
+            continue
+        a, b = found[n], found[other]
+        found[n] = replace(a, target=b.place, same_as=b.reference)
+        found[other] = replace(b, target=a.place, same_as=a.reference)
+    return found
+
+
+def _towards(a: FileOperation, b: FileOperation) -> bool:
+    """Two lines of two accounts that may be one transfer: the day, the amount, one out
+    and one in; each names the other's account or no account, not both none."""
+    if (a.day, a.amount) != (b.day, b.amount) or a.direction == b.direction:
+        return False
+    if a.place == b.place or b.same_as or (a.target is None and b.target is None):
+        return False
+    return all(
+        x.target == y.place or (x.target is None and not x.line.iban) for x, y in ((a, b), (b, a))
+    )
 
 
 # a line of a bank's file in the books: (its reference, the GL account, the bank account)

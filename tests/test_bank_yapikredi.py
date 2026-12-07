@@ -202,3 +202,19 @@ def test_two_equal_transfers_of_a_day_are_two(ledger, firm, tmp_path, kapital):
     assert [row.state for row in done.rows if row.op.kind == TRANSFER] == [KNOWN, POSTED]
     assert transfers(ledger, cid) == 2
     assert place_balance(ledger.conn, cid, firm["places"][AZN_IBAN], "2025-09-05") == 654802
+
+
+@pytest.mark.parametrize("order", ["yk first", "kapital first"])
+def test_both_banks_files_loaded_together_make_one_transfer(ledger, firm, yk, kapital, order):
+    """Neither file is in the books yet: the two lines of 3 274.01 on 05.09, out of Yapı
+    Kredi and into Kapital, are one transfer — Kapital holds 3 274.01, not 6 548.02."""
+    cid = firm["cid"]
+    files = [yk, kapital] if order == "yk first" else [kapital, yk]
+    done = ledger.bank.import_bank_files(cid, files, firm["places"])
+    transfer = sorted(row.state for row in done.rows if row.op.kind == TRANSFER)
+    assert transfer == [KNOWN, POSTED]
+    assert transfers(ledger, cid) == 1
+    assert place_balance(ledger.conn, cid, firm["places"][AZN_IBAN], "2025-09-05") == 327401
+    again = ledger.bank.import_bank_files(cid, files, firm["places"])
+    assert {row.state for row in again.rows} == {KNOWN}
+    assert transfers(ledger, cid) == 1

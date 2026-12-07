@@ -14,8 +14,9 @@ writes another module's document."""
 from __future__ import annotations
 
 from collections.abc import Collection, Sequence
+from dataclasses import replace
 
-from modern_gl.application.bank.file_import import CONVERSION, FileOperation
+from modern_gl.application.bank.file_import import CONVERSION, FileOperation, names_no_account
 from modern_gl.application.bank.imported import DRAFT, KNOWN, POSTED, ImportRow
 from modern_gl.application.bank.operations import (
     FEE,
@@ -25,6 +26,7 @@ from modern_gl.application.bank.operations import (
     load_bank_operation,
 )
 from modern_gl.application.bank.party_commands import BankPartyCommands
+from modern_gl.application.bank.places import bank_places
 from modern_gl.application.common import pad_subconto
 from modern_gl.application.conversion.calc import (
     ConversionFee,
@@ -36,8 +38,39 @@ from modern_gl.domain.errors import LedgerError
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import transaction
 
+# the side of a conversion the books hold that a line coming the other way belongs to:
+# money in is the conversion's «to» — the side in the books is its «from»
+OTHER_SIDE = {
+    IN: "SELECT from_account_id AS account_id, from_sc1 AS sc1 FROM currency_conversions "
+    "WHERE company_id = ? AND from_reference = ? AND from_account_id IS NOT NULL "
+    "ORDER BY id LIMIT 1",
+    OUT: "SELECT to_account_id AS account_id, to_sc1 AS sc1 FROM currency_conversions "
+    "WHERE company_id = ? AND to_reference = ? AND to_account_id IS NOT NULL "
+    "ORDER BY id LIMIT 1",
+}
+
 
 class FileConversionCommands(BankPartyCommands):
+    def _sides_of_conversions(
+        self, company_id: int, ops: Sequence[FileOperation]
+    ) -> list[FileOperation]:
+        """A line whose form names no account on the other side (a card account's), of a
+        conversion the books hold under its reference — the other account's file came
+        first: the line is the conversion's other side."""
+        places = {p.key: p for p in bank_places(self.conn, company_id)}
+        found = []
+        for op in ops:
+            row = None
+            if names_no_account(op):
+                query = OTHER_SIDE[op.direction]
+                row = self.conn.execute(query, (company_id, op.reference)).fetchone()
+            target = places.get((row["account_id"], row["sc1"])) if row else None
+            if target is not None and target != op.place:
+                found.append(replace(op, kind=CONVERSION, target=target))
+            else:
+                found.append(op)
+        return found
+
     def _redo_conversion_lines(
         self, company_id: int, ops: Sequence[FileOperation]
     ) -> tuple[dict[str, int], dict[str, list[int]], dict[str, list[BankOperation]]]:

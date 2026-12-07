@@ -73,48 +73,55 @@ class FileLinkCommands(FileConversionCommands):
         links.linkable = {key for key, typed in links.typed.items() if len(typed) == wanted[key]}
         return links
 
-    def _other_bank_sides(self, company_id: int, ops: Sequence[FileOperation]) -> set[int]:
+    def _other_bank_sides(
+        self, company_id: int, ops: Sequence[FileOperation], loaded: Sequence[FileOperation]
+    ) -> set[int]:
         """The transfers between the company's accounts (`id` of each) the books hold as
         the other account's operation onto this one — of the day and the amount, the
         other way: loaded from another bank's file (each bank numbers its own line: the
         reference does not say it is the same money) or typed there by hand. One
         operation is both accounts' lines — a second would double it. As many lines as
-        the books hold such operations, in the order of the file."""
+        the books hold such operations, in the order of the file. A line whose form does
+        not name the other account is any account's operation onto this one — but not one
+        that is another line of this account's files (`loaded`), known by its reference."""
         lines = [op for op in ops if op.kind == TRANSFER]
         days = sorted({op.day for op in lines})
         if not days:
             return set()
         marks = ", ".join("?" * len(days))
-        held = Counter(
-            (r["account_id"], r["sc1"], r["doc_date"], r["direction"], r["amount"], r[5], r[6])
+        held = [
+            dict(r)
             for r in self.conn.execute(
-                "SELECT o.account_id, o.sc1, d.doc_date, o.direction, l.amount, "
+                "SELECT o.account_id, o.sc1, d.doc_date, o.direction, l.amount, o.reference, "
                 "l.account_id AS to_account_id, l.sc1 AS to_sc1 FROM bank_operations o "
                 "JOIN documents d ON d.company_id = o.company_id AND d.id = o.document_id "
                 "JOIN bank_operation_lines l "
                 "ON l.company_id = o.company_id AND l.operation_id = o.id "
-                f"WHERE o.company_id = ? AND o.kind = ? AND d.doc_date IN ({marks})",
+                f"WHERE o.company_id = ? AND o.kind = ? AND d.doc_date IN ({marks}) "
+                "ORDER BY d.number, l.line_no",
                 (company_id, TRANSFER, *days),
             )
-        )
+        ]
+        own: dict[tuple[int, int | None], set[str]] = {}
+        for op in loaded:
+            own.setdefault(op.place.key, set()).add(op.reference)
         found: set[int] = set()
         for op in lines:
             target = op.target
-            if target is None:
+            if target is None and op.line.iban:  # an account named and not known
                 continue
             other_way = IN if op.direction == OUT else OUT
-            key = (
-                target.account_id,
-                target.value_id,
-                op.day,
-                other_way,
-                op.amount,
-                op.place.account_id,
-                op.place.value_id,
-            )
-            if held[key] > 0:
-                held[key] -= 1
+            for r in held:
+                onto = (r["to_account_id"], r["to_sc1"], r["doc_date"], r["direction"], r["amount"])
+                if onto != (*op.place.key, op.day, other_way, op.amount):
+                    continue
+                if target is not None and (r["account_id"], r["sc1"]) != target.key:
+                    continue
+                if target is None and r["reference"] in own[op.place.key]:
+                    continue
+                held.remove(r)
                 found.add(id(op))
+                break
         return found
 
     def _link_hand_typed(

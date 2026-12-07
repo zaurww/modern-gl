@@ -8,7 +8,8 @@ What the form holds that is not plain:
 - «Sənədin nömrəsi» is «34904613575 / 1370756096»: the line's own number, then the
   operation's — a payment and its fee share the second;
 - «Əks hesabın nömrəsi, adı və vöen-i» is «IBAN / name / VÖEN»; abroad the third part is
-  no VÖEN and the name may hold « / » itself."""
+  no VÖEN and the name may hold « / » itself; an account in another bank may come with
+  «/» before it («/AZ21PAHA…»)."""
 
 from __future__ import annotations
 
@@ -150,7 +151,7 @@ def other_side(text: str) -> tuple[str, str, str]:
     last = last.strip()
     if last and not TIN.fullmatch(last):
         name, last = f"{name} / {last}", ""
-    return "".join(iban.split()).upper(), " ".join(name.split()), last
+    return "".join(iban.split()).upper().lstrip("/"), " ".join(name.split()), last
 
 
 def _first_amount(text: str, file_name: str) -> int:
