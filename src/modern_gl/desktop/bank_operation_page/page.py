@@ -96,7 +96,7 @@ class BankOperationPage(LinesPart, FoldedPart, CounterpartyPart, BankAccountPart
         self.vat_amount.textEdited.connect(self._changed)
         self.deposit.unknown.connect(self._not_listed)
         self.deposit.activated.connect(self._changed)
-        self.btn_add_line.clicked.connect(lambda: self.add_line(focus=True))
+        self.btn_add_line.clicked.connect(self._insert_line)
         self.btn_unfold.clicked.connect(self.unfold)
 
         self.btn_save.clicked.connect(lambda: self.save(post=False))

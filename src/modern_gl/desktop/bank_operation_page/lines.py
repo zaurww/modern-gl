@@ -124,9 +124,20 @@ class LinesPart(BankOperationForm):
         return row
 
     def _insert_line(self) -> None:
-        if not self.read_only:
-            self._unfolded = True
+        """«+ Строка», Ins: one more line with the account and subconto of the line the
+        cursor is in (else the last one) — the e-qaimə and the amount are what differ.
+        Nothing to take from — an empty line, the cursor on its account."""
+        if self.read_only:
+            return
+        above = self._current_line() or (self.line_rows[-1] if self.line_rows else None)
+        self._unfolded = True
+        if above is None or above.account.currentData() is None:
             self.add_line(focus=True)
+            return
+        row = self.add_line()
+        row.set_line(BankLine(above.account.currentData(), 0, above.subconto()), amount=False)
+        (row.amount if row.invoice.isHidden() else row.invoice).setFocus()
+        self._changed()
 
     def _current_line(self) -> LineRow | None:
         focused = QApplication.focusWidget()
