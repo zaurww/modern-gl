@@ -230,3 +230,20 @@ def natural_kind(
     """What → opens a row by: the next subconto, else the corr accounts, else the months."""
     kinds = kinds_of(acc, steps, months, cat)
     return kinds[0][0] if kinds else None
+
+
+def subconto_of(steps: tuple[Step, ...]) -> tuple[int | None, ...]:
+    """The subconto values the steps name from the first position on, in order —
+    what the card of the row is opened for; a gap or another kind ends them."""
+    values: list[int | None] = []
+    for position in SUBCONTO_KINDS:
+        found = [v for k, v in steps if k == position]
+        if not found:
+            break
+        values.append(found[0] if isinstance(found[0], int) else None)
+    return tuple(values)
+
+
+def months_of(steps: tuple[Step, ...]) -> str | None:
+    """The month a row is narrowed to, if any."""
+    return next((str(v) for k, v in steps if k == MONTH), None)

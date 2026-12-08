@@ -20,7 +20,6 @@ from modern_gl.desktop.reports_page.osv_tree import (
     NodeKey,
     OsvTree,
     assemble,
-    months_of,
     node_of,
     read_nodes,
 )
@@ -52,7 +51,7 @@ from modern_gl.domain.dates import month_days
 from modern_gl.i18n import N_, tr
 from modern_gl.infrastructure.db import Connection
 from modern_gl.reporting import reports
-from modern_gl.reporting.reports import ExpandRow, OsvRow, kinds_of, natural_kind
+from modern_gl.reporting.reports import ExpandRow, OsvRow, kinds_of, months_of, natural_kind
 
 SCALES = [(1, N_("С копейками")), (1000, N_("В тысячах")), (1_000_000, N_("В миллионах"))]
 

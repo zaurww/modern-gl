@@ -14,7 +14,6 @@ from typing import Any
 from modern_gl.desktop.reports_page.table import INDENT
 from modern_gl.infrastructure.db import Connection
 from modern_gl.reporting.reports import (
-    MONTH,
     SUBCONTO_KINDS,
     ExpandRow,
     Osv,
@@ -22,6 +21,7 @@ from modern_gl.reporting.reports import (
     Step,
     SubcontoRow,
     expand_many,
+    subconto_of,
 )
 
 # an account and the steps that name a row under it; () — the account's own row
@@ -215,23 +215,6 @@ def _expanded(node: NodeKey, kid: ExpandRow, depth: int) -> ExpandedRow:
     )
     row.add(kid)
     return row
-
-
-def subconto_of(steps: tuple[Step, ...]) -> tuple[int | None, ...]:
-    """The subconto values the steps name from the first position on, in order —
-    what the card of the row is opened for; a gap or another kind ends them."""
-    values: list[int | None] = []
-    for position in SUBCONTO_KINDS:
-        found = [v for k, v in steps if k == position]
-        if not found:
-            break
-        values.append(found[0] if isinstance(found[0], int) else None)
-    return tuple(values)
-
-
-def months_of(steps: tuple[Step, ...]) -> str | None:
-    """The month a row is narrowed to, if any."""
-    return next((str(v) for k, v in steps if k == MONTH), None)
 
 
 def _ordered[R: OsvRow](rows: list[R], layout: Layout) -> list[R]:
