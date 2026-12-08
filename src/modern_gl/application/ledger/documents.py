@@ -129,6 +129,13 @@ class DocumentCommands(PostingChecks):
             self._to_draft(company_id, doc_id)
             self._audit(company_id, "document", doc_id, "unpost", with_reason(snapshot, reason))
 
+    def unpost_documents(self, company_id: int, doc_ids: list[int], reason: str = "") -> None:
+        """Several posted documents back to drafts in one scenario («Отменить» of «Провести
+        все»): one refused — none is unposted."""
+        with transaction(self.conn):
+            for doc_id in doc_ids:
+                self.unpost(company_id, doc_id, reason)
+
     def repost(
         self,
         company_id: int,

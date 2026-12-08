@@ -17,6 +17,7 @@ from modern_gl.demo_data import create_demo_company
 from modern_gl.desktop import theme
 from modern_gl.desktop.home_page import HomePage
 from modern_gl.desktop.main_window import MainWindow
+from modern_gl.domain.errors import LedgerError
 from modern_gl.infrastructure.db import connect
 from modern_gl.reporting.overview import attention, money, rates
 from modern_gl.reporting.reports import trial_balance
@@ -79,6 +80,20 @@ def test_post_drafts_posts_and_leaves_what_cannot_post(ledger):
     rows = {r.text: r for r in attention(ledger.conn, c, "2026-02-28")}
     assert rows["Черновики в журнале"].count == 1  # the one left
     assert rows["Неоплаченные e-qaimə поставщиков"].amount == 41600 + 40000
+
+
+def test_undo_of_post_all_is_one_scenario(ledger):
+    """«Провести все» posts the demo's draft №13; №12 (posted) is reversed by a storno:
+    undoing both is refused for №12 — and №13 stays posted too, nothing half undone."""
+    c = cid(ledger)
+    posted, _ = ledger.post_drafts(c, "2026-02-28")
+    assert posted == [13]
+    ledger.reverse(c, 12, "2026-02-28")
+    with pytest.raises(LedgerError):
+        ledger.unpost_documents(c, [13, 12])
+    assert load_document(ledger.conn, c, 13).status == "posted"
+    ledger.unpost_documents(c, [13])
+    assert load_document(ledger.conn, c, 13).status == "draft"
 
 
 @pytest.fixture

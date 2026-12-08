@@ -239,8 +239,7 @@ class HomePage(PageWidget):
 
     def _unpost(self, posted: list[int]) -> None:
         """«Undo» of «Провести все»: the same documents are drafts again."""
-        for doc_id in posted:
-            self.s.ledger.unpost(self.s.company_id, doc_id)
+        self.s.ledger.unpost_documents(self.s.company_id, posted)
         self.refresh()
 
     def load_missing_rates(self) -> None:
