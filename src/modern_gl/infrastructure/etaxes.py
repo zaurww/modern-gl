@@ -19,6 +19,7 @@ from typing import Any, cast
 
 from modern_gl.domain.eqaime import TURNOVER
 from modern_gl.i18n import language, tr
+from modern_gl.infrastructure import tls
 
 BASE_URL = "https://new.e-taxes.gov.az"
 PORTAL_TOKEN_KEY = "aztax-jwt"  # noqa: S105 the key's name in the page's storage, not a token
@@ -64,7 +65,8 @@ def urllib_send(method: str, url: str, headers: dict[str, str], body: bytes | No
     # S310: the scheme is checked just above
     request = urllib.request.Request(url, data=body, headers=headers, method=method)  # noqa: S310
     try:
-        with urllib.request.urlopen(request, timeout=90) as answer:  # noqa: S310
+        secure = tls.context()  # roots only (infrastructure/tls.py)
+        with urllib.request.urlopen(request, timeout=90, context=secure) as answer:  # noqa: S310
             return Response(answer.status, answer.read())
     except urllib.error.HTTPError as exc:
         return Response(exc.code, exc.read())

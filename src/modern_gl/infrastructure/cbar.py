@@ -20,6 +20,7 @@ from datetime import date
 from modern_gl.domain.currency import parse_rate
 from modern_gl.domain.errors import LedgerError
 from modern_gl.i18n import tr
+from modern_gl.infrastructure import tls
 
 URL = "https://www.cbar.az/currencies/{day:%d.%m.%Y}.xml"
 TIMEOUT = 15  # seconds
@@ -64,7 +65,8 @@ def fetch(day: date) -> dict[str, tuple[int, int]]:
     # S310: the scheme is checked just above
     request = urllib.request.Request(url, headers={"User-Agent": "Modern GL"})  # noqa: S310
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:  # noqa: S310
+        secure = tls.context()  # roots only (infrastructure/tls.py)
+        with urllib.request.urlopen(request, timeout=TIMEOUT, context=secure) as response:  # noqa: S310
             body = response.read()
     except urllib.error.HTTPError as e:
         raise RatesUnavailableError(

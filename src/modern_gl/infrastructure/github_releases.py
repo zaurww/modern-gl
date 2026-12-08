@@ -9,6 +9,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from modern_gl.infrastructure import tls
+
 LATEST_URL = "https://api.github.com/repos/zaurww/modern-gl/releases/latest"
 # every release, the trial ones (GitHub: «pre-release») among them; the latest skips those
 RELEASES_URL = "https://api.github.com/repos/zaurww/modern-gl/releases?per_page=20"
@@ -56,7 +58,8 @@ def _open(url: str, use: Callable[[Any], Any]) -> Any:
         url, headers={"User-Agent": "Modern GL", "Accept": "application/vnd.github+json"}
     )
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:  # noqa: S310
+        secure = tls.context()  # roots only (infrastructure/tls.py)
+        with urllib.request.urlopen(request, timeout=TIMEOUT, context=secure) as response:  # noqa: S310
             return use(response)
     except urllib.error.HTTPError as e:
         raise OSError(f"GitHub: {e.code}") from e
