@@ -1,13 +1,14 @@
 """Deleting the lines of a statement and bringing them back (D243): no question — the
 toast's «Undo» takes a deletion back (D106); a line of the bank stays in the statement
 crossed out, and a right click restores it or marks it a duplicate. The marked posted
-lines go back to drafts the same way: «Undo» posts them again."""
+lines go back to drafts the same way: «Undo» posts them again. Lines of a file loaded into
+the wrong account go without a trace (D248), «Undo» writes them back."""
 
 from __future__ import annotations
 
 from PySide6.QtWidgets import QMessageBox
 
-from modern_gl.application.bank import BulkPosted, Removed, StatementLine
+from modern_gl.application.bank import BulkPosted, NotThisAccount, Removed, StatementLine
 from modern_gl.desktop.reports_page import MenuAction, ReportPage
 from modern_gl.domain.errors import LedgerError
 from modern_gl.i18n import tr
@@ -20,6 +21,9 @@ class RemovalActions(ReportPage):
         raise NotImplementedError
 
     def marked(self) -> tuple[list[int], int]:
+        raise NotImplementedError
+
+    def marked_lines(self) -> list[StatementLine]:
         raise NotImplementedError
 
     def delete_selected(self) -> None:
@@ -39,6 +43,42 @@ class RemovalActions(ReportPage):
         self.model.ticked.clear()
         self.refresh()
         self.s.notify_undoable(removed_text(done, others), lambda: self._undo_removal(done))
+
+    def not_this_marked(self) -> None:
+        self.not_this_account()
+
+    def not_this_account(self, removal_ids: list[int] | None = None) -> None:
+        """The marked lines of a bank's file — loaded into this account by mistake — go
+        with no trace, crossed-out ones too; the bank's balances and the IBAN their file
+        wrote go with them. All or none."""
+        if self.s.read_only or not self.lines_shown():
+            return
+        operations: list[int] = []
+        if removal_ids is None:  # the marked lines; else one crossed out, by its right click
+            operations = self.marked()[0]
+            removal_ids = [x.removal_id for x in self.marked_lines() if x.removal_id is not None]
+        if not operations and not removal_ids:
+            self.s.notify(tr("Отметьте строки банковских операций галочкой"))
+            return
+        try:
+            done = self.s.ledger.bank.remove_not_this_account(
+                self.s.company_id, operations, removal_ids
+            )
+        except LedgerError as e:
+            QMessageBox.warning(self, tr("Не этот счёт"), tr("Ничего не убрано: {e}", e=str(e)))
+            return
+        self.model.ticked.clear()
+        self.refresh()
+        self.s.notify_undoable(not_this_text(done), lambda: self._undo_not_this(done))
+
+    def _undo_not_this(self, done: NotThisAccount) -> None:
+        try:
+            saved = self.s.ledger.bank.undo_not_this_account(self.s.company_id, done)
+        except LedgerError as e:
+            self.s.notify(str(e))
+            return
+        self.refresh()
+        self.s.notify(tr("Возвращено операций: {n}", n=len(saved)))
 
     def unpost_selected(self) -> None:
         """The marked posted bank operations are drafts again, the latest first; one in
@@ -92,6 +132,7 @@ class RemovalActions(ReportPage):
         return [
             (tr("Восстановить"), lambda: self.restore_removed(ids)),
             (mark, lambda: self.mark_duplicates(ids, not duplicate)),
+            (tr("Не этот счёт — убрать"), lambda: self.not_this_account(ids)),
         ]
 
     def restore_removed(self, removal_ids: list[int]) -> None:
@@ -119,6 +160,16 @@ def removed_text(done: Removed, others: int = 0) -> str:
         text += "  ·  " + tr("строк банка {n} — остались в выписке", n=len(done.kept))
     if others:
         text += "  ·  " + tr("других документов {n} — не тронуты", n=others)
+    return text
+
+
+def not_this_text(done: NotThisAccount) -> str:
+    """«Убрано строк банка: 2 · остаток банка снят за 2 дн. · IBAN счёта снят»."""
+    text = tr("Убрано строк банка: {n}", n=len(done.operations) + len(done.removals))
+    if done.closings:
+        text += "  ·  " + tr("остаток банка снят за {n} дн.", n=len(done.closings))
+    if done.ibans:
+        text += "  ·  " + tr("IBAN счёта снят")
     return text
 
 
