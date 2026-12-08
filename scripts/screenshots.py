@@ -870,6 +870,10 @@ def main() -> None:
     bank.model.tick(bank.model.rows[:1], True)
     shot("12a2_bank_statement_ticked")  # a line marked by a tick
     bank.model.tick_all(False)
+    found = bank.model.rows[0].counterparty.split()  # the search: one name's lines and sum
+    bank.search.setText(found[0] if found else "1")
+    shot("12a2_bank_statement_search")
+    bank.search.clear()
     line = bank.entry  # a line of the bank's statement typed in: who, which account, how much
     line.counterparty_box.setCurrentIndex(0)
     line.counterparty_chosen()

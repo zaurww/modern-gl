@@ -53,6 +53,7 @@ from modern_gl.desktop.bank_page.levels import (
     where,
 )
 from modern_gl.desktop.bank_page.reconcile import ReconcileBar
+from modern_gl.desktop.bank_page.search import FoundBar, LineSearch
 from modern_gl.desktop.period_field import PeriodField
 from modern_gl.desktop.session import Session
 from modern_gl.desktop.shortcuts import bind
@@ -95,6 +96,7 @@ class BankPage(BankActions):
         self._amount_mode: str | None = None
         self._start_entry = False  # the cursor to the entry line once the statement is shown
         self.view = DAYS
+        self._data: BankData | None = None  # what was read: the search filters it
         self._build_actions()
         self._build_crumbs()
         self._build_bar()
@@ -128,6 +130,7 @@ class BankPage(BankActions):
         bind(self.table, "delete", self.delete_selected)  # the marked lines
         bind(self.table, "check_row", self.check_selected)
         self.model.ticks_changed.connect(self.show_post_button)
+        self.model.ticks_changed.connect(self._show_found)
         # an account or a statement opens with one click: the lists are the way in
         self.table.clicked.connect(self._clicked)
         bind(self, "up", self.up)
@@ -150,12 +153,17 @@ class BankPage(BankActions):
         self.previous.clicked.connect(lambda: self.step(-1))
         self.following = icon_button("forward", tr("Следующая выписка") + " (Alt+→)")
         self.following.clicked.connect(lambda: self.step(1))
+        self.search = LineSearch()  # a name, a VÖEN, an amount: the lines to change at once
+        self.search.textChanged.connect(lambda _text: self._filter())
         self.status_filter = StatusFilter()  # of the lines: all, the drafts, the posted
-        self.status_filter.changed.connect(self.refresh)
+        self.status_filter.changed.connect(self._filter)
+        self.found = FoundBar()  # placed above the lines by _build_bar
+        self.found.tick.clicked.connect(lambda: self.model.tick_all(True))
         # the marked drafts posted at once: a day's payments looked through in the list
         self.post_button = button("", "flat", tr("Отмеченные галочкой черновики — провести"))
         self.post_button.clicked.connect(self.post_selected)
         for control in (
+            self.search,
             self.status_filter,
             self.post_button,
             self.previous,
@@ -187,6 +195,7 @@ class BankPage(BankActions):
         root = self.layout()
         assert isinstance(root, QVBoxLayout)
         root.insertWidget(root.indexOf(self.header) + 1, self.bar_box)
+        root.insertWidget(root.indexOf(self.footer), self.found)
 
     def _view_chosen(self) -> None:
         self.view = next(k for k, b in self.view_buttons.items() if b.isChecked())
@@ -278,8 +287,14 @@ class BankPage(BankActions):
         return True
 
     def keyPressEvent(self, event) -> None:
-        # Esc nobody inside wanted (an empty entry line, the table): a level up
-        if event.key() == Qt.Key.Key_Escape and not event.modifiers() and self.up():
+        # Esc nobody inside wanted (an empty entry line, the table): the search away
+        # first, then a level up
+        escape = event.key() == Qt.Key.Key_Escape and not event.modifiers()
+        if escape and self.search.text() and self.lines_shown():
+            self.search.clear()
+            self.table.setFocus()
+            return
+        if escape and self.up():
             return
         super().keyPressEvent(event)
 
@@ -336,7 +351,17 @@ class BankPage(BankActions):
 
         return read
 
+    def _filter(self) -> None:
+        """The search or the status changed: what was read is filtered, not read again
+        (a key typed must not wait for the file)."""
+        if self._data is None or not self.lines_shown():
+            self.refresh()
+            return
+        self.present(self._data)
+        self._shown()
+
     def present(self, data: BankData) -> None:
+        self._data = data
         self.level, self.accounts, self.statements = data.level, data.accounts, data.statements
         if self.level != ACCOUNTS and self.account is None:
             self.level, self.period = ACCOUNTS, None  # the account is gone
@@ -358,7 +383,8 @@ class BankPage(BankActions):
 
     def _shown(self) -> None:
         super()._shown()
-        cut = self.lines_shown() and self.status_filter.wanted  # none of the status: not «no lines»
+        # none of the status or of the search: not «no lines»
+        cut = self.lines_shown() and (self.status_filter.wanted or self.search.active)
         if not self.model.rows and not cut:
             self.stack.setCurrentWidget(self.empty_states[self.level])
         elif cut:
@@ -395,9 +421,8 @@ class BankPage(BankActions):
         assert account is not None
         self.model.bands = True
         if self.view == LINES:
-            self.model.set(
-                line_columns(True), self._of_status(lines), muted=done, tone=removed_tone
-            )
+            kept = self._of_status(lines)
+            self.model.set(line_columns(True), kept, muted=done, tone=removed_tone)
             self.model.struck = was_removed
         else:
             first, last = self.period_dates()
@@ -419,12 +444,8 @@ class BankPage(BankActions):
         account, s = self.account, self.current
         assert account is not None and s is not None
         self.model.bands = True
-        self.model.set(
-            line_columns(s.date_from != s.date_to),
-            self._of_status(lines),
-            muted=done,
-            tone=removed_tone,
-        )
+        kept = self._of_status(lines)
+        self.model.set(line_columns(s.date_from != s.date_to), kept, muted=done, tone=removed_tone)
         self.model.struck = was_removed
         self.header.title.setText(period_text(s))
         waiting = sum(1 for line in lines.lines if line.status == "draft" or not line.checked)
@@ -438,6 +459,7 @@ class BankPage(BankActions):
     def _of_status(self, lines: Statement) -> list[StatementLine]:
         """The lines the status chosen keeps (the balance stays each line's own)."""
         kept = [line for line in lines.lines if self.status_filter.keeps(line.status)]
+        kept = self.search.kept(kept)
         self.model.ticked &= {line.document_id for line in kept}  # none ticked out of sight
         return kept
 
@@ -459,7 +481,9 @@ class BankPage(BankActions):
             else QAbstractItemView.SelectionMode.SingleSelection
         )
         self.status_filter.setVisible(self.lines_shown())
+        self.search.setVisible(self.lines_shown())
         self.show_post_button()
+        self._show_found()
         self.bar_box.setVisible(level == JOURNAL)
         self.footer.setVisible(level != STATEMENT and bool(self.footer.text()))
         if level == JOURNAL:
@@ -476,6 +500,14 @@ class BankPage(BankActions):
             self.following.setEnabled(i < len(self.statements) - 1)
         self._show_crumbs()
         self._select_where_it_was()
+
+    def _show_found(self) -> None:
+        """While searching the lines: what was found, and a tick for all of them."""
+        searching = self.search.active and self.lines_shown()
+        self.found.setVisible(searching)
+        if searching:
+            ticks = self.model.tick_key is not None and not self.s.read_only
+            self.found.show_found(self.model.rows, len(self.model.ticked), ticks)
 
     def _select_where_it_was(self) -> None:
         """The cursor on the account or statement the page came up from."""

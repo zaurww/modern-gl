@@ -28,6 +28,7 @@ from modern_gl.application.bank.advances import (
     payment_lines,
 )
 from modern_gl.application.bank.batch_commands import BankBatchCommands, BulkPosted
+from modern_gl.application.bank.bulk_commands import BankBulkCommands
 from modern_gl.application.bank.check_commands import BankCheckCommands
 from modern_gl.application.bank.customs_payment import CustomsPayment, CustomsPaymentCommands
 from modern_gl.application.bank.file_commands import BankFileCommands
@@ -48,6 +49,7 @@ from modern_gl.application.bank.operations import (
     TRANSFER,
     TYPE_KINDS,
     VAT_DEPOSIT_KINDS,
+    WITH_COUNTERPARTY,
     BankLine,
     BankOperation,
     BankOperationInput,
@@ -95,6 +97,7 @@ class BankModule(
     BankCheckCommands,
     BankBatchCommands,
     BankWrongAccountCommands,
+    BankBulkCommands,
 ):
     """The bank's write scenarios (D47, D78, D112, D146): one object per ledger,
     `ledger.bank`."""
@@ -127,6 +130,7 @@ __all__ = [
     "TYPE_KINDS",
     "VAT_DEPOSIT",
     "VAT_DEPOSIT_KINDS",
+    "WITH_COUNTERPARTY",
     "AdvanceOffset",
     "BankAccount",
     "BankLine",

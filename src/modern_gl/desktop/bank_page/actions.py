@@ -22,6 +22,7 @@ from modern_gl.application.bank import (
 )
 from modern_gl.application.bank.operations import load_bank_operation
 from modern_gl.application.queries import document_owner
+from modern_gl.desktop.bank_page.bulk_actions import BulkActions
 from modern_gl.desktop.bank_page.cash_papers import save_cash_book, save_cash_order
 from modern_gl.desktop.bank_page.change_account import ChangeAccountDialog
 from modern_gl.desktop.bank_page.customs_payment import CustomsPaymentDialog
@@ -31,7 +32,7 @@ from modern_gl.desktop.bank_page.entry import ONE, TWO
 from modern_gl.desktop.bank_page.file_dialog import BankFileDialog
 from modern_gl.desktop.bank_page.offset_dialog import AdvanceOffsetDialog
 from modern_gl.desktop.bank_page.portal import DepositDialog
-from modern_gl.desktop.bank_page.removal_actions import RemovalActions, reasons
+from modern_gl.desktop.bank_page.removal_actions import reasons
 from modern_gl.desktop.bank_page.settings import BankSettingsDialog
 from modern_gl.desktop.cbar_rates import MAX_DAYS, days_to_load, load_rates
 from modern_gl.desktop.preferences import BANK_AMOUNTS, prefs
@@ -57,7 +58,7 @@ def edit_bank_account(session: Session, account: BankAccount, parent: QWidget) -
     return BankAccountDialog(session, account, parent).exec() == QDialog.DialogCode.Accepted
 
 
-class BankActions(RemovalActions):
+class BankActions(BulkActions):
     """What the bank page does; the page's state and hooks below are `BankPage`'s."""
 
     new_bank_operation = Signal(object)  # BankOperationInput: what is known already
@@ -130,6 +131,7 @@ class BankActions(RemovalActions):
             items.append((tr("Вернуть отмеченные в черновики"), self.unpost_selected))
             items.append((tr("Перенести отмеченные на другой счёт…"), self.move_selected))
             items.append((tr("Сменить счёт у отмеченных…"), self.change_account_selected))
+            items += self.bulk_items()
             items.append((tr("Удалить отмеченные  Del"), self.delete_selected))
             items.append((tr("Не этот счёт — убрать отмеченные"), self.not_this_marked))
         if self.level == STATEMENT:

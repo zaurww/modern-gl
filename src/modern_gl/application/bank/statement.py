@@ -38,6 +38,8 @@ class StatementLine:
     # file had it twice, nothing is missing
     removal_id: int | None = None
     duplicate: bool = False
+    # for the page's search: the other side as the bank names it, the VÖEN (D-new-bank-search)
+    party: str = ""
 
 
 @dataclass
@@ -104,6 +106,7 @@ def statement(
                 r["direction"] or "",
                 bool(r["checked"]),
                 r["note"] or "",
+                party=_party(r["party_name"], r["party_tin"], r["tax_ids"]),
             )
         )
     result.lines += _drafts(conn, place, params) + _conversion_drafts(conn, place, params)
@@ -198,7 +201,12 @@ def _statement_rows(conn: Connection, place: BankPlace, params: dict) -> list[Ro
                     SELECT DISTINCT COALESCE(a.code, a.name) AS code FROM moves m
                     JOIN accounts a ON a.id = m.corr_id
                     WHERE m.document_id = docs.id)) AS corr,
+               (SELECT string_agg(tax_id, ' ') FROM (
+                    SELECT DISTINCT v.tax_id FROM moves m
+                    JOIN subconto_values v ON v.id IN (m.o1, m.o2, m.o3)
+                    WHERE m.document_id = docs.id AND v.tax_id IS NOT NULL)) AS tax_ids,
                o.kind, o.direction, COALESCE(o.is_checked, 1) AS checked, o.note,
+               o.party_name, o.party_tin,
                EXISTS (SELECT 1 FROM document_owners x
                        WHERE x.company_id = :c AND x.document_id = docs.id
                          AND x.module = 'conversion') AS conversion
@@ -214,6 +222,7 @@ def _drafts(conn: Connection, place: BankPlace, params: dict) -> list[StatementL
     rows = conn.execute(
         """
         SELECT d.id, d.number, d.doc_date, d.memo, o.kind, o.direction, o.note,
+               o.party_name, o.party_tin, v.tax_id,
                COALESCE(SUM(x.amount), 0) AS total, v.name AS counterparty,
                (SELECT string_agg(code, ', ') FROM (
                     SELECT DISTINCT COALESCE(a.code, a.name) AS code
@@ -226,7 +235,7 @@ def _drafts(conn: Connection, place: BankPlace, params: dict) -> list[StatementL
         WHERE o.company_id = :c AND o.account_id = :a
           AND (:v IS NULL OR :v IN (o.sc1, o.sc2, o.sc3))
           AND d.doc_date BETWEEN :from AND :to
-        GROUP BY o.id
+        GROUP BY o.id, d.id, v.id
         """,
         params,
     ).fetchall()
@@ -245,9 +254,15 @@ def _drafts(conn: Connection, place: BankPlace, params: dict) -> list[StatementL
             r["kind"],
             r["direction"],
             note=r["note"],
+            party=_party(r["party_name"], r["party_tin"], r["tax_id"]),
         )
         for r in rows
     ]
+
+
+def _party(*facts: str | None) -> str:
+    """What the bank's file named the other side and the VÖEN of the counterparty."""
+    return " ".join(dict.fromkeys(f.strip() for f in facts if f and f.strip()))
 
 
 def _removed(
