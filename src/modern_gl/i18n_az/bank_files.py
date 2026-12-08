@@ -34,9 +34,6 @@ AZ: dict[str, str] = {
     "налог без кода бюджета — выберите счёт": "büdcə kodu olmayan vergi — hesabı seçin",
     "не найден счёт расчётов": "hesablaşma hesabı tapılmadı",
     "не задан счёт комиссий банка": "bank komissiyası hesabı təyin edilməyib",
-    "свой счёт {iban} не найден среди банковских": (
-        "öz hesabı {iban} bank hesabları arasında tapılmadı"
-    ),
     "не найден счёт зарплаты": "əmək haqqı hesabı tapılmadı",
     "вторая сторона — в выписке другого счёта": "ikinci tərəf — digər hesabın çıxarışındadır",
     "конвертация: {name}": "konvertasiya: {name}",

@@ -117,6 +117,7 @@ def read(rows: Sequence[Sequence[str]], file_name: str) -> BankFile:
         opening=balances[OPENING],
         closing=balances[CLOSING],
         lines=tuple(_referenced(lines)),
+        card="card" in columns,
     )
 
 

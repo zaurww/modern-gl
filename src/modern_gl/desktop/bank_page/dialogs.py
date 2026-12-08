@@ -22,9 +22,11 @@ from modern_gl.application.bank import (
     CARD,
     CHOSEN_KINDS,
     CURRENCY,
+    CURRENT,
     VAT_DEPOSIT,
     BankAccount,
 )
+from modern_gl.application.bank.file_import import VAT_DEPOSITS
 from modern_gl.application.default_accounts import (
     CARD_ACCOUNT,
     CURRENCY_ACCOUNT,
@@ -101,6 +103,9 @@ class BankAccountDialog(QDialog):
         root.addWidget(self.error)
         root.addLayout(self._buttons())
         self.kind.currentIndexChanged.connect(self._kind_changed)
+        if account is None:  # the kind follows what is typed: nothing to forget
+            self.currency.currentIndexChanged.connect(self._currency_changed)
+            self.iban.textEdited.connect(self._iban_edited)
         if account:
             self._load(account)
         else:
@@ -154,6 +159,20 @@ class BankAccountDialog(QDialog):
             if usual is not None and self.ledger_account.findData(usual) >= 0:
                 self.ledger_account.setCurrentIndex(self.ledger_account.findData(usual))
         self._show_card_rows()
+
+    def _currency_changed(self, *_) -> None:
+        """A currency chosen makes a manat account a currency one (52), manat — back."""
+        kind, foreign = self.kind.currentData(), self.currency.currentData() is not None
+        if kind == CURRENT and foreign:
+            self.kind.setCurrentIndex(self.kind.findData(CURRENCY))
+        elif kind == CURRENCY and not foreign:
+            self.kind.setCurrentIndex(self.kind.findData(CURRENT))
+
+    def _iban_edited(self, text: str) -> None:
+        """The Treasury's account of the ƏDV deposits: the account is the ƏDV deposit."""
+        if text.replace(" ", "").upper()[4:] == VAT_DEPOSITS:
+            self.kind.setCurrentIndex(self.kind.findData(VAT_DEPOSIT))
+            self.currency.setCurrentIndex(0)
 
     def _show_card_rows(self) -> None:
         card = self.kind.currentData() == CARD

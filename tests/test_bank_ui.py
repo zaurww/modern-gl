@@ -879,3 +879,20 @@ def test_a_payment_dated_before_the_e_qaime_is_offered_it(qtbot, session):
     ]
     page.invoice._close()
     assert [i.invoice for i in page.open_invoices] == ["MT1"]  # what the day itself owes
+
+
+def test_a_new_account_takes_its_kind_from_the_currency_and_the_iban(qtbot, session):
+    """USD chosen — a currency account on 52 (nobody forgets the kind); AZN again — a
+    current one on 51; the Treasury's ƏDV deposit IBAN — the ƏDV deposit."""
+    from modern_gl.desktop.bank_page.dialogs import BankAccountDialog
+
+    dialog = BankAccountDialog(session, None)
+    qtbot.addWidget(dialog)
+    dialog.currency.setCurrentIndex(dialog.currency.findText("USD"))
+    assert dialog.kind.currentData() == "currency"
+    assert dialog.ledger_account.currentData() == acc(session, "52")
+    dialog.currency.setCurrentIndex(0)
+    assert dialog.kind.currentData() == "current"
+    assert dialog.ledger_account.currentData() == acc(session, "51")
+    dialog.iban.textEdited.emit("AZ12 CTRE 0000 0000 0000 0001 4001")
+    assert dialog.kind.currentData() == "vat_deposit"
