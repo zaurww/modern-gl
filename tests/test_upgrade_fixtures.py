@@ -20,6 +20,7 @@ from modern_gl.application.document_language import open_in
 from modern_gl.application.ledger import Ledger
 from modern_gl.application.rebuild import module_rebuilders
 from modern_gl.application.workspace import Workspace
+from modern_gl.i18n import set_language
 from modern_gl.infrastructure.db import close, latest_version, schema_version
 
 FIXTURES = Path(__file__).parent / "fixtures" / "upgrade"
@@ -46,6 +47,9 @@ def _fixture_script():
 )
 def updated(request, tmp_path_factory):
     """The file of an earlier release, opened (so updated) by this program."""
+    # a module fixture comes before the autouse one that makes the interface Russian:
+    # without this the backup's name depends on which test ran first in the process
+    set_language("ru")
     folder = tmp_path_factory.mktemp("upgrade")
     ws = Workspace(folder)
     path = folder / "Firma.gl"
