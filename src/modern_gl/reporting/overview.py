@@ -88,11 +88,15 @@ def money(conn: Connection, company_id: int, day: str) -> list[Money]:
         )
         SELECT a.id AS account_id, a.code, a.name AS account_name, m.sc, v.name AS value_name,
                SUM(m.amount) AS balance, MIN(c.code) AS currency, MAX(c.code) AS other,
-               SUM(COALESCE(m.currency_amount, 0)) AS currency_balance
+               SUM(CASE WHEN c.id IS NOT NULL THEN COALESCE(m.currency_amount, 0) ELSE 0 END)
+                   AS currency_balance
         FROM moves m
         JOIN accounts a ON a.id = m.account_id AND a.company_id = :company_id
         LEFT JOIN subconto_values v ON v.id = m.sc AND v.company_id = :company_id
+        -- the currency of the side that keeps one: a manat account against a dollar one
+        -- (Dt 52 USD Kt 51) has no dollars of its own
         LEFT JOIN currencies c ON c.id = m.currency_id AND c.company_id = :company_id
+                              AND a.currency <> 0
         WHERE a.account_type IN (SELECT value FROM json_each(:types))
         GROUP BY a.id, a.code, a.name, m.sc, v.name
         """,

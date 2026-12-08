@@ -154,6 +154,37 @@ def test_viewing_and_stock_only(window):
     assert len(page.sections) == 3
 
 
+def test_a_manat_account_keeps_no_currency_of_the_other_side(ledger):
+    """Dt 52 (USD) / Kt 51 (manat) 170.00 = 100.00 USD: the dollars belong to 52 only —
+    51 is not «USD −100» (the currency is read on the side that keeps it, as in ОСВ)."""
+    c = cid(ledger)
+    bank = ledger.conn.execute(
+        "SELECT dt_sc1 FROM postings WHERE company_id = ? AND debit_account_id = ?"
+        " AND dt_sc1 IS NOT NULL",
+        (c, ledger.account_id(c, "51")),
+    ).fetchone()[0]
+    a52 = ledger.account_id(c, "52")
+    kind = ledger.conn.execute("SELECT sc1_kind_id FROM accounts WHERE id = ?", (a52,)).fetchone()
+    dollars = ledger.add_subconto_value(c, kind[0], "Kapital Bank USD")
+    line = PostingInput(
+        a52,
+        ledger.account_id(c, "51"),
+        "170",
+        debit_subconto=(dollars,),
+        credit_subconto=(bank,),
+        currency_id=ledger.currency_id(c, "USD"),
+        currency_amount="100",
+    )
+    ledger.post_new(c, "2026-02-20", [line], "Покупка долларов")
+    shown = {
+        m.account_code: (m.balance, m.currency, m.currency_balance)
+        for m in money(ledger.conn, c, "2026-02-28")
+    }
+    # 51: 7 580.00 − 170.00 = 7 410.00, manat only; 52: 170.00 = 100.00 USD
+    assert shown["51"] == (741000, "", None)
+    assert shown["52"] == (17000, "USD", 10000)
+
+
 def usd_draft(s) -> None:
     """A draft of 10.02 in dollars (100.00 USD = 170.00 ₼): the demo has no rates."""
     led, c = s.ledger, s.company_id
