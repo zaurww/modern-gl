@@ -67,6 +67,38 @@ THEMES: dict[str, tuple[str, dict[str, str]]] = {
             "sheet_padding": "0 6px",
         },
     ),
+    # Quiet grey around one white sheet with a thin border, deep green accent
+    # (the look of open-todo.app, AGPL: only the idea and colors taken)
+    "calm": (
+        N_("Тихая — серый фон, белый лист, зелёный"),
+        {
+            "window": "#EEF0F2",
+            "canvas": "#EEF0F2",
+            "sidebar": "#EEF0F2",
+            "sidebar_hover": "#E7E9EC",
+            "sidebar_selection": "#E2E5E9",
+            "sheet_border": "#DEE0E3",
+            "sheet_padding": "0 6px",
+            "subtle": "#F6F7F8",
+            "hairline": "#E9EBEE",
+            "field": "#FFFFFF",
+            "field_hover": "#FFFFFF",
+            "text": "#17191C",
+            "muted": "#4F555C",
+            "secondary": "#62686F",
+            "tertiary": "#9CA2A9",
+            "header_text": "#868C93",
+            "accent": "#047857",
+            "accent_hover": "#03664A",
+            "accent_soft": "#E2F1EC",
+            "selection": "#DDEFE8",
+            "green": "#15803D",
+            "green_soft": "#E5F4EA",
+            "red": "#BD2F2A",
+            "red_soft": "#FBE9E8",
+            "toast_action": "#6EE7B7",
+        },
+    ),
     # Popular editor palettes (catppuccin.com, rosepinetheme.com, nordtheme.com): their
     # own colors; soft tints are the color mixed into the background.
     "catppuccin_latte": (
