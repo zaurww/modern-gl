@@ -22,7 +22,12 @@ from modern_gl.application.bank import (
     last_lines,
     transfer_targets,
 )
-from modern_gl.application.bank.invoice_match import VAT, matched_part, spread
+from modern_gl.application.bank.invoice_match import (
+    VAT,
+    matched_part,
+    pays_vat_alone,
+    spread,
+)
 from modern_gl.application.invoices import OpenInvoice
 from modern_gl.desktop.bank_operation_page.common import (
     TYPE_KINDS,
@@ -198,7 +203,8 @@ class LinesPart(BankOperationForm):
             return
         total = row.typed_amount()
         vat_only = matched_part(total, chosen) == VAT
-        to_deposit = vat_only and not row.vat.isHidden()
+        # the rule the statement's line follows too (D145): money out of a current account
+        to_deposit = pays_vat_alone(total, chosen, self.direction_value, self._on_deposit())
         parts, left = spread(total, chosen, vat_only)
         line = row.value() or BankLine(row.account.currentData(), 0, row.subconto())
         at = self.line_rows.index(row)
