@@ -90,9 +90,10 @@ class TemplatesPage(PageWidget):
         root.addWidget(hint)
 
         bind(self, "open", lambda: self._use(self._current()))
-        bind(self, "edit", lambda: self._edit(self._current()))
-        bind(self, "insert", lambda: self.edit_template.emit(None))
-        bind(self.table, "delete", lambda: self.delete(self._current()))
+        bind(self, "edit", lambda: self._edit(self._current()))  # viewing: to look at it
+        if not session.read_only:  # viewing (D80): nothing new, nothing deleted
+            bind(self, "insert", lambda: self.edit_template.emit(None))
+            bind(self.table, "delete", lambda: self.delete(self._current()))
         self.refresh()
 
     def title(self) -> str:
@@ -153,7 +154,11 @@ class TemplatesPage(PageWidget):
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
-        self.s.ledger.delete_template(self.s.company_id, t.id)
+        try:
+            self.s.ledger.delete_template(self.s.company_id, t.id)
+        except LedgerError as e:
+            self.s.notify(str(e))
+            return
         self.s.notify(tr("Шаблон «{name}» удалён", name=t.name))
         self.refresh()
 
@@ -364,7 +369,11 @@ class TemplatePage(GridEditing, PageWidget):
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
-        self.s.ledger.delete_template(self.s.company_id, self.template_id)
+        try:
+            self.s.ledger.delete_template(self.s.company_id, self.template_id)
+        except LedgerError as e:
+            self.show_error(str(e))
+            return
         self.dirty = False
         self.saved.emit(self.template_id)
         self.close_requested.emit()

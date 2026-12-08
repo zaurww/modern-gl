@@ -132,6 +132,7 @@ def bind(widget: QWidget, id: str, slot: Callable[[], object]) -> list[QShortcut
     for keys in key.keys:
         shortcut = QShortcut(QKeySequence(keys), widget)
         shortcut.setContext(CONTEXT[key.scope])
+        shortcut.setObjectName(id)  # which key it is: tests ask (test_read_only_ui.py)
         shortcut.activated.connect(slot)
         made.append(shortcut)
     return made

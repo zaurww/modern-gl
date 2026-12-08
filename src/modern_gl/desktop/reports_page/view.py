@@ -22,6 +22,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from modern_gl.application.catalog import AccountInfo
+from modern_gl.application.ledger import Ledger
 from modern_gl.application.posting_preview import PreviewPosting
 from modern_gl.desktop.page import PageWidget
 from modern_gl.desktop.period_field import PeriodField
@@ -421,46 +423,39 @@ class ReportPage(PageWidget):
                 self._fill_menu(menu.addMenu(text), target)
             else:
                 act = QAction(text, menu)
-                act.triggered.connect(target)
+                # not `connect(target)`: a target with a default (`doc_id=doc_id`) would
+                # be given triggered's `checked` in its place
+                act.triggered.connect(lambda _=False, target=target: target())
                 menu.addAction(act)
 
     def _class_actions(self, account_id: int) -> list[MenuAction | None]:
         """Submenu to change an account's type (and so class) and contra flag."""
         acc = self.s.catalog.accounts.get(account_id)
-        if acc is None:
+        if acc is None or self.s.read_only:  # viewing (D80): the type stays as it is
             return []
 
         def mark(on: bool, text: str) -> str:
             return ("✓  " if on else "     ") + text
 
-        def done() -> None:
-            self.s.catalog.reload()
-            changed = self.s.catalog.accounts[acc.id]
-            self.s.notify(
-                tr(
-                    "Счёт {code}: тип «{name}»",
-                    code=acc.short,
-                    name=type_name(changed.account_class, changed.account_type),
-                )
-            )
-            self.refresh()
-
         def setter(account_class, account_type):
             def run():
-                led, cid = self.s.ledger, self.s.company_id
-                if account_class != acc.account_class:
-                    led.set_account_class(cid, acc.id, account_class)
-                if account_type != acc.account_type:
-                    led.set_account_type(cid, acc.id, account_type)
-                done()
+                def change(led, cid):
+                    if account_class != acc.account_class:
+                        led.set_account_class(cid, acc.id, account_class)
+                    if account_type != acc.account_type:
+                        led.set_account_type(cid, acc.id, account_type)
+
+                self._change_type(acc, change)
 
             return run
 
         def toggle_contra():
-            self.s.ledger.set_account_class(
-                self.s.company_id, acc.id, acc.account_class, not acc.contra
+            self._change_type(
+                acc,
+                lambda led, cid: led.set_account_class(
+                    cid, acc.id, acc.account_class, not acc.contra
+                ),
             )
-            done()
 
         items: list[MenuAction | None] = []
         by_class: dict[str | None, list[MenuAction | None]] = {}
@@ -475,6 +470,19 @@ class ReportPage(PageWidget):
                 by_class[cls].append(entry)
         items += [None, (mark(acc.contra, tr("Контрсчёт")), toggle_contra)]
         return [None, (tr("Тип счёта"), items)]
+
+    def _change_type(self, acc: AccountInfo, change: Callable[[Ledger, int], None]) -> None:
+        """The account's type or contra flag changed from the menu; the report reads again."""
+        try:
+            change(self.s.ledger, self.s.company_id)
+        except LedgerError as e:
+            self.s.notify(str(e))
+            return
+        self.s.catalog.reload()
+        changed = self.s.catalog.accounts[acc.id]
+        name = type_name(changed.account_class, changed.account_type)
+        self.s.notify(tr("Счёт {code}: тип «{name}»", code=acc.short, name=name))
+        self.refresh()
 
     def _account_actions(self, account_id: int) -> list[MenuAction | None]:
         acc = self.s.catalog.accounts.get(account_id)
