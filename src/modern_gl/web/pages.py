@@ -114,38 +114,6 @@ def _nothing() -> str:
     return f'<p class="empty">{esc(tr("Нет данных"))}</p>'
 
 
-def account_card(view: View, account: str) -> str:
-    card = answers.account_card(
-        view.conn, view.company_id, account, view.date_from, view.date_to, view.book
-    )
-    head = _head(
-        (
-            (tr("Дата"), ""),
-            (tr("№"), ""),
-            (tr("Содержание"), ""),
-            (tr("Корр. счёт"), ""),
-            (tr("Дт"), "num"),
-            (tr("Кт"), "num"),
-            (tr("Сальдо"), "num"),
-        )
-    )
-    first = f'<td colspan="6">{esc(tr("Сальдо на начало"))}</td>{num(card["opening_balance"])}'
-    last = f'<td colspan="6">{esc(tr("Сальдо на конец"))}</td>{num(card["closing_balance"])}'
-    lines = "".join(_card_row(view, line) for line in card["lines"])
-    table = _table(head, f'<tr class="group">{first}</tr>{lines}<tr class="total">{last}</tr>')
-    body = _bar(view, "card", {"account": account}) + table + _left_out(card["left_out"])
-    return _shell(view, "osv", f"{tr('Карточка счёта')} {account}", view.about, body)
-
-
-def _card_row(view: View, line: Mapping) -> str:
-    number = link(company_path(view.company, f"doc/{line['document']}"), line["document"], "link")
-    return (
-        f"<tr><td>{esc(line['date'])}</td><td>{number}</td><td>{esc(line['memo'])}</td>"
-        f"<td>{esc(line['corr_account'])}</td>{num(line['debit'])}{num(line['credit'])}"
-        f"{num(line['balance'])}</tr>"
-    )
-
-
 def journal(view: View) -> str:
     found = answers.documents(view.conn, view.company_id, view.date_from, view.date_to, view.search)
     head = _head(

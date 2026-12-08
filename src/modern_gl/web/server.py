@@ -83,9 +83,8 @@ class Site:
             if len(names) == 1:
                 return Reply(HTTPStatus.FOUND, location=company_path(names[0], "osv"))
             return Reply(HTTPStatus.OK, pages.companies(names))
-        if parts == ["api", "c", *parts[2:3], "osv"]:  # what the React page reads
-            view = self._view(parts[2], query, names)
-            return Reply(HTTPStatus.OK, api.trial_balance(view), JSON)
+        if len(parts) == 4 and parts[:2] == ["api", "c"]:  # what the React pages read
+            return Reply(HTTPStatus.OK, self._report(parts[2], parts[3], query, names), JSON)
         if len(parts) >= 3 and parts[0] == "c":
             return Reply(HTTPStatus.OK, self._company_page(parts[1], parts[2:], query, names))
         raise NotFoundError(tr("Такой страницы нет"))
@@ -95,14 +94,21 @@ class Site:
     ) -> str:
         view = self._view(name, query, names)
         match rest:
-            case ["osv"]:  # React (D-new): the page asks /api for the figures
+            case ["osv"] | ["card"]:  # React (D-new): the page asks /api for the figures
                 return bundle.index()
             case ["journal"]:
                 return pages.journal(view)
-            case ["card"] if query.get("account"):
-                return pages.account_card(view, query["account"])
             case ["doc", number] if number.isdecimal():
                 return pages.document(view, int(number))
+        raise NotFoundError(tr("Такой страницы нет"))
+
+    def _report(self, name: str, page: str, query: dict[str, str], names: list[str]) -> str:
+        view = self._view(name, query, names)
+        match page:
+            case "osv":
+                return api.trial_balance(view)
+            case "card" if query.get("account"):
+                return api.account_card(view, query["account"])
         raise NotFoundError(tr("Такой страницы нет"))
 
     def _view(self, name: str, query: dict[str, str], names: list[str]) -> pages.View:

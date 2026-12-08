@@ -1,11 +1,11 @@
 /** The period and the book; a change shows at once (D127), without reloading the page. */
 import type { MouseEvent } from "react";
-import { companyPath, yearOf, type Period } from "./address.ts";
-import type { TrialBalance } from "./api.ts";
+import { yearOf, type Period } from "./address.ts";
+import type { Answer } from "./api.ts";
 
-type Props = { data: TrialBalance; onChange: (period: Period) => void };
+type Props = { data: Answer; address: (period: Period) => string; onChange: (period: Period) => void };
 
-export function PeriodBar({ data, onChange }: Props) {
+export function PeriodBar({ data, address, onChange }: Props) {
   const { period, labels } = data;
   const step = (by: number, label: string) => {
     const next = yearOf(period, by);
@@ -13,7 +13,7 @@ export function PeriodBar({ data, onChange }: Props) {
       e.preventDefault();
       onChange(next);
     };
-    return <a className="step" href={companyPath(data.company, "osv", next)} onClick={go}>{label}</a>;
+    return <a className="step" href={address(next)} onClick={go}>{label}</a>;
   };
   const date = (part: "from" | "to") => (
     <input

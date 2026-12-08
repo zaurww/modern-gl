@@ -1,65 +1,30 @@
-/** The trial balance page in React (D-new); the other pages are still the server's. */
-import { StrictMode, useEffect, useState } from "react";
+/** The React pages (D-new): the trial balance and the account card; the rest is the server's. */
+import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { companyOf, companyPath, type Period } from "./address.ts";
-import { Problem, trialBalance, type TrialBalance } from "./api.ts";
-import { PeriodBar } from "./PeriodBar.tsx";
-import { Main, Shell } from "./Shell.tsx";
+import { AccountCardTable } from "./AccountCard.tsx";
+import { pageOf } from "./address.ts";
+import type { AccountCard, TrialBalance } from "./api.ts";
+import { Report } from "./Report.tsx";
 import { TrialBalanceTable } from "./TrialBalance.tsx";
 
-function useAddress(): [string, (to: string) => void] {
-  const [search, setSearch] = useState(location.search);
-  useEffect(() => {
-    const back = () => setSearch(location.search);
-    addEventListener("popstate", back);
-    return () => removeEventListener("popstate", back);
-  }, []);
-  const go = (to: string) => {
-    history.pushState(null, "", to);
-    setSearch(location.search);
-  };
-  return [search, go];
-}
-
-function TrialBalancePage({ company }: { company: string }) {
-  const [search, go] = useAddress();
-  const [data, setData] = useState<TrialBalance | null>(null);
-  const [problem, setProblem] = useState<Problem | null>(null);
-  useEffect(() => {
-    const request = new AbortController();
-    trialBalance(company, search, request.signal).then(
-      (answer) => {
-        setData(answer);
-        setProblem(null);
-        document.title = answer.labels.osv;
-        document.documentElement.lang = answer.language;
-      },
-      (e) => {
-        if (!request.signal.aborted) setProblem(e instanceof Problem ? e : new Problem(String(e), {}));
-      },
-    );
-    return () => request.abort();
-  }, [company, search]);
-  if (problem) {
+function Page({ company, page }: { company: string; page: string }) {
+  if (page === "card") {
+    const account = new URLSearchParams(location.search).get("account") ?? "";
     return (
-      <Main title={problem.labels.failed ?? "Modern GL"} subtitle={problem.message}>
-        <a href="/">{problem.labels.allCompanies ?? "Modern GL"}</a>
-      </Main>
+      <Report<AccountCard> company={company} page="card" keep={{ account }}
+        title={(d) => `${d.labels.card} ${account}`}>
+        {(d) => <AccountCardTable data={d} />}
+      </Report>
     );
   }
-  if (!data) return null; // the first answer comes within a moment; an empty page does not flicker
-  const change = (period: Period) => go(companyPath(company, "osv", period));
-  const { period, labels } = data;
   return (
-    <Shell company={data.company} many={data.many} period={period} labels={labels}
-      title={labels.osv} subtitle={`${period.from} — ${period.to}`}>
-      <PeriodBar data={data} onChange={change} />
-      <TrialBalanceTable data={data} />
-    </Shell>
+    <Report<TrialBalance> company={company} page="osv" keep={{}} title={(d) => d.labels.osv}>
+      {(d) => <TrialBalanceTable data={d} />}
+    </Report>
   );
 }
 
-const company = companyOf(location.pathname);
+const address = pageOf(location.pathname);
 createRoot(document.getElementById("root")!).render(
-  <StrictMode>{company !== null && <TrialBalancePage company={company} />}</StrictMode>,
+  <StrictMode>{address && <Page {...address} />}</StrictMode>,
 );

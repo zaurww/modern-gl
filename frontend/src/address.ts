@@ -6,10 +6,11 @@ export function companyPath(company: string, page: string, query?: Record<string
   return `/c/${encodeURIComponent(company)}/${page}${tail}`;
 }
 
-/** The company of an address `/c/<name>/<page>`, or null. */
-export function companyOf(path: string): string | null {
+/** The company and the page of an address `/c/<name>/<page>`, or null. */
+export function pageOf(path: string): { company: string; page: string } | null {
   const parts = path.split("/").filter(Boolean);
-  return parts.length >= 3 && parts[0] === "c" ? decodeURIComponent(parts[1]) : null;
+  if (parts.length !== 3 || parts[0] !== "c") return null;
+  return { company: decodeURIComponent(parts[1]), page: parts[2] };
 }
 
 export function yearOf(period: Period, step: number): Period {

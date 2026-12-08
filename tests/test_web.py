@@ -94,8 +94,11 @@ def test_only_files_of_the_build_are_served(site):
         assert site.answer(target).status == 404
 
 
-def test_a_problem_of_the_api_is_json(site):
-    reply = site.answer("/api/c/Nobody/osv")
+@pytest.mark.parametrize(
+    "target", ["/api/c/Nobody/osv", "/api/c/Alfa/card?account=000", "/api/c/Alfa/card"]
+)
+def test_a_problem_of_the_api_is_json(site, target):
+    reply = site.answer(target)
     assert (reply.status, reply.kind) == (404, JSON)
     assert json.loads(reply.body)["error"]
 
@@ -112,12 +115,18 @@ def test_the_build_is_made_from_the_current_sources():
     assert (STATIC / "sources.sha256").read_text().strip() == digest.hexdigest()
 
 
-def test_card_and_document_are_reached_from_the_report(site):
-    card = site.answer(f"/c/Alfa/card?account=531&{FEBRUARY}")
-    assert card.status == 200
-    assert "(700.00)" in card.body  # closing: Ct 700, balance = debit − credit
-    number = card.body.split("/doc/")[1].split('"')[0]
-    assert site.answer(f"/c/Alfa/doc/{number}").status == 200
+def test_card_shows_the_hand_calculated_balance(site):
+    reply = site.answer(f"/api/c/Alfa/card?account=531&{FEBRUARY}")
+    assert (reply.status, reply.kind) == (200, JSON)
+    card = json.loads(reply.body)["card"]
+    assert (card["opening_balance"], card["closing_balance"]) == ("-200.00", "-700.00")
+    assert [line["credit"] for line in card["lines"]] == ["500.00"]
+    assert site.answer(f"/c/Alfa/doc/{card['lines'][0]['document']}").status == 200
+
+
+def test_card_page_is_the_react_build(site):
+    page = site.answer(f"/c/Alfa/card?account=531&{FEBRUARY}")
+    assert (page.status, page.body) == (200, site.answer("/c/Alfa/osv").body)
 
 
 def test_journal_finds_nothing_for_an_unknown_word(site):
@@ -131,7 +140,6 @@ def test_journal_finds_nothing_for_an_unknown_word(site):
         ("/nothing", 404),
         ("/c/Alfa/nothing", 404),
         ("/c/Nobody/osv", 404),
-        ("/c/Alfa/card?account=000", 404),
         ("/c/Alfa/doc/99999", 404),
     ],
 )

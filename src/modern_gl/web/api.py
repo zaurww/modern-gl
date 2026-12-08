@@ -30,11 +30,18 @@ def labels() -> dict[str, str]:
         "balanced": tr("Дебет и кредит сходятся  ✓"),
         "unbalanced": tr("Дебет и кредит не сходятся"),
         "nothing": tr("Нет данных"),
+        "card": tr("Карточка счёта"),
+        "date": tr("Дата"),
+        "number": tr("№"),
+        "memo": tr("Содержание"),
+        "corrAccount": tr("Корр. счёт"),
+        "balance": tr("Сальдо"),
+        "leftOut": tr("Ещё {n} строк не показано — выберите период короче", n="{n}"),
     }
 
 
-def trial_balance(view: View) -> str:
-    osv = answers.trial_balance(view.conn, view.company_id, view.date_from, view.date_to, view.book)
+def _page(view: View, **report: Any) -> str:
+    """A report with what every page shows around it."""
     books = [{"code": c, "name": n} for c, n in book_names().items()] if view.books else []
     return _json(
         {
@@ -44,10 +51,21 @@ def trial_balance(view: View) -> str:
             "period": view.period,
             "books": books,
             "labels": labels(),
-            "rows": osv["rows"],
-            "total": osv["total"],
+            **report,
         }
     )
+
+
+def trial_balance(view: View) -> str:
+    osv = answers.trial_balance(view.conn, view.company_id, view.date_from, view.date_to, view.book)
+    return _page(view, rows=osv["rows"], total=osv["total"])
+
+
+def account_card(view: View, account: str) -> str:
+    card = answers.account_card(
+        view.conn, view.company_id, account, view.date_from, view.date_to, view.book
+    )
+    return _page(view, card=card)
 
 
 def problem(message: str) -> str:
