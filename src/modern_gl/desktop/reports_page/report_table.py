@@ -52,6 +52,7 @@ class ReportTable(QTableView):
         self.widths: dict[int, int] = {}
         self.fill_room = False  # a list (`as_list`): its first name takes the free room
         self.fixed: set[int] = set()  # columns the user gave a width: they keep it
+        self._fitted_rows: set[int] = set()  # rows of a header or a total (`fit_rows`)
         # what is remembered — asked of the page each time: its key is set after the table
         self.choice_of: Callable[[], ColumnChoice] | None = None
         self._dragged: dict[str, int] = {}  # widths changed by the mouse, saved on release
@@ -160,7 +161,7 @@ class ReportTable(QTableView):
             self.widths[i] = width if col.width or col.money or col.right else min(width, NAME_MAX)
         self._fit_groups()
         self.remembered_widths()
-        fit_rows(self, self.report)
+        self._fitted_rows = fit_rows(self, self.report, self._fitted_rows)
         hh.updateGeometry()
         self.fit_columns()
 
