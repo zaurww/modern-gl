@@ -440,8 +440,9 @@ class PostingCommands(MovementCommands, ReturnCommands, LandedCostCommands, Accr
     def _apply(self, company_id: int, doc: Row) -> None:
         """Post a draft: movements, derived amounts and its GL document."""
         lines = self.conn.execute(
-            "SELECT * FROM inventory_lines WHERE document_id = ? ORDER BY line_no",
-            (doc["id"],),
+            "SELECT * FROM inventory_lines WHERE company_id = ? AND document_id = ? "
+            "ORDER BY line_no",
+            (company_id, doc["id"]),
         ).fetchall()
         if not lines:
             raise ValidationError(tr("складской документ без строк"))

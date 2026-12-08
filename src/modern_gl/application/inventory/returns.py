@@ -326,7 +326,16 @@ class ReturnCommands(SaleCommands):
         item = self._item(company_id, line["item_id"])
         warehouse = self._warehouse(company_id, line["warehouse_id"])
         cost = self._cost(company_id, item, warehouse, line["quantity"], doc["id"])
-        self._consume_receipts(company_id, doc["id"], line["id"], item["id"], line["quantity"])
+        link = self._return_link(company_id, line["id"])
+        self._consume_receipts(
+            company_id,
+            doc["id"],
+            line["id"],
+            item["id"],
+            warehouse["id"],
+            line["quantity"],
+            first=None if link is None else link["id"],
+        )
         self._insert_movement(
             company_id,
             doc["id"],
@@ -395,6 +404,9 @@ class ReturnCommands(SaleCommands):
             doc["doc_date"],
             Movement(item["id"], warehouse["id"], "receipt", line["quantity"], cost),
         )
+        link = self._return_link(company_id, line["id"])
+        if link is not None:  # the sale's receipts come back
+            self._take_back_receipts(company_id, doc["id"], line, link["id"])
         values = self._sale_values(company_id, line)
         customer = (line["offset_sc1"], line["offset_sc2"], line["offset_sc3"])
         memo = line["memo"] or item["name"]

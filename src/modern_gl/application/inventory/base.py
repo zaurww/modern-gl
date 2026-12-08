@@ -156,13 +156,13 @@ class InventoryBase(ModuleBase):
             raise ValidationError(tr("строка поступления не найдена или не проведена"))
         return row
 
-    def _charges(self, document_id: int) -> list[Row]:
+    def _charges(self, company_id: int, document_id: int) -> list[Row]:
         return self.conn.execute(
             "SELECT c.*, k.source_line_id FROM landed_cost_charges c "
             "LEFT JOIN landed_cost_charge_lines k "
             "ON k.company_id = c.company_id AND k.charge_id = c.id "
-            "WHERE c.document_id = ? ORDER BY c.line_no",
-            (document_id,),
+            "WHERE c.company_id = ? AND c.document_id = ? ORDER BY c.line_no",
+            (company_id, document_id),
         ).fetchall()
 
     def _closed(self, doc: Row) -> bool:
@@ -271,8 +271,9 @@ class InventoryBase(ModuleBase):
         lines = [
             {key: row[key] for key in row.keys() if key not in {"company_id", "document_id"}}
             for row in self.conn.execute(
-                "SELECT * FROM inventory_lines WHERE document_id = ? ORDER BY line_no",
-                (doc["id"],),
+                "SELECT * FROM inventory_lines WHERE company_id = ? AND document_id = ? "
+                "ORDER BY line_no",
+                (doc["company_id"], doc["id"]),
             )
         ]
         return {
@@ -297,6 +298,6 @@ class InventoryBase(ModuleBase):
             "lines": lines,
             "charges": [
                 {key: row[key] for key in row.keys() if key not in {"company_id", "document_id"}}
-                for row in self._charges(doc["id"])
+                for row in self._charges(doc["company_id"], doc["id"])
             ],
         }

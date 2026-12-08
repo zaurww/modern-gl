@@ -82,7 +82,8 @@ class RebuildCommands(PostingCommands):
                 "SELECT d.id AS document_id, d.doc_date, d.memo AS doc_memo, "
                 f"{POSTING_CONTENT} FROM gl "
                 "JOIN documents d ON d.company_id = ? AND d.id = gl.id "
-                "JOIN postings p ON p.document_id = d.id ORDER BY d.id, p.line_no",
+                "JOIN postings p ON p.company_id = d.company_id AND p.document_id = d.id "
+                "ORDER BY d.id, p.line_no",
                 (company_id, start, company_id, start, company_id),
             ),
         )

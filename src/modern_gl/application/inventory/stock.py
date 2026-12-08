@@ -9,7 +9,7 @@ from datetime import date
 from modern_gl.application.common import fill_subconto
 from modern_gl.application.inventory.amounts import format_quantity, money
 from modern_gl.application.inventory.drafts import DraftCommands
-from modern_gl.application.inventory.model import QUEUE_SQL, Movement
+from modern_gl.application.inventory.model import QUEUE_SQL, SALE_RETURN, Movement
 from modern_gl.application.ledger import PostingInput
 from modern_gl.domain.accounts import INPUT_VAT
 from modern_gl.domain.dates import iso_date
@@ -42,6 +42,24 @@ def require_stock(item: Row, warehouse: Row, requested: int, available: int) -> 
             item["id"],
             warehouse["id"],
         )
+
+
+def _take(
+    receipts: list[list[int]], quantity: int, taken: dict[int, int], first: int | None
+) -> int:
+    """Take `quantity` from [receipt line, left] oldest first (`first` before all) into
+    `taken`; what could not be taken."""
+    remaining = quantity
+    for receipt in sorted(receipts, key=lambda r: r[0] != first):
+        used = min(remaining, receipt[1])
+        if used > 0:
+            receipt[1] -= used
+            taken[receipt[0]] = taken.get(receipt[0], 0) + used
+            remaining -= used
+        if remaining == 0:
+            break
+    receipts[:] = [receipt for receipt in receipts if receipt[1] > 0]
+    return remaining
 
 
 class StockCommands(DraftCommands):
@@ -99,7 +117,7 @@ class StockCommands(DraftCommands):
             SELECT COALESCE(SUM(m.quantity), 0) AS quantity,
                    COALESCE(SUM(m.amount), 0) AS amount
             FROM stock_movements m
-            JOIN inventory_documents d ON d.id = m.document_id
+            JOIN inventory_documents d ON d.company_id = m.company_id AND d.id = m.document_id
             WHERE m.company_id = ? AND m.item_id = ? AND m.warehouse_id = ?
               AND (d.status = 'posted' OR d.id = ?)
             """,
@@ -131,54 +149,178 @@ class StockCommands(DraftCommands):
         document_id: int,
         issue_line_id: int,
         item_id: int,
+        warehouse_id: int,
         quantity: int,
+        first: int | None = None,
     ) -> None:
-        """Take `quantity` from the oldest receipts of the item that still have some."""
+        """Take `quantity` from the oldest receipts of the item that still have some on the
+        warehouse (`first` — the purchase a return names — before them). Papers posted
+        before the queue was kept by warehouse may lack it there: then the item's
+        receipts anywhere."""
         receipts = self._kept_row(
-            ("receipts", company_id, item_id), lambda: self._read_receipts(company_id, item_id)
+            ("receipts", company_id, item_id, warehouse_id),
+            lambda: self._read_receipts(company_id, item_id, warehouse_id),
         )
-        remaining = quantity
-        for receipt in receipts:
-            used = min(remaining, receipt[1])
-            if used:
+        taken: dict[int, int] = {}
+        remaining = _take(receipts, quantity, taken, first)
+        if remaining:
+            self._forget_item_receipts(company_id, item_id)
+            anywhere = self._read_receipts(company_id, item_id, None)
+            for receipt in anywhere:
+                receipt[1] -= taken.get(receipt[0], 0)
+            remaining = _take(anywhere, remaining, taken, first)
+        if remaining:
+            raise ValidationError(tr("не удалось определить поступления для списания"))
+        for receipt_line_id, used in taken.items():
+            self.conn.execute(
+                "INSERT INTO stock_consumptions "
+                "(company_id, document_id, issue_line_id, receipt_line_id, quantity) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (company_id, document_id, issue_line_id, receipt_line_id, used),
+            )
+
+    def _move_receipts(self, company_id: int, document_id: int, line: Row) -> None:
+        """A transfer takes the receipts on the sending warehouse; on the receiving one
+        they are its receipts now — a later expense of the batch finds the goods there."""
+        self._consume_receipts(
+            company_id,
+            document_id,
+            line["id"],
+            line["item_id"],
+            line["warehouse_id"],
+            line["quantity"],
+        )
+        self._forget_receipt_queue(company_id, line["item_id"], line["to_warehouse_id"])
+
+    def _take_back_receipts(
+        self, company_id: int, document_id: int, line: Row, sale_line_id: int
+    ) -> None:
+        """Goods back from a customer under their sale are the receipts that sale took
+        (in the order it took them), less what earlier returns took back: the sale's
+        consumption shrinks, the warehouse has them again."""
+        rows = self.conn.execute(
+            """
+            SELECT c.receipt_line_id, c.quantity - COALESCE((
+                SELECT SUM(b.quantity) FROM stock_consumptions b
+                JOIN inventory_returns r
+                  ON r.company_id = b.company_id AND r.line_id = b.issue_line_id
+                WHERE b.company_id = c.company_id AND b.receipt_line_id = c.receipt_line_id
+                  AND r.returned_line_id = c.issue_line_id), 0) AS sold
+            FROM stock_consumptions c
+            WHERE c.company_id = ? AND c.issue_line_id = ?
+            ORDER BY c.id
+            """,
+            (company_id, sale_line_id),
+        ).fetchall()
+        remaining = line["quantity"]
+        for row in rows:
+            used = min(remaining, row["sold"])
+            if used > 0:
                 self.conn.execute(
                     "INSERT INTO stock_consumptions "
                     "(company_id, document_id, issue_line_id, receipt_line_id, quantity) "
                     "VALUES (?, ?, ?, ?, ?)",
-                    (company_id, document_id, issue_line_id, receipt[0], used),
+                    (company_id, document_id, line["id"], row["receipt_line_id"], used),
                 )
-                receipt[1] -= used
                 remaining -= used
-            if remaining == 0:
-                break
-        receipts[:] = [receipt for receipt in receipts if receipt[1] > 0]
-        if remaining:
-            raise ValidationError(tr("не удалось определить поступления для списания"))
+        self._forget_receipt_queue(company_id, line["item_id"], line["warehouse_id"])
 
     def _forget_receipts(self, company_id: int, lines: Sequence[Row]) -> None:
-        """A receipt posted during a recalculation: its items' queues are read again."""
-        if self._kept is not None:
-            for line in lines:
-                self._kept.pop(("receipts", company_id, line["item_id"]), None)
+        """Receipts posted during a recalculation: their warehouses' queues are read again."""
+        for line in lines:
+            self._forget_receipt_queue(company_id, line["item_id"], line["warehouse_id"])
 
-    def _read_receipts(self, company_id: int, item_id: int) -> list[list[int]]:
-        """[receipt line, what is left of it], oldest first; while documents are
-        recalculated it is read once and then kept in step (debt 6)."""
+    def _forget_receipt_queue(self, company_id: int, item_id: int, warehouse_id: int) -> None:
+        if self._kept is not None:
+            self._kept.pop(("receipts", company_id, item_id, warehouse_id), None)
+
+    def _forget_item_receipts(self, company_id: int, item_id: int) -> None:
+        if self._kept is not None:
+            for key in [k for k in self._kept if k[:3] == ("receipts", company_id, item_id)]:
+                del self._kept[key]
+
+    def _read_receipts(
+        self, company_id: int, item_id: int, warehouse_id: int | None
+    ) -> list[list[int]]:
+        """[receipt line, what is left of it on the warehouse (None: anywhere)], oldest
+        first; while documents are recalculated it is read once and then kept in step
+        (debt 6). A receipt is a purchase, an opening balance, a mədaxil, or goods back
+        from a customer without their sale (with it they are the sale's receipts)."""
         rows = self.conn.execute(
             f"""
-            SELECT l.id, l.quantity - COALESCE(SUM(c.quantity), 0) AS available
-            FROM inventory_lines l
-            JOIN inventory_documents d ON d.id = l.document_id AND d.company_id = l.company_id
-            LEFT JOIN stock_consumptions c ON c.receipt_line_id = l.id
-            WHERE l.company_id = ? AND l.item_id = ? AND d.status = 'posted'
-              AND d.doc_type IN {QUEUE_SQL}
-            GROUP BY l.id, l.quantity, d.doc_date, d.id, l.line_no
-            HAVING available > 0
-            ORDER BY d.doc_date, d.id, l.line_no
+            SELECT id, available, here FROM (
+                SELECT l.id, d.doc_date, d.id AS document_id, l.line_no,
+                       l.quantity + COALESCE(SUM(CASE
+                           WHEN cd.doc_type = 'transfer' THEN 0
+                           WHEN cd.doc_type = '{SALE_RETURN}' THEN c.quantity
+                           ELSE -c.quantity END), 0) AS available,
+                       CASE WHEN l.warehouse_id = ? THEN l.quantity ELSE 0 END
+                       + COALESCE(SUM(CASE
+                           WHEN cl.warehouse_id = ? AND cd.doc_type = '{SALE_RETURN}'
+                               THEN c.quantity
+                           WHEN cl.warehouse_id = ? THEN -c.quantity
+                           WHEN cl.to_warehouse_id = ? AND cd.doc_type = 'transfer'
+                               THEN c.quantity
+                           ELSE 0 END), 0) AS here
+                FROM inventory_lines l
+                JOIN inventory_documents d ON d.id = l.document_id AND d.company_id = l.company_id
+                LEFT JOIN stock_consumptions c
+                  ON c.company_id = l.company_id AND c.receipt_line_id = l.id
+                LEFT JOIN inventory_lines cl
+                  ON cl.company_id = c.company_id AND cl.id = c.issue_line_id
+                LEFT JOIN inventory_documents cd
+                  ON cd.company_id = c.company_id AND cd.id = c.document_id
+                WHERE l.company_id = ? AND l.item_id = ? AND d.status = 'posted'
+                  AND d.doc_type IN {QUEUE_SQL}
+                  AND (d.doc_type <> '{SALE_RETURN}' OR NOT EXISTS (
+                      SELECT 1 FROM stock_consumptions x
+                      WHERE x.company_id = l.company_id AND x.issue_line_id = l.id))
+                GROUP BY l.id, l.quantity, l.warehouse_id, d.doc_date, d.id, l.line_no
+            ) q
+            WHERE available > 0
+            ORDER BY doc_date, document_id, line_no
             """,
-            (company_id, item_id),
+            (warehouse_id, warehouse_id, warehouse_id, warehouse_id, company_id, item_id),
         ).fetchall()
-        return [[row["id"], row["available"]] for row in rows]
+        if warehouse_id is None:
+            return [[row["id"], row["available"]] for row in rows]
+        return [[row["id"], min(row["here"], row["available"])] for row in rows if row["here"] > 0]
+
+    def _receipt_remainders(self, company_id: int, receipt_line_id: int) -> list[tuple[int, int]]:
+        """Where what is left of a receipt line lies: (warehouse, quantity) — its own
+        warehouse, the ones transfers took it to, goods back from customers. Empty for
+        papers posted before the queue was kept by warehouse (some warehouse below 0)."""
+        rows = self.conn.execute(
+            f"""
+            SELECT warehouse_id, SUM(quantity) AS quantity FROM (
+                SELECT warehouse_id, quantity FROM inventory_lines
+                WHERE company_id = ? AND id = ?
+                UNION ALL
+                SELECT cl.warehouse_id,
+                       CASE WHEN cd.doc_type = '{SALE_RETURN}' THEN c.quantity
+                            ELSE -c.quantity END
+                FROM stock_consumptions c
+                JOIN inventory_lines cl ON cl.company_id = c.company_id AND cl.id = c.issue_line_id
+                JOIN inventory_documents cd
+                  ON cd.company_id = c.company_id AND cd.id = c.document_id
+                WHERE c.company_id = ? AND c.receipt_line_id = ? AND cd.status = 'posted'
+                UNION ALL
+                SELECT cl.to_warehouse_id, c.quantity
+                FROM stock_consumptions c
+                JOIN inventory_lines cl ON cl.company_id = c.company_id AND cl.id = c.issue_line_id
+                JOIN inventory_documents cd
+                  ON cd.company_id = c.company_id AND cd.id = c.document_id
+                WHERE c.company_id = ? AND c.receipt_line_id = ? AND cd.status = 'posted'
+                  AND cd.doc_type = 'transfer'
+            ) moved
+            GROUP BY warehouse_id
+            ORDER BY warehouse_id
+            """,
+            (company_id, receipt_line_id) * 3,
+        ).fetchall()
+        if any(row["quantity"] < 0 for row in rows):
+            return []
+        return [(row["warehouse_id"], row["quantity"]) for row in rows if row["quantity"] > 0]
 
     def _item_warehouse_quantities(self, company_id: int, item_id: int) -> list[tuple[int, int]]:
         return [
@@ -187,9 +329,9 @@ class StockCommands(DraftCommands):
                 """
                 SELECT m.warehouse_id, SUM(m.quantity) AS quantity
                 FROM stock_movements m
-                JOIN inventory_documents d ON d.id = m.document_id
+                JOIN inventory_documents d ON d.company_id = m.company_id AND d.id = m.document_id
                 WHERE m.company_id = ? AND m.item_id = ? AND d.status = 'posted'
-                GROUP BY m.warehouse_id HAVING quantity > 0
+                GROUP BY m.warehouse_id HAVING SUM(m.quantity) > 0
                 ORDER BY m.warehouse_id
                 """,
                 (company_id, item_id),
@@ -197,19 +339,34 @@ class StockCommands(DraftCommands):
         ]
 
     def _receipt_consumptions(self, company_id: int, receipt_line_id: int) -> list[Row]:
+        """What took a receipt line out of stock for good: issues, sales (less the goods
+        their customers brought back) and returns to the supplier — not transfers."""
         return self.conn.execute(
-            """
-            SELECT c.issue_line_id, c.quantity, d.doc_type,
-                   CASE WHEN d.doc_type = 'sale' THEN l.cost_account_id
-                        ELSE l.offset_account_id END AS offset_account_id,
-                   CASE WHEN d.doc_type = 'sale' THEN NULL ELSE l.offset_sc1 END AS offset_sc1,
-                   CASE WHEN d.doc_type = 'sale' THEN NULL ELSE l.offset_sc2 END AS offset_sc2,
-                   CASE WHEN d.doc_type = 'sale' THEN NULL ELSE l.offset_sc3 END AS offset_sc3
-            FROM stock_consumptions c
-            JOIN inventory_lines l ON l.id = c.issue_line_id
-            JOIN inventory_documents d ON d.id = l.document_id
-            WHERE c.company_id = ? AND c.receipt_line_id = ? AND d.status = 'posted'
-            ORDER BY c.issue_line_id
+            f"""
+            SELECT * FROM (
+                SELECT c.issue_line_id, c.quantity - COALESCE((
+                           SELECT SUM(b.quantity) FROM stock_consumptions b
+                           JOIN inventory_returns r
+                             ON r.company_id = b.company_id AND r.line_id = b.issue_line_id
+                           JOIN inventory_documents bd ON bd.company_id = b.company_id
+                            AND bd.id = b.document_id AND bd.status = 'posted'
+                           WHERE b.company_id = c.company_id
+                             AND b.receipt_line_id = c.receipt_line_id
+                             AND r.returned_line_id = c.issue_line_id), 0) AS quantity,
+                       d.doc_type,
+                       CASE WHEN d.doc_type = 'sale' THEN l.cost_account_id
+                            ELSE l.offset_account_id END AS offset_account_id,
+                       CASE WHEN d.doc_type = 'sale' THEN NULL ELSE l.offset_sc1 END AS offset_sc1,
+                       CASE WHEN d.doc_type = 'sale' THEN NULL ELSE l.offset_sc2 END AS offset_sc2,
+                       CASE WHEN d.doc_type = 'sale' THEN NULL ELSE l.offset_sc3 END AS offset_sc3
+                FROM stock_consumptions c
+                JOIN inventory_lines l ON l.company_id = c.company_id AND l.id = c.issue_line_id
+                JOIN inventory_documents d ON d.company_id = l.company_id AND d.id = l.document_id
+                WHERE c.company_id = ? AND c.receipt_line_id = ? AND d.status = 'posted'
+                  AND d.doc_type NOT IN ('transfer', '{SALE_RETURN}')
+            ) consumed
+            WHERE quantity > 0
+            ORDER BY issue_line_id
             """,
             (company_id, receipt_line_id),
         ).fetchall()
