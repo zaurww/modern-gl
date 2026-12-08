@@ -84,10 +84,12 @@ class PostingRecord:
             raise ValidationError(tr("строка {line}: {error}", line=line_no, error=e)) from e
         currency_amount = None
         if p.currency_id is not None:
+            # not typed is not 0: a stored 0 would be revalued away; 0 typed is legal
+            typed = p.currency_amount
+            if typed is None or blank(typed):
+                raise ValidationError(tr("строка {line}: укажите сумму в валюте", line=line_no))
             try:
-                currency_amount = to_minor(
-                    p.currency_amount if p.currency_amount is not None else 0
-                )
+                currency_amount = to_minor(typed)
             except (TypeError, ValueError) as e:
                 raise ValidationError(tr("строка {line}: {error}", line=line_no, error=e)) from e
         try:
