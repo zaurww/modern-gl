@@ -6,15 +6,19 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import date
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton
 
+from modern_gl.desktop.portal_worker import PortalRun, run_on_portal
 from modern_gl.desktop.session import Session
 from modern_gl.desktop.widgets import button
 from modern_gl.domain.dates import ru_date
 from modern_gl.domain.errors import LedgerError
 from modern_gl.i18n import tr
+from modern_gl.infrastructure.cbar import RatesUnavailableError
+from modern_gl.infrastructure.etaxes import PortalError
+
+Rates = dict[str, tuple[int, int]]  # {code: (rate, nominal)}
 
 
 def rate_note(tooltip: str) -> tuple[QFrame, QLabel, QPushButton]:
@@ -32,16 +36,51 @@ def rate_note(tooltip: str) -> tuple[QFrame, QLabel, QPushButton]:
     return frame, text, load
 
 
-def load_day_rates(session: Session, day: date, show_error: Callable[[str], None]) -> bool:
-    """The Central Bank's rates of `day` into the company, told in a toast; an error goes
-    to `show_error`. Whether they were loaded — then the form takes them."""
-    QGuiApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-    try:
-        count = session.ledger.import_rates(session.company_id, day, session.fetch_rates(day))
-    except LedgerError as e:
-        show_error(str(e))
-        return False
-    finally:
-        QGuiApplication.restoreOverrideCursor()
-    session.notify(tr("Курсы ЦБА на {date} загружены: {n}", date=ru_date(day.isoformat()), n=count))
-    return True
+def fetch_day_rates(
+    session: Session,
+    owner: QObject,
+    day: date,
+    fetched: Callable[[Rates], None],
+    failed: Callable[[str], None],
+) -> PortalRun:
+    """The Central Bank's rates of `day` asked off the window's thread (cbar.az may keep
+    it waiting up to its timeout): to `fetched` — or what went wrong to `failed` — back
+    on the window's thread, unless `owner` is gone by then."""
+    fetch = session.fetch_rates
+
+    def job(_say: Callable[[str], None]) -> Rates:
+        try:
+            return fetch(day)
+        except RatesUnavailableError as e:  # no connection, no rates of the day: said
+            raise PortalError(str(e)) from e
+
+    return run_on_portal(owner, job, lambda _text: None, fetched, failed)
+
+
+def load_day_rates(
+    session: Session,
+    load: QPushButton,
+    day: date,
+    show_error: Callable[[str], None],
+    done: Callable[[], None],
+) -> PortalRun:
+    """The rates of `day` into the company, told in a toast; an error goes to
+    `show_error`. Loaded — `done` (the form takes them). `load` waits meanwhile."""
+    load.setEnabled(False)
+
+    def failed(message: str) -> None:
+        load.setEnabled(True)
+        show_error(message)
+
+    def fetched(rates: Rates) -> None:
+        load.setEnabled(True)
+        try:
+            count = session.ledger.import_rates(session.company_id, day, rates)
+        except LedgerError as e:
+            show_error(str(e))
+            return
+        when = ru_date(day.isoformat())
+        session.notify(tr("Курсы ЦБА на {date} загружены: {n}", date=when, n=count))
+        done()
+
+    return fetch_day_rates(session, load, day, fetched, failed)

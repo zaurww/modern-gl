@@ -334,15 +334,24 @@ class ReportModel(QAbstractTableModel):
         return None
 
 
-def fit_rows(table: QTableView, model: ReportModel) -> None:
-    """Row heights: air above a header, room for the rule above a total."""
+def fit_rows(table: QTableView, model: ReportModel, fitted: set[int]) -> set[int]:
+    """Row heights: air above a header, room for the rule above a total — set for those
+    rows only (one by one they cost a trial balance of thousands of rows seconds); the
+    rows `fitted` last time that are plain now get the default back. The rows set now
+    are returned: the next call's `fitted`."""
+    special: dict[int, int] = {}
     for r, row in enumerate(model.rows):
         if model.section(row):
-            table.setRowHeight(r, SECTION_HEIGHT)
+            special[r] = SECTION_HEIGHT
         elif model.total(row):
-            table.setRowHeight(r, TOTAL_HEIGHT)
-        else:  # a row where another view of the page had a header or a total
-            table.setRowHeight(r, table.verticalHeader().defaultSectionSize())
+            special[r] = TOTAL_HEIGHT
+    default = table.verticalHeader().defaultSectionSize()
+    for r in fitted - special.keys():  # another view of the page had a header or a total
+        if r < len(model.rows):
+            table.setRowHeight(r, default)
+    for r, height in special.items():
+        table.setRowHeight(r, height)
+    return set(special)
 
 
 def lined(table: QWidget | None) -> bool:

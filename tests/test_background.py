@@ -105,3 +105,22 @@ def test_a_report_being_read_says_so_and_not_that_there_is_nothing(window, qtbot
     osv.refresh()
     assert osv.stack.currentWidget() is osv.table  # the old figures stay until the new come
     window.session.background.wait()
+
+
+def test_overtaken_runs_leave_no_handler_behind(qtbot, tmp_path):
+    """A page refreshed three times while the worker was busy: the two runs it overtook
+    are never read — their handlers go too, not kept for the program's life."""
+    import sqlite3
+
+    from PySide6.QtCore import QObject
+
+    from modern_gl.desktop.background import Background
+
+    path = tmp_path / "file.db"
+    sqlite3.connect(path).close()
+    background, owner, shown = Background(), QObject(), []
+    for n in (1, 2, 3):
+        background.run(owner, None, path, True, lambda _conn, n=n: n, shown.append, print)  # type: ignore[arg-type]
+    background.wait()
+    qtbot.waitUntil(lambda: shown == [3])
+    assert background._handlers == {}

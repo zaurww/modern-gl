@@ -101,6 +101,9 @@ class Background:
         key = id(owner)
         run = self._last.get(key, 0) + 1
         self._last[key] = run
+        # the run it overtook is never shown (its worker skips it, or its result is
+        # dropped): its handler goes now — each run drops the one before, so one is kept
+        self._handlers.pop((key, run - 1), None)
         self._handlers[(key, run)] = (owner, done, failed)
         self._pool.start(_Worker(path, job, key, run, self._relay, self._last))
         return True

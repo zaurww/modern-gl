@@ -15,6 +15,7 @@ from modern_gl.application.bank.places import BankPlace
 from modern_gl.application.currencies import rate_on
 from modern_gl.application.queries import load_document
 from modern_gl.desktop.import_window import say
+from modern_gl.desktop.rate_note import Rates, fetch_day_rates
 from modern_gl.desktop.session import Session
 from modern_gl.domain.dates import ru_date
 from modern_gl.domain.errors import LedgerError
@@ -53,11 +54,34 @@ class FileOpeningsOffer:
         self.button.show()
 
     def take(self) -> None:
+        """The openings posted; a currency's rate of the day before the start, when the
+        company has none, is asked of cbar.az first — off the window's thread."""
         found = self.found
         if found is None:
             return
+        day = self._day_without_rate(found)
+        if day is None:
+            self._take(found)
+            return
+        self.button.setEnabled(False)
+
+        def fetched(rates: Rates) -> None:
+            self.button.setEnabled(True)
+            try:
+                self.s.ledger.import_rates(self.s.company_id, day, rates)
+            except LedgerError as e:
+                say(self.note, str(e), "warning")
+                return
+            self._take(found)
+
+        def failed(message: str) -> None:
+            self.button.setEnabled(True)
+            say(self.note, message, "warning")
+
+        fetch_day_rates(self.s, self.button, day, fetched, failed)
+
+    def _take(self, found: FileOpenings) -> None:
         try:
-            self._rates(found)
             doc_id = self.s.ledger.bank.take_file_openings(self.s.company_id, found)
         except LedgerError as e:
             say(self.note, str(e), "warning")
@@ -75,8 +99,8 @@ class FileOpeningsOffer:
         self.found = None
         self.taken()
 
-    def _rates(self, found: FileOpenings) -> None:
-        """The day before the start: a currency's rate fetched when it is not there."""
+    def _day_without_rate(self, found: FileOpenings) -> date | None:
+        """The day before the start, when a currency of the openings has no rate of it."""
         day = found.day_before
         for line in found.lines:
             currency = line.place.currency_id
@@ -84,6 +108,5 @@ class FileOpeningsOffer:
                 continue
             rate = rate_on(self.s.conn, self.s.company_id, currency, day)
             if rate is None or rate.rate_date != day:
-                when = date.fromisoformat(day)
-                self.s.ledger.import_rates(self.s.company_id, when, self.s.fetch_rates(when))
-                return
+                return date.fromisoformat(day)
+        return None

@@ -140,3 +140,36 @@ def test_a_report_table_as_a_list_fills_the_page(qtbot):
     assert sum(table.columnWidth(i) for i in range(3)) == table.viewport().width()
     assert table.columnWidth(1) > table.columnWidth(0) + table.columnWidth(2)
     assert table.rowHeight(0) == 34
+
+
+def test_only_the_headers_and_totals_are_given_a_height(qtbot, monkeypatch):
+    """A trial balance of 10 000 rows: the rows are of the default height by themselves;
+    only a header (air above it) and a total (room for the rule) are set, one by one."""
+    from modern_gl.desktop.reports_page.table import ROW_HEIGHT, SECTION_HEIGHT, TOTAL_HEIGHT
+
+    rows = [("01.03.2026", f"Строка {n}", n * 100) for n in range(2000)]
+    model = ReportModel()
+    table = ReportTable(model)
+    qtbot.addWidget(table)
+    set_heights: list[int] = []
+    real = table.setRowHeight
+    monkeypatch.setattr(table, "setRowHeight", lambda r, h: set_heights.append(r) or real(r, h))
+    model.set(COLUMNS, rows, section=lambda r: r is rows[0], total=lambda r: r is rows[-1])
+    table.layout_columns()
+    assert sorted(set_heights) == [0, 1999]
+    assert (table.rowHeight(0), table.rowHeight(1), table.rowHeight(1999)) == (
+        SECTION_HEIGHT,
+        ROW_HEIGHT,
+        TOTAL_HEIGHT,
+    )
+    # another view of the page: the header and the total stand elsewhere, the old
+    # places are plain rows again
+    set_heights.clear()
+    model.set(COLUMNS, rows, total=lambda r: r is rows[5])
+    table.layout_columns()
+    assert len(set_heights) <= 3
+    assert (table.rowHeight(0), table.rowHeight(5), table.rowHeight(1999)) == (
+        ROW_HEIGHT,
+        TOTAL_HEIGHT,
+        ROW_HEIGHT,
+    )

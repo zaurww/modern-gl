@@ -97,9 +97,10 @@ class ChartPage(ReportPage):
         self.table.as_list(32)  # a list, not a report: no grid, as wide as the page
         add = self.header.primary(tr("+ Новый счёт"), lambda: self.edit_account(None), "Ins")
         hide_when_viewing(session.read_only, add)
-        bind(self, "insert", lambda: self.edit_account(None))
-        bind(self, "edit", lambda: self.edit_account(self._current()))
-        bind(self.table, "delete", lambda: self.delete_account(self._current()))
+        if not session.read_only:  # viewing (D80): no key changes the chart
+            bind(self, "insert", lambda: self.edit_account(None))
+            bind(self, "edit", lambda: self.edit_account(self._current()))
+            bind(self.table, "delete", lambda: self.delete_account(self._current()))
         self.refresh()
 
     def title(self) -> str:
@@ -186,7 +187,11 @@ class ChartPage(ReportPage):
         self.edit_account(None, acc.id)
 
     def toggle_hidden(self, acc) -> None:
-        self.s.ledger.set_account_active(self.s.company_id, acc.id, not acc.active)
+        try:
+            self.s.ledger.set_account_active(self.s.company_id, acc.id, not acc.active)
+        except LedgerError as e:
+            self.s.notify(str(e))
+            return
         message = N_("Счёт {code} снова виден") if not acc.active else N_("Счёт {code} скрыт")
         self._after_change(acc.id, tr(message, code=acc.short))
 
@@ -218,6 +223,8 @@ class ChartPage(ReportPage):
     def menu_actions(self, row: AccountInfo | None) -> list[MenuAction | None]:
         if row is None:
             return []
+        if self.s.read_only:  # viewing (D80): the reports of the account only
+            return self._account_actions(row.id)
         edit: list[MenuAction | None] = [
             (tr("Изменить…"), lambda: self.edit_account(row)),
             (tr("Добавить субсчёт…"), lambda: self.add_subaccount(row)),

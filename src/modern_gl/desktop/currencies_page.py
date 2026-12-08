@@ -148,14 +148,18 @@ class CurrenciesPage(PageWidget):
         hint = QLabel(tr("Ins — новый курс   ·   двойной щелчок — изменить   ·   Del — удалить"))
         hint.setObjectName("tertiary")
         hint.setFont(fonts().small)
+        hide_when_viewing(session.read_only, hint)  # the keys that change: not while viewing
         right.addWidget(hint)
         body.addLayout(right, 1)
         root.addLayout(body, 1)
 
-        bind(self, "insert", self.add_rate)
-        bind(
-            self.table, "delete", lambda: self.delete_rate(self._rate_at(self.table.currentIndex()))
-        )
+        if not session.read_only:  # viewing (D80): no key changes the rates
+            bind(self, "insert", self.add_rate)
+            bind(
+                self.table,
+                "delete",
+                lambda: self.delete_rate(self._rate_at(self.table.currentIndex())),
+            )
         self.refresh()
 
     def _build_table(self) -> None:
@@ -276,7 +280,11 @@ class CurrenciesPage(PageWidget):
         self._changed(tr("Валюта {code} добавлена", code=code.upper()), currency_id)
 
     def toggle_currency(self, c: CurrencyInfo) -> None:
-        self.s.ledger.set_currency_active(self.s.company_id, c.id, not c.active)
+        try:
+            self.s.ledger.set_currency_active(self.s.company_id, c.id, not c.active)
+        except LedgerError as e:
+            self.s.notify(str(e))
+            return
         self._changed(
             tr("{code} снова в списках", code=c.code)
             if not c.active
@@ -287,7 +295,7 @@ class CurrenciesPage(PageWidget):
     def _currency_menu(self, pos) -> None:
         item = self.currencies.itemAt(pos)
         c = self.s.catalog.currencies.get(item.data(CURRENCY_ROLE)) if item else None
-        if c is None:
+        if c is None or self.s.read_only:  # viewing (D80): nothing to change
             return
         menu = QMenu(self)
         act = QAction(tr("Показать") if not c.active else tr("Скрыть"), menu)
@@ -304,7 +312,7 @@ class CurrenciesPage(PageWidget):
 
     def edit_rate(self, rate: Rate | None) -> None:
         c = self.currency()
-        if c is not None and rate is not None:
+        if c is not None and rate is not None and not self.s.read_only:
             self._rate_dialog(c, rate)
 
     def _rate_dialog(self, c: CurrencyInfo, rate: Rate | None) -> None:
@@ -348,12 +356,16 @@ class CurrenciesPage(PageWidget):
         question = tr("Удалить курс {code} на {date}?", code=c.code, date=ru_date(rate.rate_date))
         if QMessageBox.question(self, tr("Удалить"), question) != QMessageBox.StandardButton.Yes:
             return
-        self.s.ledger.delete_rate(self.s.company_id, c.id, rate.rate_date)
+        try:
+            self.s.ledger.delete_rate(self.s.company_id, c.id, rate.rate_date)
+        except LedgerError as e:
+            self.s.notify(str(e))
+            return
         self._changed(tr("Курс {code} на {date} удалён", code=c.code, date=ru_date(rate.rate_date)))
 
     def _rate_menu(self, pos) -> None:
         rate = self._rate_at(self.table.indexAt(pos))
-        if rate is None:
+        if rate is None or self.s.read_only:  # viewing (D80): nothing to change
             return
         menu = QMenu(self)
         for text, fn in (

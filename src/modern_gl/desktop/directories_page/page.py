@@ -296,7 +296,7 @@ class DirectoriesPage(DirectoriesForm):
 
     def _context_menu(self, pos) -> None:
         value = self._value_at(self.table.indexAt(pos))
-        if value is None:
+        if value is None or self.s.read_only:  # viewing (D80): nothing to change
             return
         menu = QMenu(self)
         actions = [

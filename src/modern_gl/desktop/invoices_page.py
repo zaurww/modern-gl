@@ -32,6 +32,7 @@ def kind_name(r: InvoiceRow) -> str:
 
 class InvoicesPage(ReportPage):
     key = ("invoices",)
+    _read: list[InvoiceRow] | None = None  # the period's invoices, before the search
 
     def __init__(self, session: Session, params: ReportParams | None = None) -> None:
         super().__init__(session, tr("E-qaimələr"), params)
@@ -43,7 +44,7 @@ class InvoicesPage(ReportPage):
         self.search.setObjectName("search")
         self.search.setPlaceholderText(tr("Номер, контрагент или VÖEN"))
         self.search.setClearButtonEnabled(True)
-        self.search.textChanged.connect(lambda _text: self.refresh())
+        self.search.textChanged.connect(lambda _text: self._search_changed())
         self.header.add_action(self.search)
         self.stack.removeWidget(self.empty)
         self.empty = EmptyState(
@@ -62,15 +63,28 @@ class InvoicesPage(ReportPage):
 
     def job(self) -> Callable[[Connection], list[InvoiceRow]]:
         p, cid, open_only = self.params, self.s.company_id, self.open_only.isChecked()
-        return lambda conn: invoice_report(conn, cid, p.date_from, p.date_to, p.layers, open_only)
+
+        def read(conn: Connection) -> list[InvoiceRow]:
+            rows = invoice_report(conn, cid, p.date_from, p.date_to, p.layers, open_only)
+            name_rows(conn, cid, rows)  # «Открыть: Покупка №…» in the menu
+            return rows
+
+        return read
 
     def fetch(self, conn: Connection) -> list[InvoiceRow]:
-        rows = self.job()(conn)
-        name_rows(conn, self.s.company_id, rows)
-        return rows
+        return self.job()(conn)
+
+    def _search_changed(self) -> None:
+        """The search filters what was read: the file is not read again per key."""
+        if self._read is None:
+            self.refresh()
+            return
+        self.present(self._read)
+        self.stack.setCurrentWidget(self.table if self.model.rows else self.empty)
+        self.table.layout_columns()
 
     def present(self, data: list[InvoiceRow]) -> None:
-        rows = data
+        self._read = rows = data
         needle = fold(self.search.text().strip())
         if needle:
             rows = [r for r in rows if needle in fold(self._searched(r))]

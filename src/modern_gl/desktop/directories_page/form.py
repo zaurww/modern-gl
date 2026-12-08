@@ -104,17 +104,20 @@ class DirectoriesForm(PageWidget):
         body.addLayout(right, 1)
         root.addLayout(body, 1)
 
-        bind(self, "insert", self.add_value)
         bind(self, "find", self.search.setFocus)
-        bind(self, "edit", lambda: self.rename_value(self._current_value()))
-        bind(self.table, "delete", lambda: self.delete_value(self._current_value()))
+        if not session.read_only:  # viewing (D80): no key changes a directory
+            bind(self, "insert", self.add_value)
+            bind(self, "edit", lambda: self.rename_value(self._current_value()))
+            bind(self.table, "delete", lambda: self.delete_value(self._current_value()))
+        hide_when_viewing(session.read_only, hint)
         self.refresh()
 
     def _build_table(self) -> None:
         """The elements: rows to pick, no grid, F2 or a double click to edit."""
         self.model = ReportModel()
         self.table = ListTable(self.model, 34)
-        self.table.doubleClicked.connect(lambda idx: self.rename_value(self._value_at(idx)))
+        if not self.s.read_only:  # viewing (D80): a double click changes nothing
+            self.table.doubleClicked.connect(lambda idx: self.rename_value(self._value_at(idx)))
         self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._context_menu)
 
@@ -136,6 +139,8 @@ class DirectoriesForm(PageWidget):
 
     def _more_items(self) -> list[MenuItem]:
         """«⋯»: a new directory; the current one — objects or categories (D173)."""
+        if self.s.read_only:  # viewing (D80): nothing new, nothing changed
+            return []
         items: list[MenuItem] = [(tr("+ Новый справочник"), self.add_kind)]
         kind_id = self.kind_id()
         if kind_id is not None:

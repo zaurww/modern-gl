@@ -348,8 +348,8 @@ class ConversionPage(ConversionForm):
         self.rate_note.setVisible(bool(text))
 
     def load_rates(self) -> None:
-        if load_day_rates(self.s, edited_date(self.date), self.show_error):
-            self._update_summary()
+        day = edited_date(self.date)
+        load_day_rates(self.s, self.btn_rates, day, self.show_error, self._update_summary)
 
     # ---- actions ---------------------------------------------------------------------
 

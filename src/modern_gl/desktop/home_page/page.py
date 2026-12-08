@@ -7,7 +7,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
+)
 
 from modern_gl.application.attention import LOAD_RATES, POST_DRAFTS, Attention
 from modern_gl.application.currencies import days_needing_rates
@@ -15,11 +22,11 @@ from modern_gl.desktop.cbar_rates import load_rates
 from modern_gl.desktop.home_page.rows import Line, Section
 from modern_gl.desktop.page import PageWidget
 from modern_gl.desktop.portal_worker import PortalRun
+from modern_gl.desktop.rate_note import load_day_rates
 from modern_gl.desktop.session import Session
 from modern_gl.desktop.widgets import PageHeader, button, hide_when_viewing, money, ru_date
 from modern_gl.domain.currency import format_rate
 from modern_gl.domain.dates import iso_date
-from modern_gl.domain.errors import LedgerError
 from modern_gl.domain.money import format_minor
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.company_file import LOCAL
@@ -209,7 +216,7 @@ class HomePage(PageWidget):
         line.opens(lambda: self.open_place.emit(("currencies",)))
         if not r.of_the_day:
             load = button(tr("Загрузить"), "flat", tr("Курсы ЦБА на {date}", date=ru_date(r.day)))
-            load.clicked.connect(lambda _=False: self.load_rates())
+            load.clicked.connect(lambda _=False, load=load: self.load_rates(load))
             hide_when_viewing(self.s.read_only, load)
             line.add_action(load)
         return line
@@ -256,14 +263,12 @@ class HomePage(PageWidget):
 
         self.rates_run = load_rates(self.s, self, days, lambda _text: None, done, failed)
 
-    def load_rates(self) -> None:
-        """CBAR rates of the working date (the currencies page loads a period)."""
-        day = self.s.working_date
-        try:
-            self.s.ledger.import_rates(self.s.company_id, day, self.s.fetch_rates(day))
-        except LedgerError as e:
-            self.s.notify(str(e))
-            return
-        self.s.catalog.reload()
-        self.refresh()
-        self.s.notify(tr("Загружены курсы ЦБА за {n} дн.", n=1))
+    def load_rates(self, load: QPushButton) -> None:
+        """CBAR rates of the working date, in the background (the currencies page loads a
+        period); `load` — the line's button, waiting meanwhile."""
+
+        def done() -> None:
+            self.s.catalog.reload()
+            self.refresh()
+
+        load_day_rates(self.s, load, self.s.working_date, self.s.notify, done)

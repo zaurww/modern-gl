@@ -114,6 +114,11 @@ class Toast(QFrame):
         """The message shown now ("" when none)."""
         return self.label.text() if self.isVisible() else ""
 
+    def forget_undo(self) -> None:
+        """The company closes: what it did can no longer be undone from here."""
+        self._undo = None
+        self.undo_button.hide()
+
     def run_undo(self) -> None:
         undo, self._undo = self._undo, None
         self.hide()

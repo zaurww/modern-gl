@@ -32,7 +32,6 @@ from modern_gl.desktop.inventory_page import InventoryPage
 from modern_gl.desktop.invoices_page import InvoicesPage
 from modern_gl.desktop.journal_page import JournalPage
 from modern_gl.desktop.landed_cost_page import LandedCostPage
-from modern_gl.desktop.landed_cost_report_page import LandedCostReportPage
 from modern_gl.desktop.main_window.company_files import CompanySession
 from modern_gl.desktop.main_window.page_stack import PageStack
 from modern_gl.desktop.main_window.report_places import ReportPlaces
@@ -446,21 +445,17 @@ class Navigator(QObject):
     def _inventory_document_saved(self, page: InventoryDocumentPage | LandedCostPage) -> None:
         self.page_stack.rekey(page)
         self.page_stack.retitle(page)
-        inventory = self.page_stack.page(("inventory",), InventoryPage)
-        if inventory is not None:
-            inventory.refresh()
-        report = self.page_stack.page(LandedCostReportPage.key, LandedCostReportPage)
-        if report is not None:
-            report.refresh()
-        self.refresh_trade()
-        # the reports left open (the trial balance…) show what was posted
+        # the lists and reports left open (purchases, landed costs, the trial balance…)
+        # show what was saved when shown; the warehouse reads itself each time it is shown
         self.page_stack.postings_changed((page.doc.gl_document_id if page.doc else None) or 0)
 
     def refresh_trade(self) -> None:
+        """Drafts made or posted from the portal: the lists of purchases and sales read
+        again — the one shown now, the other when it is shown."""
         for key in (("purchases",), ("sales",)):
             trade = self.page_stack.page(key, TradePage)
             if trade is not None:
-                trade.refresh()
+                self.page_stack.changed(trade)
 
     def open_template(self, template_id: int | None) -> None:
         """The template editor; a saved (or deleted) template returns to the list."""

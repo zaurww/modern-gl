@@ -131,6 +131,7 @@ def test_rate_of_the_document_date_is_loaded_from_the_document(session, qtbot):
     assert not page.rate_note.isHidden()
     assert "от 01.03.2026" in page.rate_text.text()
     page.load_rates()
+    qtbot.waitUntil(page.btn_rates.isEnabled)  # cbar.az is asked off the window's thread
     assert m.rows[0].amount == 17_500  # 100 × 1.75
     assert page.rate_note.isHidden()
 

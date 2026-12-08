@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from datetime import date
 
 import pytest
@@ -219,8 +220,14 @@ def test_operation_in_dollars_offers_the_rate(qtbot, session):
     assert page.currency.currentText() == "USD" and not page.currency.isEnabled()
     # the rate is of 01.03, not of the date itself: the official one can be loaded
     assert page.rate_note.isVisibleTo(page)
-    session.fetch_rates = lambda day: {"USD": (1_701_000, 1)}
+    asked_on: list[threading.Thread] = []
+    session.fetch_rates = lambda day: (
+        asked_on.append(threading.current_thread()) or {"USD": (1_701_000, 1)}
+    )
     page.load_rates()
+    assert not page.btn_rates.isEnabled()  # waits for cbar.az (up to 15 s)
+    qtbot.waitUntil(page.btn_rates.isEnabled)
+    assert asked_on and asked_on[0] is not threading.main_thread()  # the window stays alive
     assert not page.rate_note.isVisibleTo(page)
 
 
@@ -836,11 +843,13 @@ def test_rates_not_loaded_leave_the_note_and_tell_why(qtbot, session):
 
     session.fetch_rates = unavailable
     page.load_rates()
+    qtbot.waitUntil(page.btn_rates.isEnabled)  # cbar.az is asked off the window's thread
     assert page.rate_note.isVisibleTo(page)
     assert page.error.isVisibleTo(page) and page.error.text() == "cbar.az не отвечает"
     assert told == []
     session.fetch_rates = lambda day: {"USD": (1_701_000, 1)}
     page.load_rates()
+    qtbot.waitUntil(page.btn_rates.isEnabled)  # cbar.az is asked off the window's thread
     assert not page.rate_note.isVisibleTo(page)
     assert told == ["Курсы ЦБА на 05.03.2026 загружены: 1"]
 

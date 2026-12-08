@@ -89,6 +89,7 @@ def test_new_conversion_shows_rates_and_difference(qtbot, session):
     assert page.rate_note.isVisibleTo(page)
     session.fetch_rates = lambda day: {"USD": (1_701_000, 1)}
     page.load_rates()
+    qtbot.waitUntil(page.btn_rates.isEnabled)  # cbar.az is asked off the window's thread
     assert not page.rate_note.isVisibleTo(page)
     assert page.difference.value.text() == "6.00 убыток"
 
@@ -132,6 +133,7 @@ def test_journal_opens_the_conversion_and_its_postings_are_read_only(qtbot, tmp_
         doc = page.doc
         assert doc is not None and ("conversion", doc.id) in win.pages
 
+        win.show_place(("journal",))  # out of sight it reads when shown
         journal = win.pages[("journal",)]
         assert isinstance(journal, JournalPage)
         assert doc.document_id in {d.id for d in journal.model.docs}
