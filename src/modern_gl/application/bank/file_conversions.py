@@ -99,7 +99,7 @@ class FileConversionCommands(BankPartyCommands):
             side = r["reference"] if r["reference"] in sides else fees[r["reference"]]
             if r["status"] == "posted":
                 try:
-                    doc = self.documents.get(company_id, self._document_id(r["id"]))
+                    doc = self.documents.get(company_id, self._document_id(company_id, r["id"]))
                     self.documents.require_changeable(company_id, doc)
                 except LedgerError:
                     if r["reference"] in sides:
@@ -112,9 +112,10 @@ class FileConversionCommands(BankPartyCommands):
             self.delete_bank_operation(company_id, r["id"])
         return held, replaced, gone
 
-    def _document_id(self, operation_id: int) -> int:
+    def _document_id(self, company_id: int, operation_id: int) -> int:
         return self.conn.execute(
-            "SELECT document_id FROM bank_operations WHERE id = ?", (operation_id,)
+            "SELECT document_id FROM bank_operations WHERE company_id = ? AND id = ?",
+            (company_id, operation_id),
         ).fetchone()["document_id"]
 
     def _file_conversion(

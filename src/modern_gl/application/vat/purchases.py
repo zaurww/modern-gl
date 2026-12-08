@@ -15,10 +15,11 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date
 
-from modern_gl.application.book_invoices import book_invoices
+from modern_gl.application.book_invoices import BookInvoice, book_invoices
 from modern_gl.application.books import COMMON
+from modern_gl.application.counterparties import firm_of
 from modern_gl.application.vat.facts import InvoiceFacts, Payment, numbered_facts
-from modern_gl.application.vat.sales import party_money
+from modern_gl.application.vat.sales import SaleFacts, party_money
 from modern_gl.domain.dates import iso_date
 from modern_gl.infrastructure.db import Connection
 
@@ -33,12 +34,20 @@ class _Due:
 
 
 def purchase_facts(
-    conn: Connection, company_id: int, date_to: date | str, layers=COMMON
+    conn: Connection,
+    company_id: int,
+    date_to: date | str,
+    layers=COMMON,
+    money: list[SaleFacts] | None = None,
+    bought: dict[str, BookInvoice] | None = None,
 ) -> list[InvoiceFacts]:
     """The purchases with ƏDV up to `date_to`, by number, earliest first: the ones whose
-    ƏDV went to the input VAT account."""
+    ƏDV went to the input VAT account. `money` (`party_money` to suppliers up to
+    `date_to`) and `bought` (`book_invoices` of the purchases) — when the caller has them."""
     found = numbered_facts(conn, company_id, date_to, layers)
-    _lay_out(conn, company_id, date_to, found, layers)
+    if money is None:
+        money = party_money(conn, company_id, date_to, outgoing=False, layers=layers)
+    _lay_out(conn, company_id, date_to, found, money, bought, layers)
     return [f for f in found.values() if f.vat > 0 and f.vat_settlement is not None and f.doc_date]
 
 
@@ -47,19 +56,27 @@ def _lay_out(
     company_id: int,
     date_to: date | str,
     found: dict[tuple[str, str], InvoiceFacts],
+    money: list[SaleFacts],
+    bought: dict[str, BookInvoice] | None,
     layers,
 ) -> None:
     """Each supplier's money without a number, oldest first, over their e-qaimə out by
     `date_to`, oldest first: the value fills what is left of the value, the ƏDV what is
     left of the ƏDV; what is left over waits for the next e-qaimə."""
-    money = party_money(conn, company_id, date_to, outgoing=False, layers=layers)
-    free = {m.counterparty_id: m.receipts for m in money if m.invoice is None}
+    firms = firm_of(conn, company_id)  # one firm, however many elements of its VÖEN
+    free = {
+        firms.get(m.counterparty_id, m.counterparty_id) if m.counterparty_id else None: m.receipts
+        for m in money
+        if m.invoice is None
+    }
     if not free:
         return
     named = {m.invoice: m.receipts for m in money if m.invoice is not None}
     dues: dict[int | None, list[_Due]] = defaultdict(list)
-    for number, invoice in book_invoices(conn, company_id, outgoing=False, layers=layers).items():
-        who = invoice.parties[0] if invoice.parties else None
+    if bought is None:
+        bought = book_invoices(conn, company_id, outgoing=False, layers=layers)
+    for number, invoice in bought.items():
+        who = firms.get(invoice.parties[0], invoice.parties[0]) if invoice.parties else None
         if who not in free or invoice.doc_date > iso_date(date_to):
             continue
         facts = found.get(("", number))

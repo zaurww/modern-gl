@@ -241,7 +241,10 @@ class EqaimeImportDialog(EqaimeImportForm):
 
     def _invoice_state(self, plan: InvoicePlan) -> str:
         if plan.existing is not None:
-            return tr("уже есть: {title}", title=document_title(plan.document_type, plan.existing))
+            return tr(
+                "уже есть: {title}",
+                title=document_title(plan.existing_kind or plan.document_type, plan.existing),
+            )
         if plan.skip_reason:
             return plan.skip_reason
         return self._new_state(plan)

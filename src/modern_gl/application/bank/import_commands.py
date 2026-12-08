@@ -201,6 +201,20 @@ class BankImportCommands(BankAdvanceCommands, BankStatementCommands):
         self._set_note(company_id, saved, why)  # the statement says why it waits
         return DRAFT, why, self._bank_row(company_id, saved)["document_id"]
 
+    def _link_reference(
+        self, company_id: int, operation_id: int, reference: str, amount: int
+    ) -> int:
+        """A line of the bank's file is the operation typed by hand (D187): the operation
+        gets its reference and the bank's amount, the audit trail keeps that it had none.
+        -> its document."""
+        self.conn.execute(
+            "UPDATE bank_operations SET reference = ?, bank_amount = ? "
+            "WHERE company_id = ? AND id = ?",
+            (reference, amount, company_id, operation_id),
+        )
+        self._audit(company_id, "bank_operation", operation_id, "update", {"reference": ""})
+        return self._bank_row(company_id, operation_id)["document_id"]
+
     def _note_by_document(self, company_id: int, document_id: int, note: str) -> None:
         self.conn.execute(
             "UPDATE bank_operations SET note = ? WHERE company_id = ? AND document_id = ?",

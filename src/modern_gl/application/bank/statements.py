@@ -14,7 +14,7 @@ from modern_gl.application import attention
 from modern_gl.application.attention import Attention, attention_source
 from modern_gl.application.bank.places import BankPlace, bank_places
 from modern_gl.application.bank.removals import removed_lines
-from modern_gl.application.bank.statement import statement
+from modern_gl.application.bank.statement import statement_days
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
 
@@ -61,18 +61,18 @@ def bank_statements(
     """Every statement of the bank account, oldest first: those entered (a period, the
     bank's balance) and each other day money moved on. `also` — the day being opened: it
     is listed while it is empty, and is written only with its first line or balance."""
-    lines = statement(conn, company_id, place, *EVER).lines
+    posted, draft_days = statement_days(conn, company_id, place)
     gone = removed_lines(conn, company_id, place, *EVER)
     missing = [(r.doc_date, r.amount) for r in gone if not r.duplicate]
-    posted = [line for line in lines if line.status == "posted"]
-    days = [line.doc_date for line in posted]
-    # running sums: a period's figures are two lookups, not a pass over the lines
-    money_in = list(accumulate((line.money_in for line in posted), initial=0))
-    money_out = list(accumulate((line.money_out for line in posted), initial=0))
-    draft_days = sorted(line.doc_date for line in lines if line.status == "draft")
+    days = [d.day for d in posted]
+    # running sums: a period's figures are two lookups, not a pass over the days
+    money_in = list(accumulate((d.money_in for d in posted), initial=0))
+    money_out = list(accumulate((d.money_out for d in posted), initial=0))
+    counts = list(accumulate((d.lines for d in posted), initial=0))
+    draft_days.sort()
     entered = _entered(conn, company_id, place)
     covered = [(p[1], p[2]) for p in entered]
-    busy = {line.doc_date for line in lines} | {r.doc_date for r in gone}
+    busy = set(days) | set(draft_days) | {r.doc_date for r in gone}
     # a day opened and left empty (no line, no balance of the bank) is not a statement
     periods = [
         p for p in entered if p[1] != p[2] or p[3] is not None or p[1] in busy or p[1:3] == also
@@ -98,7 +98,7 @@ def bank_statements(
                 money_in[first] - money_out[first],
                 money_in[last] - money_in[first],
                 money_out[last] - money_out[first],
-                last - first,
+                counts[last] - counts[first],
                 drafts,
                 bank_closing,
                 sum(1 for day, _ in missing if start <= day <= end),

@@ -13,10 +13,17 @@ What the form holds that is not plain:
 
 from __future__ import annotations
 
-import re
 from collections.abc import Sequence
 
 from modern_gl.application.bank.files import BankFile, BankFileError, BankFormat, FileLine
+from modern_gl.application.bank.files.common import (
+    DATE,
+    TIN,
+    header_row,
+    iso,
+    label_values,
+    names_bank,
+)
 from modern_gl.domain.money import to_minor
 from modern_gl.i18n import tr
 
@@ -42,19 +49,15 @@ LABELS = {  # the beginning of a label over the table -> what its value is
     "İlkin qalıq": "opening",
     "Son qalıq": "closing",
 }
-DATE = re.compile(r"(\d{1,2})[./-](\d{1,2})[./-](\d{4})")
-TIN = re.compile(r"\d{10}")
 
 
 def recognises(rows: Sequence[Sequence[str]]) -> bool:
     head = [c for row in rows[:12] for c in row if c]
-    return any(c.startswith(TITLE) for c in head) and any(
-        c.replace(" ", "")[4:8] == BANK_CODE for c in head if c.startswith("AZ")
-    )
+    return any(c.startswith(TITLE) for c in head) and names_bank(head, BANK_CODE)
 
 
 def read(rows: Sequence[Sequence[str]], file_name: str) -> BankFile:
-    values = _labels(rows)
+    values = label_values(rows[:12], LABELS, prefix=True)
     missing = [label for label, key in LABELS.items() if key not in values]
     if missing:
         raise BankFileError(tr("{file}: в шапке нет «{label}»", file=file_name, label=missing[0]))
@@ -63,7 +66,7 @@ def read(rows: Sequence[Sequence[str]], file_name: str) -> BankFile:
         raise BankFileError(
             tr("{file}: не понят период «{text}»", file=file_name, text=values["period"])
         )
-    start, columns = _table(rows, file_name)
+    start, columns = header_row(rows, file_name, HEADERS)
     lines = []
     for n, row in enumerate(rows[start:], start + 1):
         cells = {key: (row[i] if i < len(row) else "") for key, i in columns.items()}
@@ -77,32 +80,12 @@ def read(rows: Sequence[Sequence[str]], file_name: str) -> BankFile:
         iban="".join(values["iban"].split()).upper(),
         currency=values["currency"].strip().upper(),
         owner_tin=values["tin"].strip(),
-        date_from=_iso(days[0]),
-        date_to=_iso(days[1]),
+        date_from=iso(days[0]),
+        date_to=iso(days[1]),
         opening=_first_amount(values["opening"], file_name),
         closing=_first_amount(values["closing"], file_name),
         lines=tuple(lines),
     )
-
-
-def _labels(rows: Sequence[Sequence[str]]) -> dict[str, str]:
-    """The header's values: a label is followed by its value in the next cell."""
-    found: dict[str, str] = {}
-    for row in rows[:12]:
-        for i, cell in enumerate(row[:-1]):
-            for label, key in LABELS.items():
-                if cell.startswith(label) and key not in found:
-                    found[key] = row[i + 1]
-    return found
-
-
-def _table(rows: Sequence[Sequence[str]], file_name: str) -> tuple[int, dict[str, int]]:
-    """The first line's row and the column of each header."""
-    for n, row in enumerate(rows):
-        columns = {HEADERS[c.strip()]: i for i, c in enumerate(row) if c.strip() in HEADERS}
-        if len(columns) == len(HEADERS):
-            return n + 1, columns
-    raise BankFileError(tr("{file}: не найдена строка заголовков таблицы", file=file_name))
 
 
 def _line(cells: dict[str, str], file_name: str, n: int) -> FileLine:
@@ -120,20 +103,18 @@ def _line(cells: dict[str, str], file_name: str, n: int) -> FileLine:
     iban, name, tin = other_side(cells["other"])
     try:
         amount, balance = to_minor(cells["amount"]), to_minor(cells["balance"])
-        base = to_minor(cells["base"] or "0")
     except ValueError as e:
         raise BankFileError(tr("{file}, строка {n}: {error}", file=file_name, n=n, error=e)) from e
     return FileLine(
         reference=own.strip(),
         group=operation.strip(),
-        day=_iso(day.groups()),
+        day=iso(day.groups()),
         amount=amount,
         iban=iban,
         name=name,
         tin=tin,
         memo=" ".join(cells["memo"].split()),
         balance=balance,
-        base_amount=base,
     )
 
 
@@ -161,11 +142,6 @@ def _first_amount(text: str, file_name: str) -> int:
         return to_minor(parts[0]) if parts else 0
     except ValueError as e:
         raise BankFileError(tr("{file}: {error}", file=file_name, error=e)) from e
-
-
-def _iso(day: Sequence[str]) -> str:
-    d, m, y = day
-    return f"{y}-{int(m):02d}-{int(d):02d}"
 
 
 FORMAT = BankFormat(BANK, recognises, read, BANK_CODE)

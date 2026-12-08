@@ -37,7 +37,7 @@ from modern_gl.application.bank.operations import (
 )
 from modern_gl.application.bank.places import BankPlace, bank_places
 from modern_gl.application.free_money import free_money, lay_out
-from modern_gl.application.invoices import OpenInvoice, open_invoices
+from modern_gl.application.invoices import OpenInvoice, PartyNumbers, open_invoices
 from modern_gl.domain.money import format_minor
 from modern_gl.i18n import fold, tr
 from modern_gl.infrastructure.db import Connection
@@ -167,14 +167,20 @@ def file_operations(
     """The lines of the files that have a bank account (`places`: IBAN -> account), each
     with what it is, in the order of the files; a conversion's fee lines go into it.
     `others` — the company's accounts known by their IBAN beside the files': the other
-    side of a transfer or a conversion is found whichever file is loaded."""
+    side of a transfer or a conversion is found whichever file is loaded. Files of one
+    account that overlap give a line once: its reference on the account is the line."""
     found: list[FileOperation] = []
     own = {**(others or {}), **places}
+    seen: set[tuple[str, tuple[int, int | None]]] = set()
     for file in files:
         place = places.get(file.iban)
         if place is None:
             continue
-        ops = [_operation(line, file, place, own, own_tin) for line in file.lines]
+        ops = []
+        for line in file.lines:
+            if (line.reference, place.key) not in seen:
+                seen.add((line.reference, place.key))
+                ops.append(_operation(line, file, place, own, own_tin))
         groups = {op.line.group for op in ops if op.kind == CONVERSION}
         fees = [op for op in ops if op.kind == FEE and op.line.group in groups]
         for op in ops:
@@ -315,16 +321,22 @@ def lines_in_books(conn: Connection, company_id: int) -> set[BookKey]:
 
 
 def payment_check(
-    conn: Connection, company_id: int, op: Payment, counterparty: int | None, waits: str = ""
+    conn: Connection,
+    company_id: int,
+    op: Payment,
+    counterparty: int | None,
+    waits: str = "",
+    known: PartyNumbers | None = None,
 ) -> tuple[tuple[tuple[str, int | None], ...], str]:
     """The e-qaimə a supplier's (customer's) payment pays, with what each still owes —
     for `payment_lines` — and why it is not posted unseen ("" — it is): the numbers the
     purpose names, all unpaid and not exceeded; no number — the unpaid ones, oldest first,
     as a suggestion. The ƏDV to a deposit is checked against the ƏDV still owed. `waits` —
-    why it waits whatever it pays (its sender is not in the directory)."""
+    why it waits whatever it pays (its sender is not in the directory); `known` — the
+    numbers of the counterparties, read once for a whole statement."""
     why = waits
     unpaid = (
-        open_invoices(conn, company_id, counterparty, op.direction == OUT, op.day)
+        open_invoices(conn, company_id, counterparty, op.direction == OUT, op.day, numbers_of=known)
         if counterparty is not None
         else []
     )

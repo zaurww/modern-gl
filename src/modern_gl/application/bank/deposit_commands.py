@@ -106,13 +106,7 @@ class VatDepositCommands(BankImportCommands):
         rows = [ImportRow(op, KNOWN) for op in plan.known]
         taken = [x for x in plan.linked if take is None or x[0].reference in take]
         for op, operation_id in taken:
-            self.conn.execute(
-                "UPDATE bank_operations SET reference = ?, bank_amount = ? "
-                "WHERE company_id = ? AND id = ?",
-                (op.reference, op.amount, company_id, operation_id),
-            )
-            self._audit(company_id, "bank_operation", operation_id, "update", {"reference": ""})
-            document = self._bank_row(company_id, operation_id)["document_id"]
+            document = self._link_reference(company_id, operation_id, op.reference, op.amount)
             rows.append(ImportRow(op, LINKED, document_id=document))
             done.linked += 1
         new = [op for op in plan.new if take is None or op.reference in take]

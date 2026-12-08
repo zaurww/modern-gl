@@ -10,8 +10,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 from modern_gl.application.counterparties import known_counterparty
+from modern_gl.application.document_kinds import KIND_SQL, NAME_JOINS, NUMBER_SQL
 from modern_gl.application.eqaime.parsing import RETURN_KINDS, EInvoice, EInvoiceLine
 from modern_gl.application.inventory.model import PURCHASE_RETURN, RETURN_TYPES, SALE_RETURN
+from modern_gl.application.invoice_rules import invoice_accounts, is_accrual
 from modern_gl.i18n import fold, tr
 from modern_gl.infrastructure.db import Connection, Row
 
@@ -44,6 +46,7 @@ class InvoicePlan:
     invoice: EInvoice
     counterparty_id: int | None  # None: made from the VÖEN and name when imported
     existing: int | None = None  # the number of a document that has this e-qaimə already
+    existing_kind: str = ""  # its kind (`document_kinds`): "" — of `document_type`
     lines: list[LinePlan] = field(default_factory=list)
     skip_reason: str = ""
     # a purchase's (sale's) services of an earlier month (D65, D192): the last day of it
@@ -117,7 +120,9 @@ def plan_import(
     awaiting = _awaiting(conn, company_id)
     expenses = _expenses(conn, company_id)
     sold = _sold_names(conn, company_id)
+    in_books = _in_books(conn, company_id, invoices)
     plans = []
+    seen: set[tuple[str, str]] = set()  # (number, document type) of the list
     for invoice in invoices:
         counterparty = known_counterparty(conn, company_id, invoice.party_tin, invoice.party_name)
         plan = InvoicePlan(invoice, counterparty)
@@ -127,11 +132,16 @@ def plan_import(
             (company_id, plan.document_type, invoice.number),
         ).fetchone()
         plan.existing = existing["number"] if existing else None
+        if existing is None and (invoice.number, invoice.outgoing) in in_books:
+            plan.existing_kind, plan.existing = in_books[(invoice.number, invoice.outgoing)]
         returned = plan.return_type
-        if returned and any(line.service for line in invoice.lines):
+        if (invoice.number, plan.document_type) in seen:
+            plan.skip_reason = tr("эта e-qaimə в списке второй раз")
+        elif returned and any(line.service for line in invoice.lines):
             plan.skip_reason = tr("возврат услуг — вводится вручную")
         elif any(line.amount < 0 or line.vat < 0 for line in invoice.lines):
             plan.skip_reason = tr("отрицательные суммы — проверьте на портале")
+        seen.add((invoice.number, plan.document_type))
         # a return's lines are what was bought from (sold to) the counterparty
         source = RETURN_TYPES[returned] if returned else invoice.doc_type
         history = _history(conn, company_id, source, counterparty)
@@ -147,6 +157,47 @@ def plan_import(
         plans.append(plan)
     _choose_awaiting(plans)
     return plans
+
+
+def _in_books(
+    conn: Connection, company_id: int, invoices: Sequence[EInvoice]
+) -> dict[tuple[str, bool], tuple[str, int]]:
+    """(number, outgoing) -> (kind, number) of the first posted or draft document whose
+    postings accrue the e-qaimə (`invoice_rules.is_accrual`): a purchase — Kt of a
+    settlement account (Dt 26 / Kt 60), a sale — Dt (Dt 62 / Kt 90); a payment with its
+    number is none. A journal entry typed by hand has it in the books as well."""
+    numbers = sorted({i.number for i in invoices})
+    if not numbers:
+        return {}
+    accounts = invoice_accounts(conn, company_id)
+    marks = ", ".join("?" * len(numbers))
+    rows = conn.execute(
+        f"""
+        SELECT p.invoice, p.debit_account_id AS debit, p.credit_account_id AS credit,
+               {KIND_SQL} AS kind, {NUMBER_SQL} AS number, SUM(p.amount) AS amount
+        FROM postings p
+        JOIN documents d ON d.company_id = p.company_id AND d.id = p.document_id
+        {NAME_JOINS}
+        WHERE p.company_id = ? AND p.invoice IN ({marks})
+          AND COALESCE(p.invoice_kind, '') = '' AND d.status IN ('posted', 'draft')
+        GROUP BY p.invoice, p.debit_account_id, p.credit_account_id, d.id,
+                 own.owner_kind, own.owner_number, ob.document_id, d.number
+        ORDER BY d.doc_date, d.number
+        """,
+        (company_id, *numbers),
+    ).fetchall()
+    found: dict[tuple[str, bool], tuple[str, int]] = {}
+    for r in rows:
+        debit, credit = accounts[r["debit"]], accounts[r["credit"]]
+        if r["amount"] <= 0:
+            continue
+        for outgoing, accrues in (
+            (False, is_accrual(credit, debit)),
+            (True, is_accrual(debit, credit)),
+        ):
+            if accrues:
+                found.setdefault((r["invoice"], outgoing), (r["kind"], r["number"]))
+    return found
 
 
 def _awaiting(conn: Connection, company_id: int) -> dict[int, list[AwaitingPurchase]]:

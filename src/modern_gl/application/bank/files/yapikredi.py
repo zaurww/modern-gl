@@ -20,6 +20,14 @@ import re
 from collections.abc import Sequence
 
 from modern_gl.application.bank.files import BankFile, BankFileError, BankFormat, FileLine
+from modern_gl.application.bank.files.common import (
+    DATE,
+    header_row,
+    iso,
+    label_values,
+    names_bank,
+    where,
+)
 from modern_gl.domain.money import to_minor
 from modern_gl.i18n import fold, tr
 
@@ -45,7 +53,6 @@ LABELS = {  # a label over the table -> what its value is
     CLOSING: "closing",
 }
 CURRENCY = re.compile(r"\s*[A-Za-z]{3}$")  # «80.077,83 AZN»
-DATE = re.compile(r"(\d{1,2})[./-](\d{1,2})[./-](\d{4})")
 # a purpose of the bank's fee, folded: «com. fin mmc», «comm-ib-hop-d.g.k», «payment
 # order commission», «hesab acilis kom», «komissiya»
 FEE = re.compile(r"^comm?\b|commission|\bkom\b|komissi")
@@ -56,12 +63,12 @@ def recognises(rows: Sequence[Sequence[str]]) -> bool:
     page inside) has none — there the row of headers tells the form."""
     head = [c.strip() for row in rows[:16] for c in row if c]
     titled = TITLE in head or all(h in head for h in HEADERS)
-    return titled and any(c.replace(" ", "")[4:8] == BANK_CODE for c in head if c.startswith("AZ"))
+    return titled and names_bank(head, BANK_CODE)
 
 
 def read(rows: Sequence[Sequence[str]], file_name: str) -> BankFile:
-    start, columns = _table(rows, file_name)
-    values = _labels(rows[: start - 1])
+    start, columns = header_row(rows, file_name, HEADERS)
+    values = label_values(rows[: start - 1], LABELS, first_cell=True)
     missing = [label for label, key in LABELS.items() if key not in values]
     if missing:
         raise BankFileError(tr("{file}: в шапке нет «{label}»", file=file_name, label=missing[0]))
@@ -86,24 +93,6 @@ def read(rows: Sequence[Sequence[str]], file_name: str) -> BankFile:
         closing=_amount(values["closing"], file_name, 0),
         lines=tuple(lines),
     )
-
-
-def _table(rows: Sequence[Sequence[str]], file_name: str) -> tuple[int, dict[str, int]]:
-    """The row after the headers and the column of each header."""
-    for n, row in enumerate(rows):
-        columns = {HEADERS[c.strip()]: i for i, c in enumerate(row) if c.strip() in HEADERS}
-        if len(columns) == len(HEADERS):
-            return n + 1, columns
-    raise BankFileError(tr("{file}: не найдена строка заголовков таблицы", file=file_name))
-
-
-def _labels(rows: Sequence[Sequence[str]]) -> dict[str, str]:
-    """The header's values: a label in the first cell, its value in the next."""
-    found: dict[str, str] = {}
-    for row in rows:
-        if len(row) > 1 and row[0].strip() in LABELS:
-            found.setdefault(LABELS[row[0].strip()], row[1].strip())
-    return found
 
 
 def _line(cells: dict[str, str], file_name: str, n: int) -> FileLine:
@@ -133,7 +122,6 @@ def _line(cells: dict[str, str], file_name: str, n: int) -> FileLine:
         tin="",
         memo=memo,
         balance=balance,
-        base_amount=0,
         fee=amount < 0 and not (name or iban) and FEE.search(fold(memo)) is not None,
     )
 
@@ -147,21 +135,14 @@ def _amount(text: str, file_name: str, n: int) -> int:
     try:
         return to_minor(text or "0")
     except ValueError as e:
-        raise BankFileError(_where(file_name, n, str(e))) from e
+        raise BankFileError(where(file_name, n, str(e))) from e
 
 
 def _day(text: str, file_name: str, n: int) -> str:
     found = DATE.search(text)
     if found is None:
-        raise BankFileError(_where(file_name, n, tr("не понята дата «{text}»", text=text)))
-    d, m, y = found.groups()
-    return f"{y}-{int(m):02d}-{int(d):02d}"
-
-
-def _where(file_name: str, n: int, error: str) -> str:
-    if n:
-        return tr("{file}, строка {n}: {error}", file=file_name, n=n, error=error)
-    return tr("{file}: {error}", file=file_name, error=error)
+        raise BankFileError(where(file_name, n, tr("не понята дата «{text}»", text=text)))
+    return iso(found.groups())
 
 
 FORMAT = BankFormat(BANK, recognises, read, BANK_CODE)

@@ -149,14 +149,15 @@ def test_the_current_account_is_read_as_the_bank_shows_it(hc):
     assert len({x.reference for x in hc.lines}) == 5
 
 
-def test_an_account_in_a_currency_has_its_value_in_manat(usd):
+def test_an_account_in_a_currency_is_read_in_its_currency(usd):
+    """The amounts are the account's dollars; «AZN ekvivalent» beside them is not read."""
     assert (usd.iban, usd.currency, usd.opening, usd.closing) == (USD_IBAN, "USD", 500000, 527000)
-    assert [(x.amount, x.base_amount, x.balance, x.fee) for x in usd.lines] == [
-        (-100000, -170000, 400000, False),
-        (-5000, -8500, 395000, False),
-        (-3000, -5100, 392000, True),  # before the payment it is charged for
-        (-35000, -59500, 357000, False),
-        (170000, 289000, 527000, False),
+    assert [(x.amount, x.balance, x.fee) for x in usd.lines] == [
+        (-100000, 400000, False),
+        (-5000, 395000, False),
+        (-3000, 392000, True),  # before the payment it is charged for
+        (-35000, 357000, False),
+        (170000, 527000, False),
     ]
     assert [x.reference for x in usd.lines[2:4]] == ["002VS020006/K", "002VS020006"]
     abroad = usd.lines[4]  # behind the bank's own account: «VÖEN» is no VÖEN of theirs

@@ -139,11 +139,5 @@ class FileLinkCommands(FileConversionCommands):
                 n=len(typed),
             )
         operation_id, _ = typed.pop(0)
-        self.conn.execute(
-            "UPDATE bank_operations SET reference = ?, bank_amount = ? "
-            "WHERE company_id = ? AND id = ?",
-            (op.reference, op.amount, company_id, operation_id),
-        )
-        self._audit(company_id, "bank_operation", operation_id, "update", {"reference": ""})
-        document = self._bank_row(company_id, operation_id)["document_id"]
+        document = self._link_reference(company_id, operation_id, op.reference, op.amount)
         return ImportRow(op, LINKED, document_id=document), ""

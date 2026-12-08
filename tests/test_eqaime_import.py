@@ -397,7 +397,11 @@ def test_a_sale_imported_with_an_earlier_income_month(shop, conn):
         shop.company_id,
         [
             parse_invoice(row, {**row, "items": [service]}, outgoing=True),
-            parse_invoice({**row, "id": "s3"}, {**row, "items": [goods]}, outgoing=True),
+            parse_invoice(
+                {**row, "id": "s3", "serialNumber": "MT2603000445"},
+                {**row, "serialNumber": "MT2603000445", "items": [goods]},
+                outgoing=True,
+            ),
         ],
     )
     assert [plan.has_expenses for plan in plans] == [True, False]
@@ -757,3 +761,42 @@ def test_import_dialog_from_a_section_loads_one_direction(
     qtbot.addWidget(dialog)
     assert (dialog.purchases.isChecked(), dialog.sales.isChecked()) == (purchases, sales)
     assert dialog.purchases.isHidden() and dialog.sales.isHidden()
+
+
+@pytest.mark.parametrize("posted", [True, False])
+def test_an_eqaime_typed_in_a_journal_entry_is_not_imported_again(shop, conn, posted):
+    """The supplier's e-qaimə MT2603000111 (120.00 + 50.00, ƏDV 21.60 + 9.00) was typed by
+    hand: Dt 26 / Kt 60 [Təchizatçı] 170.00 with its number, posted or a draft — it is in the
+    books: the portal's copy is not imported a second time. A payment with the number
+    (Dt 60 / Kt 51) alone is no e-qaimə in the books."""
+    from modern_gl.application.document_kinds import JOURNAL
+    from modern_gl.application.ledger.inputs import PostingInput
+
+    acc, cid = shop.acc, shop.company_id
+    invoice = parse_invoice(*received(), outgoing=False)
+    kind = conn.execute("SELECT sc1_kind_id FROM accounts WHERE id = ?", (acc["51"],)).fetchone()
+    bank = shop.ledger.add_subconto_value(cid, kind[0], "Kapital")
+    pay = PostingInput(acc["60"], acc["51"], "50", shop.supplier, (bank,), invoice=invoice.number)
+    shop.ledger.post_new(cid, "2026-03-06", [pay])
+    assert plan_import(conn, cid, [invoice])[0].importable  # a payment is not the e-qaimə
+
+    repair = shop.ledger.add_subconto_value(
+        cid, shop.ledger.subconto_kind_id(cid, "cost_item"), "Təmir"
+    )
+    typed = PostingInput(
+        acc["26"], acc["60"], "170", (repair,), shop.supplier, invoice=invoice.number
+    )
+    make = shop.ledger.post_new if posted else shop.ledger.create_draft
+    doc_id = make(cid, "2026-03-05", [typed])
+    number = conn.execute("SELECT number FROM documents WHERE id = ?", (doc_id,)).fetchone()[0]
+    plan = plan_import(conn, cid, [invoice])[0]
+    assert (plan.existing, plan.existing_kind, plan.importable) == (number, JOURNAL, False)
+
+
+def test_the_same_eqaime_twice_in_one_load_is_imported_once(shop, conn):
+    """The list from the portal has MT2603000111 twice (two pages, two statuses): the
+    first is imported, the second is said to be a repeat."""
+    invoice = parse_invoice(*received(), outgoing=False)
+    first, second = plan_import(conn, shop.company_id, [invoice, invoice])
+    assert first.importable and not second.importable
+    assert second.skip_reason

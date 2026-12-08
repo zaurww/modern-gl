@@ -65,21 +65,24 @@ def numbered_facts(
     money paid naming them up to `date_to`."""
     params = book_params(conn, company_id, date_to, date_to, layers)
     accounts = invoice_accounts(conn, company_id)
-    # a number never debited to the input VAT account has no ƏDV: its postings are not read
+    # a number never debited to the input VAT account has no ƏDV: its postings are not read;
+    # the numbers first, then their postings by the index on the number (CROSS JOIN)
     input_vat = ", ".join(str(i) for i, a in accounts.items() if a.account_type == INPUT_VAT)
     found: dict[tuple[str, str], InvoiceFacts] = {}
     rows = conn.execute(
         f"""
-        WITH {_DOCS}
+        WITH {_DOCS},
+        chosen AS (
+            SELECT DISTINCT COALESCE(v.invoice_kind, '') AS kind, v.invoice FROM postings v
+            WHERE v.company_id = :company_id AND v.invoice IS NOT NULL
+              AND v.debit_account_id IN ({input_vat or "0"})
+        )
         SELECT p.invoice, COALESCE(p.invoice_kind, '') AS kind, p.document_id, docs.doc_date,
                p.amount, p.debit_account_id, p.credit_account_id, p.pays_vat,
                p.dt_sc1, p.dt_sc2, p.dt_sc3, p.ct_sc1, p.ct_sc2, p.ct_sc3
-        FROM postings p JOIN docs ON docs.id = p.document_id
-        WHERE p.company_id = :company_id
-          AND (COALESCE(p.invoice_kind, ''), p.invoice) IN (
-              SELECT COALESCE(v.invoice_kind, ''), v.invoice FROM postings v
-              WHERE v.company_id = :company_id AND v.invoice IS NOT NULL
-                AND v.debit_account_id IN ({input_vat or "0"}))
+        FROM chosen c CROSS JOIN postings p CROSS JOIN docs
+        WHERE p.company_id = :company_id AND p.invoice = c.invoice
+          AND COALESCE(p.invoice_kind, '') = c.kind AND docs.id = p.document_id
         ORDER BY docs.doc_date, p.document_id, p.line_no
         """,
         params,

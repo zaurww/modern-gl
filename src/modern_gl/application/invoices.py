@@ -8,7 +8,7 @@ over the numbers is `reporting/invoices.py`."""
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -58,17 +58,25 @@ def gathered_invoices(
     params: dict,
     status: str = "posted",
     only: str = "",
+    numbers: Collection[str] | None = None,
 ) -> dict[tuple[str, str], InvoiceRow]:
     """The invoices of the documents of a status up to `date_to`, by (kind, number), in
     the order of their first posting; `only` — IN_PERIOD (a posting from `date_from`) or
-    UNPAID (a balance), chosen in SQL. What each posting counts as is worked out in SQL
-    too, by its pair of accounts (`_pairs`); here the postings are only added up."""
-    pairs = _pairs(conn, company_id)
+    UNPAID (a balance), chosen in SQL; `numbers` — only these (each whole). What
+    each posting counts as is worked out in SQL too, by its pair of accounts (`_pairs`);
+    here the postings are only added up."""
+    if numbers is not None and not numbers:
+        return {}
+    few = numbers is not None and len(numbers) <= _MANY
+    chosen, named = _numbers_sql(numbers) if few and numbers else ("", {})
+    pairs = _pairs(conn, company_id, numbers if few else None)
     if not pairs:
         return {}
-    sql = _gathered_sql(pairs, only)
+    sql = _gathered_sql(pairs, chosen or (_CHOSEN[only] if only else ""))
     rows: dict[tuple[str, str], InvoiceRow] = {}
-    for p in conn.execute(sql, {**params, "status": status}):
+    for p in conn.execute(sql, {**params, "status": status, **named}):
+        if numbers is not None and not few and p["invoice"] not in numbers:
+            continue
         row = rows.get((p["kind"], p["invoice"]))
         if row is None:
             row = rows[(p["kind"], p["invoice"])] = InvoiceRow(
@@ -89,19 +97,23 @@ def gathered_invoices(
     return rows
 
 
-def _pairs(conn: Connection, company_id: int) -> str:
+def _pairs(conn: Connection, company_id: int, numbers: Collection[str] | None = None) -> str:
     """`VALUES` of every (debit, credit) pair of accounts posted with an invoice: whether
     each side is a settlement turnover, the position of its counterparty and contract (0:
     none, or no turnover), whether the posting is ƏDV, a deposit payment (D41, D120). A
     payment marked «ƏDV» — from a current account to the supplier's deposit (D145) — pays the
-    ƏDV as one from the deposit account does: `_LINES` counts it by its mark."""
+    ƏDV as one from the deposit account does: `_LINES` counts it by its mark. `numbers` —
+    of these invoices only (a few, not the whole history)."""
     accounts = invoice_accounts(conn, company_id)
     found = []
-    for p in conn.execute(
-        "SELECT DISTINCT debit_account_id, credit_account_id FROM postings "
-        "WHERE company_id = ? AND invoice IS NOT NULL",
-        (company_id,),
-    ):
+    named = {f"of_{n}": number for n, number in enumerate(sorted(numbers or ()))}
+    marks = ", ".join(":" + key for key in named)
+    sql = "SELECT DISTINCT debit_account_id, credit_account_id FROM postings " + (
+        f"WHERE company_id = :company_id AND invoice IN ({marks})"
+        if named
+        else "WHERE company_id = :company_id AND invoice IS NOT NULL"
+    )
+    for p in conn.execute(sql, {"company_id": company_id, **named}):
         debit, credit = accounts[p[0]], accounts[p[1]]
         turns = turnover_sides(debit, credit)
         sides = [
@@ -153,16 +165,78 @@ _CHOSEN = {
 }
 
 
-def _gathered_sql(pairs: str, only: str) -> str:
-    """The postings of the invoices asked for, in order (`gathered_invoices`)."""
+def party_invoices(conn: Connection, company_id: int, parties: Collection[int]) -> set[str]:
+    """The numbers of the postings that carry one of `parties` on a side whose account has
+    the counterparty directory (in any of its places): the invoices that can be theirs."""
+    return {number for number, _ in _party_rows(conn, company_id, parties)}
+
+
+def _party_rows(
+    conn: Connection, company_id: int, parties: Collection[int] | None
+) -> set[tuple[str, int]]:
+    """(number, element) of the postings `party_invoices` reads; `parties` None — of all."""
+    accounts = [i for i, a in invoice_accounts(conn, company_id).items() if a.partner_at]
+    if not accounts or (parties is not None and not parties):
+        return set()
+    marks = ", ".join(str(i) for i in accounts)
+    who = ", ".join(str(int(i)) for i in sorted(parties or ()))
+    branches = []
+    for side, prefix in (("debit", "dt"), ("credit", "ct")):
+        places = " OR ".join(f"p.{prefix}_sc{i} IN ({who})" for i in (1, 2, 3))
+        branches.append(
+            f"SELECT p.invoice, p.{prefix}_sc1, p.{prefix}_sc2, p.{prefix}_sc3 FROM postings p "
+            "WHERE p.company_id = :c AND p.invoice IS NOT NULL "
+            f"AND p.{side}_account_id IN ({marks})"
+            + (f" AND ({places})" if parties is not None else "")
+        )
+    found = set()
+    for r in conn.execute(" UNION ".join(branches), {"c": company_id}):
+        found |= {(r[0], v) for v in r[1:] if v is not None and (parties is None or v in parties)}
+    return found
+
+
+class PartyNumbers:
+    """`party_invoices` of any counterparty, all read at once on the first question: an
+    import asks for each line of a statement. The import writes payments only — no
+    counterparty gets a number of its own meanwhile."""
+
+    def __init__(self, conn: Connection, company_id: int) -> None:
+        self.conn, self.company_id = conn, company_id
+        self._of: dict[int, set[str]] | None = None
+
+    def of(self, parties: Collection[int]) -> set[str]:
+        if self._of is None:
+            self._of = {}
+            for number, who in _party_rows(self.conn, self.company_id, None):
+                self._of.setdefault(who, set()).add(number)
+        return {n for who in parties for n in self._of.get(who, ())}
+
+
+# `gathered_invoices(numbers=…)` asks for so many numbers at most, else reads them all
+_MANY = 5000
+
+
+def _numbers_sql(numbers: Collection[str]) -> tuple[str, dict[str, str]]:
+    """The `chosen` query of these numbers, and its parameters."""
+    named = {f"of_{n}": number for n, number in enumerate(sorted(numbers))}
+    return (
+        "SELECT DISTINCT COALESCE(p.invoice_kind, '') AS kind, p.invoice FROM postings p "
+        "WHERE p.company_id = :company_id "
+        f"AND p.invoice IN ({', '.join(':' + key for key in named)})"
+    ), named
+
+
+def _gathered_sql(pairs: str, chosen: str) -> str:
+    """The postings of the invoices asked for (`chosen` — the query of their kind and
+    number; "" — all), in order (`gathered_invoices`)."""
     head = f"""
 WITH {_STATUS_DOCS_CTE},
 pairs (debit_id, credit_id, dt_turn, dt_partner, dt_contract,
        ct_turn, ct_partner, ct_contract, vat, deposit) AS (
     VALUES {pairs}
 )"""
-    if only:
-        head += f",\nchosen AS ({_CHOSEN[only]}\n)"
+    if chosen:
+        head += f",\nchosen AS ({chosen}\n)"
         lines = _LINES.format(
             source="chosen c CROSS JOIN postings p",
             chosen="\n      AND p.invoice = c.invoice AND COALESCE(p.invoice_kind, '') = c.kind",
@@ -191,6 +265,7 @@ def open_invoices(
     payable: bool,
     on_date: date | str,
     layers: Sequence[str] = COMMON,
+    numbers_of: PartyNumbers | None = None,
 ) -> list[OpenInvoice]:
     """E-qaimə of the counterparty not yet settled on the day, oldest first: what is owed
     to it (`payable`, a purchase: Kt balance) or what it owes (a sale: Dt balance).
@@ -199,7 +274,8 @@ def open_invoices(
     from a draft (journal, purchase or sale — an imported one not posted yet), else from
     what the portal showed (an e-qaimə not entered at all). The posted payments on its
     number are taken off. The counterparty is known by its VÖEN as well: a second element
-    of the directory with the same VÖEN is the same firm."""
+    of the directory with the same VÖEN is the same firm. `numbers_of` — the numbers of the
+    counterparties read once for many (`PartyNumbers`)."""
     params = book_params(conn, company_id, on_date, on_date, layers)
     parties, tin = same_firm(conn, company_id, counterparty_id)
 
@@ -209,7 +285,17 @@ def open_invoices(
     def settled(row: InvoiceRow) -> int:  # what was paid on it
         return row.debit if payable else row.credit
 
-    posted = {n: r for (k, n), r in gathered_invoices(conn, company_id, params).items() if k == ""}
+    # the books read only for the numbers that can be the counterparty's: its postings',
+    # its drafts', the portal's for its VÖEN — each number whole, whoever else it names
+    trade = _trade_drafts(conn, company_id, params["date_to"], payable, parties)
+    portal = _portal(conn, company_id, params["date_to"], payable, tin)
+    if numbers_of is not None:
+        numbers = numbers_of.of(parties)
+    else:
+        numbers = party_invoices(conn, company_id, parties)
+    numbers |= {n for n, *_, whose, _ in (*trade, *portal) if whose}
+    gathered = gathered_invoices(conn, company_id, params, numbers=numbers)
+    posted = {n: r for (k, n), r in gathered.items() if k == ""}
     paid = {n: settled(r) for n, r in posted.items()}
     deposit = {n: r.deposit for n, r in posted.items()}
     known = {n for n, r in posted.items() if accrued(r)}
@@ -226,11 +312,13 @@ def open_invoices(
     ]
     others: list[tuple[str, str, int, int, bool, str]] = [  # number, date, owed, ƏDV, whose
         (n, r.doc_date, accrued(r), r.vat, bool(parties & set(r.counterparties)), DRAFT)
-        for (k, n), r in gathered_invoices(conn, company_id, params, "draft").items()
+        for (k, n), r in gathered_invoices(
+            conn, company_id, params, "draft", numbers=numbers
+        ).items()
         if k == "" and accrued(r)
     ]
-    others += _trade_drafts(conn, company_id, params["date_to"], payable, parties)
-    others += _portal(conn, company_id, params["date_to"], payable, tin)
+    others += trade
+    others += portal
     for number, doc_date, owed, vat, whose, source in others:
         if number in known:  # the books, or a source before this one, know it already
             continue

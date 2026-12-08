@@ -53,12 +53,13 @@ def book_invoices(
     if not pairs:
         return {}
     params = book_params(conn, company_id, "0001-01-01", "9999-12-31", layers) | {"kind": kind}
-    chosen = ""
-    if period is not None:
+    source, chosen = "postings p", ""
+    if period is not None:  # the numbers of the period first, then their postings by number
         params |= {"first": period[0], "last": period[1]}
-        chosen = """
-          AND p.invoice IN (
-            SELECT q.invoice FROM postings q CROSS JOIN docs e
+        source = "chosen c CROSS JOIN postings p"
+        chosen = """,
+        chosen AS (
+            SELECT DISTINCT q.invoice FROM postings q CROSS JOIN docs e
             WHERE e.id = q.document_id AND q.company_id = :company_id
               AND q.invoice IS NOT NULL AND e.doc_date BETWEEN :first AND :last)"""
     who = "CASE r.partner " + " ".join(
@@ -70,13 +71,13 @@ def book_invoices(
     for p in conn.execute(
         f"""
         WITH {_DOCS},
-        pairs (debit_id, credit_id, accrual, vat, partner) AS (VALUES {pairs})
+        pairs (debit_id, credit_id, accrual, vat, partner) AS (VALUES {pairs}){chosen}
         SELECT p.invoice, p.document_id, docs.doc_date, docs.number, {who} END AS who,
                SUM(r.accrual * p.amount) AS total, SUM(r.vat * p.amount) AS vat
-        FROM postings p CROSS JOIN docs
+        FROM {source} CROSS JOIN docs
         JOIN pairs r ON r.debit_id = p.debit_account_id AND r.credit_id = p.credit_account_id
         WHERE docs.id = p.document_id AND p.company_id = :company_id AND p.invoice IS NOT NULL
-          AND COALESCE(p.invoice_kind, '') = :kind{chosen}
+          AND COALESCE(p.invoice_kind, '') = :kind{" AND p.invoice = c.invoice" if chosen else ""}
         GROUP BY p.invoice, p.document_id, docs.doc_date, docs.number, {who} END
         ORDER BY docs.doc_date, docs.number, MIN(p.line_no)
         """,

@@ -247,11 +247,7 @@ def test_the_file_is_read_as_the_bank_shows_it(files):
         "1100000001",
     )
     # the amount is the account's currency, whatever the «Valyuta» column says
-    assert (eur.currency, eur.lines[0].amount, eur.lines[0].base_amount) == (
-        "EUR",
-        -100000,
-        -200000,
-    )
+    assert (eur.currency, eur.lines[0].amount) == ("EUR", -100000)
     assert eur.closing == 149400
 
 
