@@ -29,7 +29,9 @@ class AccountTypeCommands(LedgerBase):
             acc = self._account(company_id, account)
             self._check_class(account_label(acc), account_class)
             old = acc["account_class"]
-            ids = self._with_followers(company_id, acc["id"], "account_class IS ?", (old,))
+            ids = self._with_followers(
+                company_id, acc["id"], "account_class IS NOT DISTINCT FROM ?", (old,)
+            )
             # one statement: the file refuses a type of another class even for a moment (0057)
             self.conn.executemany(
                 "UPDATE accounts SET account_class = ?, "
@@ -75,7 +77,10 @@ class AccountTypeCommands(LedgerBase):
             account_class = self._class_of_type(label, account_type, None) or acc["account_class"]
             old = (acc["account_type"], acc["account_class"])
             ids = self._with_followers(
-                company_id, acc["id"], "account_type IS ? AND account_class IS ?", old
+                company_id,
+                acc["id"],
+                "account_type IS NOT DISTINCT FROM ? AND account_class IS NOT DISTINCT FROM ?",
+                old,
             )
             self.conn.executemany(
                 "UPDATE accounts SET account_type = ?, account_class = ? "

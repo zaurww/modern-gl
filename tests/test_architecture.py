@@ -178,7 +178,7 @@ SQLITE_ONLY = re.compile(
     r"\b(GROUP_CONCAT|INSERT\s+OR|REPLACE\s+INTO|PRAGMA|sqlite_master|rowid|lastrowid|"
     r"executescript|iif|instr|ifnull|julianday|typeof|total_changes)\b|"
     r"COLLATE\s+NOCASE|\b(date|datetime|strftime)\('|"
-    r"\bIS\s+NOT\s+\?",  # PostgreSQL: IS DISTINCT FROM ?
+    r"\bIS\s+(NOT\s+)?\?",  # PostgreSQL: IS [NOT] DISTINCT FROM ?
     re.IGNORECASE,
 )
 

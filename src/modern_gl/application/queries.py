@@ -144,7 +144,8 @@ def list_documents(
         WHERE d.company_id = :company_id
           AND (:date_from IS NULL OR d.doc_date >= :date_from)
           AND (:date_to IS NULL OR d.doc_date <= :date_to)
-        GROUP BY d.id
+        -- every selected column, as PostgreSQL wants (one reversal per document: UNIQUE)
+        GROUP BY d.id, d.number, d.doc_date, d.memo, l.code, d.status, o.number, r.number
         ORDER BY d.doc_date, d.number
         """,
         {"company_id": company_id, "date_from": date_from, "date_to": date_to},
@@ -517,7 +518,7 @@ def remembered_sale_subconto(
                ? IN (l.offset_sc1, l.offset_sc2, l.offset_sc3) AS same_party
         FROM inventory_lines l JOIN inventory_documents d ON d.id = l.document_id
         WHERE l.company_id = ? AND d.doc_type = 'sale' AND d.id IS DISTINCT FROM ?
-          AND l.item_id IS ? AND (l.item_id IS NOT NULL OR l.memo <> '')
+          AND l.item_id IS NOT DISTINCT FROM ? AND (l.item_id IS NOT NULL OR l.memo <> '')
           AND COALESCE(l.cost_sc1, l.cost_sc2, l.cost_sc3) IS NOT NULL
         ORDER BY d.doc_date DESC, d.id DESC, l.line_no
         """,

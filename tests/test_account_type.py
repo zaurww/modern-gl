@@ -103,6 +103,17 @@ def test_set_type_changes_class_and_follows_to_subaccounts(ledger, conn):
     assert log["action"] == "set_type"
 
 
+def test_subaccounts_without_a_type_follow_a_group_without_one(ledger, conn):
+    """«Same type» includes «both without one» (IS NOT DISTINCT FROM, D77: not `IS ?`)."""
+    cid = ledger.create_company("Типы")
+    ledger.add_account(cid, "76", "Разные", is_group=True)
+    ledger.add_account(cid, "76.1", "Страхование", parent="76")
+    before = kinds(conn, cid)
+    assert before["76"][0] is None and before["76.1"] == before["76"]
+    ledger.set_account_type(cid, "76", "other_receivable")
+    assert kinds(conn, cid)["76.1"] == ("other_receivable", "asset")
+
+
 def test_vat_deposit_type(ledger, conn):
     """ƏDV depozit hesabı (D41): an asset of its own type, not a bank account."""
     cid = ledger.create_company("Типы")
