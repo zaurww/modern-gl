@@ -160,12 +160,16 @@ def act_partners(
             FROM postings p CROSS JOIN docs
             JOIN settlement s ON s.id = p.credit_account_id
             WHERE docs.id = p.document_id AND p.company_id = :company_id
+        ),
+        -- each element's sum first, then its name: a join per side would read the
+        -- directory once per posting
+        totals AS (
+            SELECT value_id, SUM(debit) - SUM(credit) AS closing FROM sides GROUP BY value_id
         )
-        SELECT v.id, v.name, SUM(s.debit) - SUM(s.credit) AS closing
-        FROM sides s
-        JOIN subconto_values v ON v.company_id = :company_id AND v.id = s.value_id
+        SELECT v.id, v.name, t.closing
+        FROM totals t
+        JOIN subconto_values v ON v.company_id = :company_id AND v.id = t.value_id
         WHERE v.kind_id = :kind
-        GROUP BY v.id, v.name
         ORDER BY v.name
         """,
         params,
