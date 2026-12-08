@@ -96,7 +96,7 @@ class Site:
             case ["split"]:
                 return api.osv_split(view, query)
             case ["card"] if query.get("account"):
-                return api.account_card(view, query["account"])
+                return api.account_card(view, query["account"], query.get("subconto", ""))
             case ["journal"]:
                 return api.journal(view)
             case ["doc", number] if number.isdecimal():

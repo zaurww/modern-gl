@@ -28,6 +28,7 @@ export type CardLine = Pair & {
 export type AccountCard = Answer & {
   card: {
     account: string;
+    subconto_names?: string[]; // the card of one counterparty (contract)
     opening_balance: string;
     closing_balance: string;
     lines: CardLine[];
@@ -71,7 +72,16 @@ export type Document = Answer & {
 export type Kind = { kind: string; name: string };
 export type StepValue = number | string | null;
 export type Step = [string, StepValue];
-export type SplitRow = Sums & { kind: string; value: StepValue; code: string; name: string; kinds: Kind[] };
+/** What the card of a split row is opened for: the counterparty (contract), a month's dates. */
+export type CardOf = { subconto: (number | null)[]; from: string; to: string };
+export type SplitRow = Sums & {
+  kind: string;
+  value: StepValue;
+  code: string;
+  name: string;
+  kinds: Kind[];
+  card: CardOf;
+};
 export type Split = { account: string; steps: Step[]; by: string; rows: SplitRow[]; left_out: number };
 
 /** The rows under a row of the trial balance: `/api/c/<company>/split`. */

@@ -14,6 +14,7 @@ from modern_gl.application import queries
 from modern_gl.application.books import BOOKS
 from modern_gl.application.catalog import Catalog
 from modern_gl.domain.accounts import is_current
+from modern_gl.domain.dates import month_days
 from modern_gl.domain.errors import NotFoundError, ValidationError
 from modern_gl.domain.money import format_minor
 from modern_gl.i18n import fold, tr
@@ -21,6 +22,7 @@ from modern_gl.infrastructure.db import Connection
 from modern_gl.reporting import invoices as invoice_reports
 from modern_gl.reporting import reports
 from modern_gl.reporting.report_common import Turnovers
+from modern_gl.reporting.reports.subconto import value_names
 
 LIMIT = 500
 
@@ -159,11 +161,29 @@ def osv_split(
                 "name": r.name,
                 **_turnovers(r),
                 "kinds": split_kinds(cat, account, date_from, date_to, (*steps, (by, r.value))),
+                "card": _card_of((*steps, (by, r.value)), date_from, date_to),
             }
             for r in shown
         ],
         "left_out": left_out,
     }
+
+
+def _value_names(conn: Connection, company_id: int, values: tuple[int | None, ...]) -> list[str]:
+    names = value_names(conn, company_id, set(values))
+    if any(v is not None and v not in names for v in values):
+        raise NotFoundError(tr("элемент справочника не найден"))
+    return [tr("<не указано>") if v is None else names[v] for v in values]
+
+
+def _card_of(steps: tuple[reports.Step, ...], date_from: str, date_to: str) -> dict:
+    """What the card of a split row is opened for: its counterparty (contract) and,
+    for a month row, that month within the period (as the program's double click)."""
+    month = reports.months_of(steps)
+    if month:
+        first, last = month_days(int(month[:4]), int(month[5:7]))
+        date_from, date_to = max(date_from, first.isoformat()), min(date_to, last.isoformat())
+    return {"subconto": list(reports.subconto_of(steps)), "from": date_from, "to": date_to}
 
 
 def account_card(
@@ -173,11 +193,17 @@ def account_card(
     date_from: str,
     date_to: str,
     book: str = "common",
+    subconto: tuple[int | None, ...] = (),
 ) -> dict:
-    card = reports.account_card(conn, company_id, account, date_from, date_to, _layers(book))
+    """`subconto` — the card of one counterparty (contract): the values from the first
+    position on, None — «не указано» (D190); their names come as `subconto_names`."""
+    card = reports.account_card(
+        conn, company_id, account, date_from, date_to, _layers(book), subconto
+    )
     lines, left_out = _cut(card.lines)
     return {
         "account": account,
+        **({"subconto_names": _value_names(conn, company_id, subconto)} if subconto else {}),
         "period": [date_from, date_to],
         "opening_balance": money(card.opening),
         "lines": [

@@ -47,6 +47,7 @@ def labels() -> dict[str, str]:
         "expand": tr("Развернуть"),
         "collapse": tr("Свернуть"),
         "splitBy": tr("развернуть по…"),
+        "wholeAccount": tr("Весь счёт"),
         "leftOut": tr("Ещё {n} строк не показано — выберите период короче", n="{n}"),
     }
 
@@ -109,11 +110,37 @@ def steps_of(text: str) -> tuple[Step, ...]:
     return tuple(steps)
 
 
-def account_card(view: View, account: str) -> str:
+def account_card(view: View, account: str, subconto: str = "") -> str:
     card = answers.account_card(
-        view.conn, view.company_id, account, view.date_from, view.date_to, view.book
+        view.conn,
+        view.company_id,
+        account,
+        view.date_from,
+        view.date_to,
+        view.book,
+        subconto_values(subconto),
     )
     return _page(view, card=card)
+
+
+def subconto_values(text: str) -> tuple[int | None, ...]:
+    """The card's filter of the address: JSON [id or null, …] from the first position on."""
+    try:
+        items = json.loads(text or "[]")
+    except json.JSONDecodeError:
+        items = None
+    if not isinstance(items, list) or len(items) > len(SUBCONTO_KINDS):
+        raise ValueError(tr("Неверный отбор в адресе"))
+    values: list[int | None] = []
+    for item in items:
+        match item:
+            case bool():
+                raise ValueError(tr("Неверный отбор в адресе"))
+            case int() | None:
+                values.append(item)
+            case _:
+                raise ValueError(tr("Неверный отбор в адресе"))
+    return tuple(values)
 
 
 def problem(message: str) -> str:

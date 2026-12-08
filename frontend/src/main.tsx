@@ -1,7 +1,7 @@
 /** The pages of a company in React (D258): the server answers their figures at `/api`. */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { AccountCardTable } from "./AccountCard.tsx";
+import { AccountCardTable, WholeAccount } from "./AccountCard.tsx";
 import { pageOf } from "./address.ts";
 import type { AccountCard, Document, Journal, TrialBalance } from "./api.ts";
 import { DocumentTable } from "./Document.tsx";
@@ -15,7 +15,8 @@ function Page({ company, page, rest }: { company: string; page: string; rest: st
       const account = new URLSearchParams(location.search).get("account") ?? "";
       return (
         <Report<AccountCard> company={company} page="card" current="osv" bar="period"
-          title={(d) => `${d.labels.card} ${account}`}>
+          title={(d) => [`${d.labels.card} ${account}`, ...(d.card.subconto_names ?? [])].join(" · ")}
+          barExtra={(d, tools) => <WholeAccount data={d} tools={tools} />}>
           {(d) => <AccountCardTable data={d} />}
         </Report>
       );

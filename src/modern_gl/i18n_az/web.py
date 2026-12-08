@@ -15,4 +15,6 @@ AZ = {
         "Daha {n} sətir göstərilməyib — daha qısa dövr seçin"
     ),
     "Неверный разворот в адресе": "Ünvanda açılış səhvdir",
+    "Неверный отбор в адресе": "Ünvanda seçim səhvdir",
+    "Весь счёт": "Bütün hesab",
 }

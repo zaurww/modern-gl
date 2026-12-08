@@ -170,6 +170,49 @@ def test_osv_split_by_months_carries_the_balance(site):
     assert _figures(rows[11]) == ["0.00", "700.00", "0.00", "0.00", "0.00", "700.00"]
 
 
+def _card(site, query):
+    reply = site.answer(f"/api/c/Alfa/card?account=531&{query}")
+    assert (reply.status, reply.kind) == (200, JSON), reply.body
+    return json.loads(reply.body)["card"]
+
+
+def test_a_split_row_opens_the_card_of_its_counterparty(site):
+    """Hand, February: B — nothing before, Ct 500 on 02-03, closing Ct 500; A — Ct 200
+    from January, nothing in February. Their cards add up to the card of 531."""
+    rows = {r["name"]: r for r in _split(site, f"account=531&{FEBRUARY}")["rows"]}
+    b, a = rows["Поставщик B"], rows["Поставщик A"]
+    assert b["card"] == {"subconto": [b["value"]], "from": "2026-02-01", "to": "2026-02-28"}
+    card_b = _card(site, f"{FEBRUARY}&subconto={quote(json.dumps(b['card']['subconto']))}")
+    assert card_b["subconto_names"] == ["Поставщик B"]
+    assert (card_b["opening_balance"], card_b["closing_balance"]) == ("0.00", "-500.00")
+    assert [line["credit"] for line in card_b["lines"]] == ["500.00"]
+    card_a = _card(site, f"{FEBRUARY}&subconto={quote(json.dumps([a['value']]))}")
+    assert (card_a["opening_balance"], card_a["lines"], card_a["closing_balance"]) == (
+        "-200.00",
+        [],
+        "-200.00",
+    )
+    steps = quote(json.dumps([["sc1", b["value"]]]))
+    under = _split(site, f"account=531&steps={steps}&by=corr&{FEBRUARY}")["rows"]
+    assert under[0]["card"]["subconto"] == [b["value"]]  # a corr row: still B's card
+
+
+def test_a_month_row_opens_the_card_of_that_month(site):
+    january = _split(site, "account=531&by=month&from=2026-01-01&to=2026-12-31")["rows"][0]
+    assert january["card"] == {"subconto": [], "from": "2026-01-01", "to": "2026-01-31"}
+    assert "subconto_names" not in _card(site, "from=2026-01-01&to=2026-01-31")
+
+
+@pytest.mark.parametrize(
+    ("subconto", "status"),
+    [("zz", 400), ('["x"]', 400), ("[true]", 400), ("[1, 2, 3, 4]", 400), ("[999999]", 404)],
+)
+def test_a_wrong_card_filter_is_explained(site, subconto, status):
+    reply = site.answer(f"/api/c/Alfa/card?account=531&subconto={quote(subconto)}")
+    assert (reply.status, reply.kind) == (status, JSON)
+    assert json.loads(reply.body)["error"]
+
+
 @pytest.mark.parametrize(
     ("query", "status"),
     [

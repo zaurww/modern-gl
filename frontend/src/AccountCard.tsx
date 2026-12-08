@@ -2,6 +2,7 @@
 import { amount } from "./amount.ts";
 import { companyPath } from "./address.ts";
 import type { AccountCard as Data, CardLine } from "./api.ts";
+import type { Tools } from "./Report.tsx";
 
 const Num = ({ value }: { value: string }) => <td className="num">{amount(value)}</td>;
 
@@ -47,5 +48,16 @@ export function AccountCardTable({ data }: { data: Data }) {
       </div>
       {card.left_out > 0 && <p className="note">{labels.leftOut.replace("{n}", String(card.left_out))}</p>}
     </>
+  );
+}
+
+/** The card of one counterparty: the way back to the whole account, the period kept. */
+export function WholeAccount({ data, tools }: { data: Data; tools: Tools }) {
+  if (!data.card.subconto_names) return null;
+  const whole = tools.address({ subconto: "" });
+  return (
+    <a className="step" href={whole} onClick={(e) => { e.preventDefault(); tools.go(whole); }}>
+      {data.labels.wholeAccount}
+    </a>
   );
 }

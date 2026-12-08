@@ -3,7 +3,7 @@
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import { amount } from "./amount.ts";
 import { companyPath } from "./address.ts";
-import type { Kind, Labels, Row, Sums, TrialBalance as Data } from "./api.ts";
+import type { CardOf, Kind, Labels, Row, Sums, TrialBalance as Data } from "./api.ts";
 import { keyOf, nodeOf, read, readKey, type Node, type Read } from "./osvTree.ts";
 
 const PARTS = ["opening", "turnover", "closing"] as const;
@@ -115,13 +115,21 @@ function Under({ data, tree, node, by, level }: { data: Data; tree: Tree; node: 
     <>
       {found.rows.map((row) => {
         const child = { account: node.account, steps: [...node.steps, [by, row.value]] } as Node;
-        const label = [row.code, row.name].filter(Boolean).join(" ");
+        const text = [row.code, row.name].filter(Boolean).join(" ");
+        const label = <a href={cardOf(data, node.account, row.card)}>{text}</a>;
         return <Line key={keyOf(child)} data={data} tree={tree} node={child} level={level}
           label={label} sums={row} kinds={row.kinds} css="split" />;
       })}
       {found.left_out > 0 && note(data.labels.leftOut.replace("{n}", String(found.left_out)))}
     </>
   );
+}
+
+/** The card of a split row: of its counterparty (contract), in its month. */
+function cardOf(data: Data, account: string, card: CardOf): string {
+  const query: Record<string, string> = { account, from: card.from, to: card.to, book: data.period.book };
+  if (card.subconto.length) query.subconto = JSON.stringify(card.subconto);
+  return companyPath(data.company, "card", query);
 }
 
 function AccountLine({ data, tree, row }: { data: Data; tree: Tree; row: Row }) {
