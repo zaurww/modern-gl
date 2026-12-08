@@ -17,7 +17,7 @@ from datetime import date
 
 from modern_gl.application.book_invoices import BookInvoice, book_invoices
 from modern_gl.application.books import COMMON
-from modern_gl.application.invoices import firm_of
+from modern_gl.application.counterparties import firm_of
 from modern_gl.application.vat.facts import InvoiceFacts, Payment, numbered_facts
 from modern_gl.application.vat.sales import SaleFacts, party_money
 from modern_gl.domain.dates import iso_date

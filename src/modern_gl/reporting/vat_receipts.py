@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from modern_gl.application.book_invoices import BookInvoice, book_invoices
-from modern_gl.application.invoices import firm_of
+from modern_gl.application.counterparties import firm_of
 from modern_gl.application.vat import (
     SaleFacts,
     liability_events,

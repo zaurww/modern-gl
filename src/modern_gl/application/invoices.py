@@ -69,7 +69,7 @@ def gathered_invoices(
         return {}
     few = numbers is not None and len(numbers) <= _MANY
     chosen, named = _numbers_sql(numbers) if few and numbers else ("", {})
-    pairs = _pairs(conn, company_id, chosen, named)
+    pairs = _pairs(conn, company_id, numbers if few else None)
     if not pairs:
         return {}
     sql = _gathered_sql(pairs, chosen or (_CHOSEN[only] if only else ""))
@@ -97,24 +97,23 @@ def gathered_invoices(
     return rows
 
 
-def _pairs(conn: Connection, company_id: int, chosen: str = "", numbers: dict | None = None) -> str:
+def _pairs(conn: Connection, company_id: int, numbers: Collection[str] | None = None) -> str:
     """`VALUES` of every (debit, credit) pair of accounts posted with an invoice: whether
     each side is a settlement turnover, the position of its counterparty and contract (0:
     none, or no turnover), whether the posting is ƏDV, a deposit payment (D41, D120). A
     payment marked «ƏDV» — from a current account to the supplier's deposit (D145) — pays the
-    ƏDV as one from the deposit account does: `_LINES` counts it by its mark. `chosen` —
-    of the invoices of that query only (a few numbers, not the whole history)."""
+    ƏDV as one from the deposit account does: `_LINES` counts it by its mark. `numbers` —
+    of these invoices only (a few, not the whole history)."""
     accounts = invoice_accounts(conn, company_id)
     found = []
-    sql = (
-        f"WITH chosen AS ({chosen}) SELECT DISTINCT p.debit_account_id, p.credit_account_id "
-        "FROM chosen c CROSS JOIN postings p WHERE p.company_id = :company_id "
-        "AND p.invoice = c.invoice AND COALESCE(p.invoice_kind, '') = c.kind"
-        if chosen
-        else "SELECT DISTINCT debit_account_id, credit_account_id FROM postings "
-        "WHERE company_id = :company_id AND invoice IS NOT NULL"
+    named = {f"of_{n}": number for n, number in enumerate(sorted(numbers or ()))}
+    marks = ", ".join(":" + key for key in named)
+    sql = "SELECT DISTINCT debit_account_id, credit_account_id FROM postings " + (
+        f"WHERE company_id = :company_id AND invoice IN ({marks})"
+        if named
+        else "WHERE company_id = :company_id AND invoice IS NOT NULL"
     )
-    for p in conn.execute(sql, {"company_id": company_id, **(numbers or {})}):
+    for p in conn.execute(sql, {"company_id": company_id, **named}):
         debit, credit = accounts[p[0]], accounts[p[1]]
         turns = turnover_sides(debit, credit)
         sides = [
@@ -379,22 +378,6 @@ def same_firm(conn: Connection, company_id: int, counterparty_id: int) -> tuple[
         (company_id, row["kind_id"], row["tin"]),
     )
     return {counterparty_id, *(r["id"] for r in same)}, row["tin"]
-
-
-def firm_of(conn: Connection, company_id: int) -> dict[int, int]:
-    """Counterparty -> the first element with its VÖEN: one firm, however many elements
-    (`same_firm` for all at once). A counterparty without a VÖEN is not in it."""
-    first: dict[str, int] = {}
-    found: dict[int, int] = {}
-    for r in conn.execute(
-        "SELECT v.id, v.tax_id FROM subconto_values v "
-        "JOIN subconto_kinds k ON k.company_id = v.company_id AND k.id = v.kind_id "
-        "AND k.code = 'counterparty' "
-        "WHERE v.company_id = ? AND v.tax_id IS NOT NULL AND v.tax_id <> '' ORDER BY v.id",
-        (company_id,),
-    ):
-        found[r["id"]] = first.setdefault(r["tax_id"], r["id"])
-    return found
 
 
 def _trade_drafts(
