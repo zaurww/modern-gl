@@ -84,6 +84,7 @@ class MainWindow(QMainWindow):
         """The parts hear each other; the keys of the whole window."""
         self.company.opened.connect(self._show_company)
         self.company.closing.connect(self.page_stack.drop)
+        self.company.closing.connect(self.toast.forget_undo)  # its file is closing
         self.company.none_left.connect(self._show_no_company)
         self.page_stack.place_wanted.connect(self.nav.go)
         self.page_stack.unpin_wanted.connect(self.reports.unpin)
@@ -345,7 +346,10 @@ class MainWindow(QMainWindow):
         )
 
     def notify(self, message: str, undo: Callable[[], None] | None = None) -> None:
-        self.toast.show_message(message, None if undo is None else lambda: self._undo(undo))
+        session = self.company.session  # the undo is of this company's file
+        self.toast.show_message(
+            message, None if undo is None else lambda: self._undo(undo, session)
+        )
 
     def progress(self, text: str, done: int, total: int) -> None:
         """A long job's progress at the bottom of the window; `total` 0 — it ended."""
@@ -354,8 +358,11 @@ class MainWindow(QMainWindow):
         else:
             self.toast.end_progress()
 
-    def _undo(self, undo: Callable[[], None]) -> None:
-        """«Undo» on the toast: done, then the page shown reads it again."""
+    def _undo(self, undo: Callable[[], None], session: Session | None) -> None:
+        """«Undo» on the toast: done, then the page shown reads it again. The company it
+        was made in closed since: nothing is undone (its file is closed)."""
+        if session is None or session.closed:
+            return
         try:
             undo()
         except LedgerError as e:
