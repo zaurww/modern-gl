@@ -6,7 +6,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from datetime import date
 
-from modern_gl.application.books import COMMON, book_params
+from modern_gl.application.books import COMMON, book_params, legs_cte
 from modern_gl.domain.accounts import wrong_side
 from modern_gl.infrastructure.db import Connection, Row
 from modern_gl.reporting.report_common import (
@@ -51,25 +51,15 @@ def trial_balance(
 
 
 def _moves_by_account(conn: Connection, params: dict) -> dict[int, list[Row]]:
-    """Opening balance and turnovers of each account per its subconto values (sc0…sc2)."""
+    """Opening balance and turnovers of each account per its subconto values (sc1…sc3)."""
     raw = conn.execute(
         f"""
-        WITH {_DOCS_CTE},
-        moves AS (
-            SELECT docs.doc_date, p.debit_account_id AS account_id,
-                   p.dt_sc1 AS sc0, p.dt_sc2 AS sc1, p.dt_sc3 AS sc2, p.amount AS dt, 0 AS ct
-            FROM postings p CROSS JOIN docs
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-            UNION ALL
-            SELECT docs.doc_date, p.credit_account_id, p.ct_sc1, p.ct_sc2, p.ct_sc3, 0, p.amount
-            FROM postings p CROSS JOIN docs
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-        )
-        SELECT account_id, sc0, sc1, sc2,
+        WITH {_DOCS_CTE}, {legs_cte("doc_date, account_id, sc1, sc2, sc3, dt, ct")}
+        SELECT account_id, sc1, sc2, sc3,
                SUM(CASE WHEN doc_date <  :date_from THEN dt - ct ELSE 0 END) AS opening,
                SUM(CASE WHEN doc_date >= :date_from THEN dt ELSE 0 END)      AS dt,
                SUM(CASE WHEN doc_date >= :date_from THEN ct ELSE 0 END)      AS ct
-        FROM moves GROUP BY account_id, sc0, sc1, sc2
+        FROM legs GROUP BY account_id, sc1, sc2, sc3
         """,
         params,
     ).fetchall()
@@ -97,7 +87,7 @@ def _account_turnovers(
         levels = next((i - 1 for i in (1, 2, 3) if acc[f"sc{i}_kind_id"] is None), 3)
         sums: Sums = defaultdict(lambda: [0, 0, 0])
         for part in parts:
-            add_up(sums, tuple(part[f"sc{n}"] for n in range(levels)), part)
+            add_up(sums, tuple(part[f"sc{n}"] for n in range(1, levels + 1)), part)
         if acc["two_sided"] and levels:
             t = Turnovers()
             for path, (opening, dt, ct) in sums.items():
@@ -149,34 +139,25 @@ def _osv_rows(
     return rows, total
 
 
+_CURRENCY_LEGS = "doc_date, account_id, currency_id, sc1, sc2, sc3, cur_dt, cur_ct"
+
+
 def _currency_moves(conn: Connection, params: dict) -> list[Row]:
     """Opening and turnovers of currency accounts in each currency (in that currency, only
     sides on a currency account), per the subconto values of the side; by currency code."""
     return conn.execute(
         f"""
         WITH {_DOCS_CTE},
-        moves AS (
-            SELECT docs.doc_date, p.debit_account_id AS account_id, p.currency_id,
-                   p.dt_sc1 AS sc0, p.dt_sc2 AS sc1, p.dt_sc3 AS sc2,
-                   p.currency_amount AS dt, 0 AS ct
-            FROM postings p CROSS JOIN docs
-            JOIN accounts a ON a.id = p.debit_account_id
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-              AND a.currency <> 0 AND p.currency_id IS NOT NULL
-            UNION ALL
-            SELECT docs.doc_date, p.credit_account_id, p.currency_id,
-                   p.ct_sc1, p.ct_sc2, p.ct_sc3, 0, p.currency_amount
-            FROM postings p CROSS JOIN docs
-            JOIN accounts a ON a.id = p.credit_account_id
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-              AND a.currency <> 0 AND p.currency_id IS NOT NULL
-        )
-        SELECT m.account_id, m.currency_id, c.code, m.sc0, m.sc1, m.sc2,
-               SUM(CASE WHEN doc_date <  :date_from THEN dt - ct ELSE 0 END) AS opening,
-               SUM(CASE WHEN doc_date >= :date_from THEN dt ELSE 0 END)      AS dt,
-               SUM(CASE WHEN doc_date >= :date_from THEN ct ELSE 0 END)      AS ct
-        FROM moves m JOIN currencies c ON c.id = m.currency_id
-        GROUP BY m.account_id, m.currency_id, c.code, m.sc0, m.sc1, m.sc2 ORDER BY c.code
+        {legs_cte(_CURRENCY_LEGS, " AND p.currency_id IS NOT NULL")}
+        SELECT m.account_id, m.currency_id, c.code, m.sc1, m.sc2, m.sc3,
+               SUM(CASE WHEN doc_date <  :date_from THEN cur_dt - cur_ct ELSE 0 END) AS opening,
+               SUM(CASE WHEN doc_date >= :date_from THEN cur_dt ELSE 0 END)      AS dt,
+               SUM(CASE WHEN doc_date >= :date_from THEN cur_ct ELSE 0 END)      AS ct
+        FROM legs m
+        JOIN accounts a ON a.id = m.account_id
+        JOIN currencies c ON c.id = m.currency_id
+        WHERE a.currency <> 0
+        GROUP BY m.account_id, m.currency_id, c.code, m.sc1, m.sc2, m.sc3 ORDER BY c.code
         """,
         params,
     ).fetchall()
@@ -205,7 +186,7 @@ def _currency_closing(
     for r in raw:
         acc = accounts[r["account_id"]]
         levels = next((i - 1 for i in (1, 2, 3) if acc[f"sc{i}_kind_id"] is None), 3)
-        path = tuple(r[f"sc{n}"] for n in range(levels))
+        path = tuple(r[f"sc{n}"] for n in range(1, levels + 1))
         by_path[(r["account_id"], path, r["code"])] += r["opening"] + r["dt"] - r["ct"]
     found: dict[int, dict[Key, dict[str, int]]] = defaultdict(lambda: defaultdict(dict))
     for (account_id, path, code), net in by_path.items():

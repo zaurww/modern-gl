@@ -17,7 +17,6 @@ from modern_gl.application.books import (
 from modern_gl.application.quantities import counted_accounts
 from modern_gl.infrastructure.db import Connection, Row
 from modern_gl.reporting.report_common import (
-    _DOCS_CTE,
     AccountCard,
     CardLine,
     CorrRow,
@@ -177,22 +176,10 @@ def account_analysis(
     params["accounts"] = json.dumps(_subtree(accounts, _find_account(accounts, account)["id"]))
     raw = conn.execute(
         f"""
-        WITH {_DOCS_CTE},
-        moves AS (
-            SELECT p.credit_account_id AS corr_id, p.amount AS dt, 0 AS ct
-            FROM postings p CROSS JOIN docs
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-              AND docs.doc_date >= :date_from
-              AND p.debit_account_id IN (SELECT value FROM json_each(:accounts))
-            UNION ALL
-            SELECT p.debit_account_id, 0, p.amount
-            FROM postings p CROSS JOIN docs
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-              AND docs.doc_date >= :date_from
-              AND p.credit_account_id IN (SELECT value FROM json_each(:accounts))
-        )
+        WITH {docs_cte(_DOCS_COLUMNS, start=FROM)},
+        {legs_cte("corr_id, dt, ct", " AND {account} IN (SELECT value FROM json_each(:accounts))")}
         SELECT a.id, a.code, a.name, SUM(m.dt) AS dt, SUM(m.ct) AS ct
-        FROM moves m JOIN accounts a ON a.id = m.corr_id
+        FROM legs m JOIN accounts a ON a.id = m.corr_id
         GROUP BY a.id ORDER BY a.code IS NULL, a.code, a.name
         """,
         params,

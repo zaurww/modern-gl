@@ -7,7 +7,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from datetime import date
 
-from modern_gl.application.books import COMMON, book_params
+from modern_gl.application.books import COMMON, book_params, legs_cte
 from modern_gl.application.quantities import counted_accounts
 from modern_gl.domain.accounts import wrong_side
 from modern_gl.domain.errors import ValidationError
@@ -86,18 +86,8 @@ def subconto_balance(  # noqa: PLR0913 the report's settings, as the other repor
     keys = ", ".join(f"m.sc{n}" for n in range(depth))
     raw = conn.execute(
         f"""
-        WITH {_DOCS_CTE},
-        moves AS (
-            SELECT docs.doc_date, {_sides("dt", positions, invoices)}, p.amount AS dt, 0 AS ct
-            FROM postings p CROSS JOIN docs
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-              AND p.debit_account_id IN (SELECT value FROM json_each(:accounts))
-            UNION ALL
-            SELECT docs.doc_date, {_sides("ct", positions, invoices)}, 0, p.amount
-            FROM postings p CROSS JOIN docs
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-              AND p.credit_account_id IN (SELECT value FROM json_each(:accounts))
-        )
+        WITH {_DOCS_CTE}, {legs_cte("doc_date, sc1, sc2, sc3, invoice, dt, ct", _OF_ACCOUNTS)},
+        moves AS (SELECT doc_date, {_sides(positions, invoices)}, dt, ct FROM legs)
         SELECT {keys},
                SUM(CASE WHEN m.doc_date <  :date_from THEN m.dt - m.ct ELSE 0 END) AS opening,
                SUM(CASE WHEN m.doc_date >= :date_from THEN m.dt ELSE 0 END)        AS dt,
@@ -149,12 +139,17 @@ def add_up(sums: Sums, path: Key, r: Row) -> None:
         total[2] += r["ct"]
 
 
-def _sides(side: str, positions: tuple[int, ...], invoices: bool = False) -> str:
-    """The subconto columns of one side of a posting: p.dt_sc1 AS sc0, p.dt_sc2 AS sc1…;
-    `invoices`: the e-qaimə of the line after them ("" — none)."""
-    columns = [f"p.{side}_sc{i} AS sc{n}" for n, i in enumerate(positions)]
+_OF_ACCOUNTS = " AND {account} IN (SELECT value FROM json_each(:accounts))"
+_CURRENCY_LEGS = "account_id, sc1, sc2, sc3, invoice, currency_id, cur_net"
+_QUANTITY_LEGS = "doc_date, sc1, sc2, sc3, invoice, q_dt, q_ct"
+
+
+def _sides(positions: tuple[int, ...], invoices: bool = False) -> str:
+    """The subconto columns of a leg (`legs_cte`) in the report's order: sc2 AS sc0,
+    sc3 AS sc1…; `invoices`: the e-qaimə of the line after them ("" — none)."""
+    columns = [f"sc{i} AS sc{n}" for n, i in enumerate(positions)]
     if invoices:
-        columns.append(f"COALESCE(p.invoice, '') AS sc{len(positions)}")
+        columns.append(f"COALESCE(invoice, '') AS sc{len(positions)}")
     return ", ".join(columns)
 
 
@@ -232,20 +227,11 @@ def _subconto_currency(
     for r in conn.execute(
         f"""
         WITH {_DOCS_CTE},
+        {legs_cte(_CURRENCY_LEGS, _OF_ACCOUNTS + " AND p.currency_id IS NOT NULL")},
         moves AS (
-            SELECT {_sides("dt", positions, invoices)}, p.currency_id, p.currency_amount AS net
-            FROM postings p CROSS JOIN docs
-            JOIN accounts own ON own.id = p.debit_account_id
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-              AND p.debit_account_id IN (SELECT value FROM json_each(:accounts))
-              AND own.currency <> 0 AND p.currency_id IS NOT NULL
-            UNION ALL
-            SELECT {_sides("ct", positions, invoices)}, p.currency_id, -p.currency_amount
-            FROM postings p CROSS JOIN docs
-            JOIN accounts own ON own.id = p.credit_account_id
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-              AND p.credit_account_id IN (SELECT value FROM json_each(:accounts))
-              AND own.currency <> 0 AND p.currency_id IS NOT NULL
+            SELECT {_sides(positions, invoices)}, legs.currency_id, legs.cur_net AS net
+            FROM legs JOIN accounts own ON own.id = legs.account_id
+            WHERE own.currency <> 0
         )
         SELECT {keys}, c.code, SUM(m.net) AS net
         FROM moves m JOIN currencies c ON c.id = m.currency_id
@@ -271,19 +257,10 @@ def _subconto_quantity(
     for r in conn.execute(
         f"""
         WITH {_DOCS_CTE},
+        {legs_cte(_QUANTITY_LEGS, _OF_ACCOUNTS + " AND p.quantity IS NOT NULL")},
         moves AS (
-            SELECT docs.doc_date, {_sides("dt", positions, invoices)}, p.quantity AS q_in,
-                   0 AS q_out
-            FROM postings p CROSS JOIN docs
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-              AND p.debit_account_id IN (SELECT value FROM json_each(:accounts))
-              AND p.quantity IS NOT NULL
-            UNION ALL
-            SELECT docs.doc_date, {_sides("ct", positions, invoices)}, 0, p.quantity
-            FROM postings p CROSS JOIN docs
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-              AND p.credit_account_id IN (SELECT value FROM json_each(:accounts))
-              AND p.quantity IS NOT NULL
+            SELECT doc_date, {_sides(positions, invoices)}, q_dt AS q_in, q_ct AS q_out
+            FROM legs
         )
         SELECT {keys},
                SUM(CASE WHEN m.doc_date <  :date_from THEN m.q_in - m.q_out ELSE 0 END)
