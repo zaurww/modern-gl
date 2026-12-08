@@ -5,7 +5,6 @@ AZ: dict[str, str] = {
     "Скачиваем версию {version}…": "Versiya {version} yüklənir…",
     "Скачиваем версию {version}… {percent}%": "Versiya {version} yüklənir… {percent}%",
     "Устанавливаем…": "Quraşdırılır…",
-    "Не удалось скачать обновление — попробовать ещё раз": (
-        "Yeniləməni yükləmək alınmadı — yenidən cəhd edin"
-    ),
+    "Не скачалось — ещё раз": "Yüklənmədi — təkrar",
+    "Не удалось скачать обновление: {error}": "Yeniləməni yükləmək alınmadı: {error}",
 }
