@@ -114,49 +114,6 @@ def _nothing() -> str:
     return f'<p class="empty">{esc(tr("Нет данных"))}</p>'
 
 
-def trial_balance(view: View) -> str:
-    osv = answers.trial_balance(view.conn, view.company_id, view.date_from, view.date_to, view.book)
-    title = tr("Оборотно-сальдовая ведомость")
-    if not osv["rows"]:
-        return _shell(view, "osv", title, view.about, _bar(view, "osv") + _nothing())
-    groups = (tr("Сальдо на начало"), tr("Обороты"), tr("Сальдо на конец"))
-    pair = f'<th class="num">{esc(tr("Дт"))}</th><th class="num">{esc(tr("Кт"))}</th>'
-    head = (
-        f'<tr><th rowspan="2">{esc(tr("Счёт"))}</th>'
-        + "".join(f'<th class="group" colspan="2">{esc(name)}</th>' for name in groups)
-        + f"</tr><tr>{pair * 3}</tr>"
-    )
-    rows = "".join(_osv_row(view, r) for r in osv["rows"])
-    rows += f'<tr class="total"><td>{esc(tr("Итого"))}</td>{_pairs(osv["total"])}</tr>'
-    table = f'<div class="wrap"><table>{head}{rows}</table></div>'
-    return _shell(view, "osv", title, view.about, _bar(view, "osv") + _osv_check(osv) + table)
-
-
-def _pairs(row: Mapping) -> str:
-    return "".join(
-        num(row[part]["debit"]) + num(row[part]["credit"])
-        for part in ("opening", "turnover", "closing")
-    )
-
-
-def _osv_row(view: View, row: Mapping) -> str:
-    label = " ".join(part for part in (row["code"], row["name"]) if part)
-    name = esc(label)
-    if row["code"]:
-        name = link(company_path(view.company, "card", account=row["code"], **view.period), label)
-    css = "group" if row["group"] else "sub" if row["depth"] else ""
-    return (
-        f'<tr class="{css}"><td>{"&nbsp;&nbsp;&nbsp;" * row["depth"]}{name}</td>{_pairs(row)}</tr>'
-    )
-
-
-def _osv_check(osv: Mapping) -> str:
-    closing = osv["total"]["closing"]
-    if closing["debit"] != closing["credit"]:
-        return f'<p class="check bad">{esc(tr("Дебет и кредит не сходятся"))}</p>'
-    return f'<p class="check ok">{esc(tr("Дебет и кредит сходятся  ✓"))}</p>'
-
-
 def account_card(view: View, account: str) -> str:
     card = answers.account_card(
         view.conn, view.company_id, account, view.date_from, view.date_to, view.book

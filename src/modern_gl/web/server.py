@@ -26,13 +26,15 @@ from modern_gl.domain.errors import LedgerError, NotFoundError
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.app_settings import read_settings
 from modern_gl.infrastructure.backup import BackupError
-from modern_gl.web import pages
+from modern_gl.web import api, bundle, pages
 from modern_gl.web.layout import CSS, SCRIPT, company_path
 
 HTML = "text/html; charset=utf-8"
+JSON = "application/json; charset=utf-8"
 HEADERS = {
     "Content-Security-Policy": (
-        "default-src 'none'; style-src 'self'; script-src 'self'; form-action 'self'; "
+        "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; "
+        "form-action 'self'; "
         "base-uri 'none'; frame-ancestors 'none'"
     ),
     "X-Content-Type-Options": "nosniff",
@@ -62,20 +64,28 @@ class Site:
         try:
             return self._route(parts, query)
         except NotFoundError as e:
-            return Reply(HTTPStatus.NOT_FOUND, pages.problem(str(e)))
+            status, message = HTTPStatus.NOT_FOUND, str(e)
         except (LedgerError, BackupError, ValueError) as e:
-            return Reply(HTTPStatus.BAD_REQUEST, pages.problem(str(e)))
+            status, message = HTTPStatus.BAD_REQUEST, str(e)
+        if parts[:1] == ["api"]:
+            return Reply(status, api.problem(message), JSON)
+        return Reply(status, pages.problem(message))
 
     def _route(self, parts: list[str], query: dict[str, str]) -> Reply:
         if parts == ["style.css"]:
             return Reply(HTTPStatus.OK, CSS, "text/css; charset=utf-8")
         if parts == ["app.js"]:
             return Reply(HTTPStatus.OK, SCRIPT, "text/javascript; charset=utf-8")
+        if len(parts) == 2 and parts[0] == "assets" and (found := bundle.asset(parts[1])):
+            return Reply(HTTPStatus.OK, *found)
         names = [f.name for f in self.companies.files()]
         if not parts:
             if len(names) == 1:
                 return Reply(HTTPStatus.FOUND, location=company_path(names[0], "osv"))
             return Reply(HTTPStatus.OK, pages.companies(names))
+        if parts == ["api", "c", *parts[2:3], "osv"]:  # what the React page reads
+            view = self._view(parts[2], query, names)
+            return Reply(HTTPStatus.OK, api.trial_balance(view), JSON)
         if len(parts) >= 3 and parts[0] == "c":
             return Reply(HTTPStatus.OK, self._company_page(parts[1], parts[2:], query, names))
         raise NotFoundError(tr("Такой страницы нет"))
@@ -83,11 +93,24 @@ class Site:
     def _company_page(
         self, name: str, rest: list[str], query: dict[str, str], names: list[str]
     ) -> str:
+        view = self._view(name, query, names)
+        match rest:
+            case ["osv"]:  # React (D-new): the page asks /api for the figures
+                return bundle.index()
+            case ["journal"]:
+                return pages.journal(view)
+            case ["card"] if query.get("account"):
+                return pages.account_card(view, query["account"])
+            case ["doc", number] if number.isdecimal():
+                return pages.document(view, int(number))
+        raise NotFoundError(tr("Такой страницы нет"))
+
+    def _view(self, name: str, query: dict[str, str], names: list[str]) -> pages.View:
         conn, company_id = self.companies.open(name)
         if queries.company_mode(conn, company_id) == STOCK_ONLY:  # D90: no books shown
             raise ValueError(tr("Компания ведёт только склад — отчётов по книгам нет"))
         year = date.today().year
-        view = pages.View(
+        return pages.View(
             conn,
             company_id,
             queries.company_name(conn, company_id),
@@ -98,16 +121,6 @@ class Site:
             queries.parallel_books(conn, company_id),
             query.get("q", ""),
         )
-        match rest:
-            case ["osv"]:
-                return pages.trial_balance(view)
-            case ["journal"]:
-                return pages.journal(view)
-            case ["card"] if query.get("account"):
-                return pages.account_card(view, query["account"])
-            case ["doc", number] if number.isdecimal():
-                return pages.document(view, int(number))
-        raise NotFoundError(tr("Такой страницы нет"))
 
 
 def make_handler(site: Site, reader: ThreadPoolExecutor) -> type[BaseHTTPRequestHandler]:

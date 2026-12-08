@@ -20,7 +20,7 @@
 - Тесты `uv run pytest -q -n auto` (Linux — `QT_QPA_PLATFORM=offscreen`),
   `ruff check`, `ruff format --check`, `pyright` (0 ошибок; strict — D170, `pyproject.toml`); CI —
   ubuntu и windows, покрытие 90 % (D161). Скриншоты: `scripts/screenshots.py <папка> az`.
-- Замеры: `scripts/benchmark.py <папка> --postings 100000` (`--stock`). Браузер — D207.
+- Замеры: `scripts/benchmark.py <папка> --postings 100000` (`--stock`). Браузер — D207, D-new.
 
 ## Что умеет программа
 

@@ -6,9 +6,11 @@ Figures — the golden example of conftest (hand-calculated there): February 202
 
 import hashlib
 import http.client
+import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from http.server import ThreadingHTTPServer
+from pathlib import Path
 
 import pytest
 
@@ -18,8 +20,9 @@ from modern_gl.assistant.companies import Companies
 from modern_gl.desktop.theme.palette import SYSTEM_PAIR, THEMES, Palette
 from modern_gl.i18n import set_language
 from modern_gl.infrastructure.db import connect
+from modern_gl.web.bundle import STATIC
 from modern_gl.web.layout import COLORS, amount, esc
-from modern_gl.web.server import Site, make_handler
+from modern_gl.web.server import JSON, Site, make_handler
 from tests.conftest import build_demo
 
 FEBRUARY = "from=2026-02-01&to=2026-02-28"
@@ -63,14 +66,50 @@ def test_one_company_opens_at_once(site):
 
 
 def test_trial_balance_shows_the_hand_calculated_figures(site):
-    reply = site.answer(f"/c/Alfa/osv?{FEBRUARY}")
-    assert reply.status == 200
-    row = next(r for r in reply.body.split("<tr") if ">531 " in r or "account=531" in r)
-    cells = [c.split("</td>")[0] for c in row.split('<td class="num">')[1:]]
-    assert cells == ["", "200.00", "", "500.00", "", "700.00"]
-    total = reply.body.split('class="total"')[1]
-    assert total.count("10 700.00") == 2
-    assert "Дебет и кредит сходятся" in reply.body
+    reply = site.answer(f"/api/c/Alfa/osv?{FEBRUARY}")
+    assert (reply.status, reply.kind) == (200, JSON)
+    osv = json.loads(reply.body)
+    row = next(r for r in osv["rows"] if r["code"] == "531")
+    assert row["opening"] == {"debit": "0.00", "credit": "200.00"}
+    assert row["turnover"] == {"debit": "0.00", "credit": "500.00"}
+    assert row["closing"] == {"debit": "0.00", "credit": "700.00"}
+    assert osv["total"]["closing"] == {"debit": "10700.00", "credit": "10700.00"}
+    assert osv["period"] == {"from": "2026-02-01", "to": "2026-02-28", "book": "common"}
+    assert osv["labels"]["balanced"] == "Дебет и кредит сходятся  ✓"
+
+
+def test_trial_balance_page_is_the_react_build_and_its_script_is_served(site):
+    """D-new: the page is the bundle; the script it names is served."""
+    page = site.answer(f"/c/Alfa/osv?{FEBRUARY}")
+    assert page.status == 200
+    script = page.body.split('src="')[1].split('"')[0]
+    assert script.startswith("/assets/")
+    reply = site.answer(script)
+    assert (reply.status, reply.kind) == (200, "text/javascript; charset=utf-8")
+    assert '"/style.css"' in page.body  # one look with the server pages
+
+
+def test_only_files_of_the_build_are_served(site):
+    for target in ("/assets/../server.py", "/assets/..%2Findex.html", "/assets/x.js"):
+        assert site.answer(target).status == 404
+
+
+def test_a_problem_of_the_api_is_json(site):
+    reply = site.answer("/api/c/Nobody/osv")
+    assert (reply.status, reply.kind) == (404, JSON)
+    assert json.loads(reply.body)["error"]
+
+
+def test_the_build_is_made_from_the_current_sources():
+    """A change in `frontend/` without `npm run build` fails here (stamp.mjs writes the hash)."""
+    root = Path(__file__).parents[1] / "frontend"
+    names = ("index.html", "package.json", "package-lock.json", "tsconfig.json", "vite.config.ts")
+    files = [root / n for n in names] + [p for p in (root / "src").rglob("*") if p.is_file()]
+    digest = hashlib.sha256()
+    for name in sorted(p.relative_to(root).as_posix() for p in files):
+        digest.update(f"{name}\n".encode())
+        digest.update((root / name).read_bytes().replace(b"\r\n", b"\n") + b"\n")
+    assert (STATIC / "sources.sha256").read_text().strip() == digest.hexdigest()
 
 
 def test_card_and_document_are_reached_from_the_report(site):
@@ -115,7 +154,13 @@ def test_what_the_address_says_cannot_become_markup(site):
 def test_the_file_is_not_changed_by_reading(folder, site):
     file = folder / "Alfa.gl"
     before = hashlib.sha256(file.read_bytes()).hexdigest()
-    for target in ("/", "/c/Alfa/osv", "/c/Alfa/journal", "/c/Alfa/card?account=531"):
+    for target in (
+        "/",
+        "/c/Alfa/osv",
+        "/api/c/Alfa/osv",
+        "/c/Alfa/journal",
+        "/c/Alfa/card?account=531",
+    ):
         site.answer(target)
     assert hashlib.sha256(file.read_bytes()).hexdigest() == before
 
@@ -155,7 +200,9 @@ def request(port, method="GET", host=None):
 def test_pages_are_served_with_a_content_policy(port):
     response = request(port)
     assert response.status == 200
-    assert "default-src 'none'" in (response.getheader("Content-Security-Policy") or "")
+    policy = response.getheader("Content-Security-Policy") or ""
+    assert "default-src 'none'" in policy
+    assert "connect-src 'self'" in policy  # the React page reads /api
 
 
 def test_another_host_name_is_refused(port):

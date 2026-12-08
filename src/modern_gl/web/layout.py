@@ -36,6 +36,7 @@ CSS = (
 *{box-sizing:border-box}
 body{margin:0;background:var(--window);color:var(--text);font:14px/1.45 Inter,"Segoe UI",
   system-ui,sans-serif;display:flex;min-height:100vh}
+#root{display:contents}
 a{color:inherit;text-decoration:none}
 a:hover{color:var(--accent)}
 nav{width:220px;flex:none;background:var(--sidebar);padding:18px 10px}
