@@ -61,7 +61,7 @@ class Site:
         self.writable = writable
 
     def save(self, target: str, body: bytes) -> Reply:
-        """A document of the journal sent by the form (D-new): `POST /api/c/<company>/doc`."""
+        """A document of the journal sent by the form (D259): `POST /api/c/<company>/doc`."""
         parts = [unquote(p) for p in urlsplit(target).path.split("/") if p]
         try:
             if not self.writable:

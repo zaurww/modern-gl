@@ -1,4 +1,4 @@
-"""Entering a journal document in the browser (D-new, a trial): the lists a cell offers, a
+"""Entering a journal document in the browser (D259, a trial): the lists a cell offers, a
 draft's lines with their ids, and saving through `Ledger` — the scenarios and checks of the
 program, one transaction each. Nothing about accounting is decided here."""
 

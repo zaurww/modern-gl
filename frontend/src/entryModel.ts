@@ -1,4 +1,4 @@
-/** The document the form edits (D-new, a trial): its lines as the cells hold them, and the
+/** The document the form edits (D259, a trial): its lines as the cells hold them, and the
  * body `POST /api/c/<company>/doc` takes. Nothing about accounting is decided here. */
 import { toMinor } from "./money.ts";
 

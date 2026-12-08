@@ -1,4 +1,4 @@
-"""Entering a journal document in the browser (D-new, a trial): `modern-gl-web --write`.
+"""Entering a journal document in the browser (D259, a trial): `modern-gl-web --write`.
 
 Figures — the golden example of conftest: in February 531 «Поставщик B» closes at Ct 500
 (Ct 500 on 02-03), 221 «Банк 1» at Dt 7 000. A payment of 300 to B on 2026-03-05,

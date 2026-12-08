@@ -1,4 +1,4 @@
-/** The entry form of a journal document in the browser (D-new, a trial): a new one or a
+/** The entry form of a journal document in the browser (D259, a trial): a new one or a
  * draft. Enter goes to the next cell that applies (an account brings its subconto cells),
  * Enter on the last one starts a new line, Ctrl+Enter posts. Saving is one `Ledger`
  * scenario on the server: a document that does not post leaves nothing. */

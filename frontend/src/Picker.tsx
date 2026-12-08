@@ -1,4 +1,4 @@
-/** A cell that picks from a list, as the program's cells (D-new): typing narrows the list
+/** A cell that picks from a list, as the program's cells (D259): typing narrows the list
  * (the server searches, `i18n.fold`: İ/ı, ə… alike), ↑ ↓ move, Enter or Tab take the
  * highlighted item and go on (Shift — back), Esc gives back what was there. An emptied cell
  * takes nothing. */
