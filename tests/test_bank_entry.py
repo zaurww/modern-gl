@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import date
 
 import pytest
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import QDate, QSettings, Qt
 
 from modern_gl.application.bank import SALARY, SUPPLIER, bank_places, load_bank_operation
 from modern_gl.application.catalog import Catalog
@@ -356,6 +356,10 @@ def test_an_overpaid_e_qaime_leaves_an_advance_offset_later(qtbot, bank):
     dialog.counterparty.setCurrentIndex(dialog.counterparty.findData(value(session, "ALFA MMC")))
     dialog.plan()
     assert [o.parts for o in dialog.offsets] == [(("MT002", 32_000),)]
+    dialog.date.setDate(QDate(2026, 3, 2))  # the day is the user's: MT002 is not yet there
+    assert dialog.day == "2026-03-02"
+    assert [o.parts for o in dialog.offsets] == [()]
+    dialog.date.setDate(QDate(2026, 3, 3))
     dialog.offset()
     cid, alfa = session.company_id, value(session, "ALFA MMC")
     assert counterparty_balance(session.conn, cid, acc(session, "60.2"), alfa, "2026-03-31") == 0
