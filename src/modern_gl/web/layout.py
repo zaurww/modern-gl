@@ -46,8 +46,16 @@ nav .item:hover{color:var(--text);background:var(--sidebar-selection)}
 main{flex:1;min-width:0;padding:28px 36px 48px;margin:8px 8px 8px 0;background:var(--canvas);
   border:1px solid var(--pages-border);border-radius:10px}
 h1{font-size:24px;line-height:1.25;font-weight:700;margin:0}
+.head{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.primary,.plain{font:inherit;font-weight:500;border:0;border-radius:7px;padding:6px 14px;
+  cursor:pointer;white-space:nowrap}
+.primary{background:var(--accent);color:#fff}
+a.primary:hover{color:#fff;filter:brightness(1.08)}
+.plain{background:var(--field);color:var(--text)}
+.primary:disabled,.plain:disabled{opacity:.6;cursor:default}
+.grow{flex:1}
 .sub{color:var(--secondary);margin:4px 0 18px}
-form.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
 .bar input,.bar select{font:inherit;color:var(--text);background:var(--field);
   border:1px solid transparent;border-radius:7px;padding:5px 9px}
 .bar input:focus,.bar select:focus{outline:none;background:var(--canvas);
@@ -84,6 +92,32 @@ select.by{font:inherit;font-size:12px;color:var(--secondary);background:none;bor
   margin-left:8px;padding:0 2px;cursor:pointer;border-radius:4px}
 select.by:hover{background:var(--field)}
 tr.split-note td{color:var(--secondary)}
+form.entry .memo{flex:0 1 420px}
+form.entry .wrap{overflow:visible}
+table.sheet td{padding:0;vertical-align:top}
+table.sheet td.n,table.sheet th.n{width:32px;text-align:center;color:var(--header-text);
+  padding:3px 4px}
+table.sheet input{font:inherit;color:var(--text);width:100%;min-width:90px;border:0;
+  background:none;padding:3px 8px;height:26px;border-radius:0}
+table.sheet input.num{text-align:right;font-variant-numeric:tabular-nums}
+table.sheet input:focus{outline:2px solid var(--accent);outline-offset:-2px;
+  background:var(--canvas)}
+table.sheet input::placeholder{color:var(--header-text)}
+table.sheet td.sc .picker+.picker{border-top:1px dashed var(--hairline)}
+table.sheet tfoot td{padding:4px 8px;border:0}
+table.sheet tfoot tr.total td{border-top:1px solid var(--text)}
+.picker{position:relative}
+ul.choices{position:absolute;z-index:10;left:0;top:100%;min-width:260px;max-height:280px;
+  overflow:auto;margin:2px 0 0;padding:4px;list-style:none;background:var(--canvas);
+  border:1px solid var(--pages-border);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
+ul.choices li{padding:4px 8px;border-radius:5px;cursor:pointer;white-space:nowrap}
+ul.choices li.on{background:var(--sidebar-selection)}
+ul.choices li.none{color:var(--secondary);cursor:default}
+button.remove{border:0;background:none;color:var(--header-text);font-size:16px;cursor:pointer;
+  width:24px;height:26px}
+button.remove:hover:not(:disabled){color:var(--red)}
+button.remove:disabled{visibility:hidden}
+button.add{font:inherit;border:0;background:none;color:var(--accent);cursor:pointer;padding:0}
 .empty{color:var(--secondary);padding:48px 0;text-align:center}
 .list a{display:block;padding:9px 12px;border-bottom:1px solid var(--hairline)}
 .note{color:var(--secondary);margin-top:12px}

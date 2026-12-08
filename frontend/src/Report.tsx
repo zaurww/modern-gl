@@ -36,6 +36,7 @@ type Props<T extends Answer> = {
   title: (data: T) => string;
   subtitle?: (data: T) => string;
   barExtra?: (data: T, tools: Tools) => ReactNode;
+  action?: (data: T) => ReactNode;
   children: (data: T) => ReactNode;
 };
 
@@ -79,7 +80,7 @@ export function Report<T extends Answer>(props: Props<T>) {
   const subtitle = props.subtitle?.(data) ?? `${period.from} — ${period.to}`;
   return (
     <Shell company={data.company} many={data.many} period={period} labels={labels} current={current}
-      title={title(data)} subtitle={subtitle}>
+      title={title(data)} subtitle={subtitle} action={props.action?.(data)}>
       {bar !== "none" && (
         <PeriodBar data={data} book={bar === "period"} address={toPeriod} onChange={(next) => go(toPeriod(next))}>
           {props.barExtra?.(data, { address, go })}

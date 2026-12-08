@@ -4,6 +4,7 @@ Words come translated (`tr`): the browser has no dictionary of its own."""
 from __future__ import annotations
 
 import json
+from datetime import date
 from typing import Any
 
 from modern_gl import i18n
@@ -11,6 +12,7 @@ from modern_gl.application.catalog import Catalog
 from modern_gl.i18n import tr
 from modern_gl.reporting import answers
 from modern_gl.reporting.reports import CORR, MONTH, SUBCONTO_KINDS, Step
+from modern_gl.web import entry
 from modern_gl.web.pages import View, book_names
 
 
@@ -48,6 +50,15 @@ def labels() -> dict[str, str]:
         "collapse": tr("Свернуть"),
         "splitBy": tr("развернуть по…"),
         "wholeAccount": tr("Весь счёт"),
+        "newDocument": tr("Новый документ"),
+        "addDocument": tr("+ Документ"),
+        "post": tr("Провести"),
+        "saveDraft": tr("Сохранить черновик"),
+        "subconto": tr("Субконто"),
+        "addLine": tr("Добавить строку"),
+        "removeLine": tr("Удалить строку"),
+        "noMatches": tr("Ничего не найдено"),
+        "draft": tr("Черновик"),
         "leftOut": tr("Ещё {n} строк не показано — выберите период короче", n="{n}"),
     }
 
@@ -63,6 +74,7 @@ def _page(view: View, **report: Any) -> str:
             "period": view.period,
             "books": books,
             "labels": labels(),
+            "writable": view.writable,
             **report,
         }
     )
@@ -157,4 +169,27 @@ def journal(view: View) -> str:
 
 
 def document(view: View, number: int) -> str:
-    return _page(view, document=answers.document(view.conn, view.company_id, number))
+    doc = answers.document(view.conn, view.company_id, number)
+    form = entry.draft_form(Catalog(view.conn, view.company_id), number) if view.writable else None
+    return _page(view, document=doc, form=form)
+
+
+def new_document(view: View) -> str:
+    """The form of a new document of the journal: today, one empty line."""
+    return _page(
+        view, form={"number": None, "date": date.today().isoformat(), "memo": "", "lines": []}
+    )
+
+
+def choices(view: View, query: dict[str, str]) -> str:
+    """What a cell of the form offers for the text typed: accounts, or the elements of a
+    directory (a contract — of the chosen counterparty)."""
+    cat = Catalog(view.conn, view.company_id)
+    text = query.get("q", "")
+    if query.get("what") == "account":
+        return _json({"items": entry.account_choices(cat, text)})
+    kind, owner = query.get("kind", ""), query.get("owner", "")
+    if not kind.isdecimal() or (owner and not owner.isdecimal()):
+        raise ValueError(tr("Неверный запрос списка"))
+    found = entry.value_choices(cat, int(kind), int(owner) if owner else None, text)
+    return _json({"items": found})

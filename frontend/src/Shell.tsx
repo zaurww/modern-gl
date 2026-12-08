@@ -13,10 +13,11 @@ type Props = {
   current: Section;
   title: string;
   subtitle: string;
+  action?: ReactNode; // the one blue button of the page (D86)
   children: ReactNode;
 };
 
-export function Shell({ company, many, period, labels, current, title, subtitle, children }: Props) {
+export function Shell({ company, many, period, labels, current, title, subtitle, action, children }: Props) {
   const item = (section: Section) => (
     <a className={section === current ? "item on" : "item"} href={companyPath(company, section, period)}>
       {labels[section]}
@@ -30,15 +31,20 @@ export function Shell({ company, many, period, labels, current, title, subtitle,
         {item("journal")}
         {many && <a className="item" href="/">{labels.allCompanies}</a>}
       </nav>
-      <Main title={title} subtitle={subtitle}>{children}</Main>
+      <Main title={title} subtitle={subtitle} action={action}>{children}</Main>
     </>
   );
 }
 
-export function Main({ title, subtitle, children }: { title: string; subtitle: string; children?: ReactNode }) {
+type MainProps = { title: string; subtitle: string; action?: ReactNode; children?: ReactNode };
+
+export function Main({ title, subtitle, action, children }: MainProps) {
   return (
     <main>
-      <h1>{title}</h1>
+      <div className="head">
+        <h1>{title}</h1>
+        {action}
+      </div>
       <p className="sub">{subtitle}</p>
       {children}
     </main>

@@ -15,16 +15,13 @@ from urllib.parse import quote
 
 import pytest
 
-from modern_gl.application.ledger import Ledger
 from modern_gl.application.workspace import Workspace
 from modern_gl.assistant.companies import Companies
 from modern_gl.desktop.theme.palette import SYSTEM_PAIR, THEMES, Palette
 from modern_gl.i18n import set_language
-from modern_gl.infrastructure.db import connect
 from modern_gl.web.bundle import STATIC
 from modern_gl.web.layout import COLORS
 from modern_gl.web.server import JSON, Site, make_handler
-from tests.conftest import build_demo
 
 FEBRUARY = "from=2026-02-01&to=2026-02-28"
 
@@ -37,18 +34,8 @@ def russian():
 
 
 @pytest.fixture
-def folder(tmp_path):
-    data = tmp_path / "data"
-    data.mkdir()
-    conn = connect(data / "Alfa.gl")
-    build_demo(Ledger(conn), "Alfa MMC")
-    conn.close()
-    return data
-
-
-@pytest.fixture
-def site(folder):
-    companies = Companies(Workspace(folder))
+def site(web_folder):
+    companies = Companies(Workspace(web_folder))
     yield Site(companies)
     companies.close()
 
@@ -279,8 +266,8 @@ def test_what_the_address_says_does_not_reach_the_page(site):
     assert "alert" not in site.answer("/c/Alfa/journal?q=<script>alert(1)</script>").body
 
 
-def test_the_file_is_not_changed_by_reading(folder, site):
-    file = folder / "Alfa.gl"
+def test_the_file_is_not_changed_by_reading(web_folder, site):
+    file = web_folder / "Alfa.gl"
     before = hashlib.sha256(file.read_bytes()).hexdigest()
     for target in (
         "/",
@@ -338,6 +325,7 @@ def test_another_host_name_is_refused(port):
     assert request(port, host=f"evil.example:{port}").status == 403
 
 
-@pytest.mark.parametrize("method", ["POST", "PUT", "DELETE"])
-def test_nothing_but_reading_is_answered(port, method):
-    assert request(port, method).status == 501
+@pytest.mark.parametrize(("method", "status"), [("POST", 403), ("PUT", 501), ("DELETE", 501)])
+def test_nothing_but_reading_is_answered(port, method, status):
+    """POST is only the form's (tests/test_web_entry.py): without its origin — refused."""
+    assert request(port, method).status == status

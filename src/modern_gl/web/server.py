@@ -8,6 +8,7 @@ nothing here writes. One thread reads: an SQLite connection stays where it was o
 from __future__ import annotations
 
 import argparse
+import json
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -26,11 +27,12 @@ from modern_gl.domain.errors import LedgerError, NotFoundError
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.app_settings import read_settings
 from modern_gl.infrastructure.backup import BackupError
-from modern_gl.web import api, bundle, pages
+from modern_gl.web import api, bundle, entry, pages
 from modern_gl.web.layout import CSS, company_path
 
 HTML = "text/html; charset=utf-8"
 JSON = "application/json; charset=utf-8"
+MAX_BODY = 1_000_000  # a document of a few thousand lines
 HEADERS = {
     "Content-Security-Policy": (
         "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; "
@@ -54,8 +56,30 @@ class Reply:
 class Site:
     """Answers an address with a page; knows nothing of sockets."""
 
-    def __init__(self, companies: Companies) -> None:
+    def __init__(self, companies: Companies, writable: bool = False) -> None:
         self.companies = companies
+        self.writable = writable
+
+    def save(self, target: str, body: bytes) -> Reply:
+        """A document of the journal sent by the form (D-new): `POST /api/c/<company>/doc`."""
+        parts = [unquote(p) for p in urlsplit(target).path.split("/") if p]
+        try:
+            if not self.writable:
+                raise PermissionError(tr("Запись выключена: запустите modern-gl-web --write"))
+            if len(parts) != 4 or parts[:2] != ["api", "c"] or parts[3] != "doc":
+                raise NotFoundError(tr("Такой страницы нет"))
+            data = json.loads(body.decode("utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError(tr("Неверные данные формы"))
+            with entry.writing(self.companies, parts[2]) as (ledger, company_id):
+                number = entry.save(ledger, company_id, data)
+            return Reply(HTTPStatus.OK, json.dumps({"number": number}), JSON)
+        except PermissionError as e:
+            return Reply(HTTPStatus.FORBIDDEN, api.problem(str(e)), JSON)
+        except NotFoundError as e:
+            return Reply(HTTPStatus.NOT_FOUND, api.problem(str(e)), JSON)
+        except (LedgerError, BackupError, ValueError, UnicodeDecodeError) as e:
+            return Reply(HTTPStatus.BAD_REQUEST, api.problem(str(e)), JSON)
 
     def answer(self, target: str) -> Reply:
         address = urlsplit(target)
@@ -99,8 +123,12 @@ class Site:
                 return api.account_card(view, query["account"], query.get("subconto", ""))
             case ["journal"]:
                 return api.journal(view)
+            case ["doc", "new"] if view.writable:
+                return api.new_document(view)
             case ["doc", number] if number.isdecimal():
                 return api.document(view, int(number))
+            case ["choices"] if view.writable:
+                return api.choices(view, query)
         raise NotFoundError(tr("Такой страницы нет"))
 
     def _view(self, name: str, query: dict[str, str], names: list[str]) -> pages.View:
@@ -118,12 +146,13 @@ class Site:
             pages.book_of(query.get("book", "")),
             queries.parallel_books(conn, company_id),
             query.get("q", ""),
+            self.writable,
         )
 
 
 def _is_page(rest: list[str]) -> bool:
     """The pages of a company; what they show — `Site._report`."""
-    return rest in (["osv"], ["card"], ["journal"]) or (
+    return rest in (["osv"], ["card"], ["journal"], ["doc", "new"]) or (
         len(rest) == 2 and rest[0] == "doc" and rest[1].isdecimal()
     )
 
@@ -138,6 +167,23 @@ def make_handler(site: Site, reader: ThreadPoolExecutor) -> type[BaseHTTPRequest
                 self._send(Reply(HTTPStatus.FORBIDDEN, kind="text/plain"))
                 return
             self._send(reader.submit(site.answer, self.path).result())
+
+        def do_POST(self) -> None:
+            """Only the form of this site: the same host and origin, JSON (a page of
+            another site can send neither without asking first — and nothing answers it)."""
+            port = self.connection.getsockname()[1]
+            hosts = (f"127.0.0.1:{port}", f"localhost:{port}")
+            length = int(self.headers.get("Content-Length") or 0)
+            if (
+                self.headers.get("Host") not in hosts
+                or self.headers.get("Origin") not in {f"http://{h}" for h in hosts}
+                or self.headers.get("Content-Type", "").split(";")[0] != "application/json"
+                or not 0 < length <= MAX_BODY
+            ):
+                self._send(Reply(HTTPStatus.FORBIDDEN, kind="text/plain"))
+                return
+            body = self.rfile.read(length)
+            self._send(reader.submit(site.save, self.path, body).result())
 
         def _send(self, reply: Reply) -> None:
             body = reply.body.encode("utf-8")
@@ -164,12 +210,17 @@ def main() -> None:
     parser.add_argument("--lang", choices=sorted(i18n.LANGUAGES))
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true", help="do not open the browser")
+    parser.add_argument(
+        "--write", action="store_true", help="the journal's documents can be entered"
+    )
     args = parser.parse_args()
     language = args.lang or read_settings().language
     i18n.set_language(language if language in i18n.LANGUAGES else i18n.DEFAULT)
     companies = Companies(workspace_from(args))
     reader = ThreadPoolExecutor(max_workers=1)
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(Site(companies), reader))
+    server = ThreadingHTTPServer(
+        ("127.0.0.1", args.port), make_handler(Site(companies, args.write), reader)
+    )
     address = f"http://127.0.0.1:{server.server_address[1]}/"
     print(address, flush=True)  # noqa: T201 only the address: a console may lack «ı», «ə»
     if not args.no_browser:

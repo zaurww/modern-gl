@@ -1,0 +1,58 @@
+/** The document the form edits (D-new, a trial): its lines as the cells hold them, and the
+ * body `POST /api/c/<company>/doc` takes. Nothing about accounting is decided here. */
+import { toMinor } from "./money.ts";
+
+export type Choice = { id: number; label: string };
+export type Position = { pos: number; kind: number; name: string; owner: number | null };
+export type AccountChoice = Choice & { short: string; subconto: Position[] };
+export type Side = { account: AccountChoice | null; subconto: (Choice | null)[] };
+export type Line = { debit: Side; credit: Side; amount: string; memo: string };
+
+/** What the server gives the form: a new document (number null) or a draft's lines. */
+export type Form = {
+  number: number | null;
+  date: string;
+  memo: string;
+  lines: { debit: Side; credit: Side; amount: string; memo: string }[];
+};
+
+export const emptySide = (): Side => ({ account: null, subconto: [null, null, null] });
+export const emptyLine = (): Line => ({ debit: emptySide(), credit: emptySide(), amount: "", memo: "" });
+
+/** The side with another account: its elements go — they belong to the old one's kinds. */
+export const withAccount = (account: AccountChoice | null): Side => ({ account, subconto: [null, null, null] });
+
+/** The element the owner position holds: a contract list shows its counterparty's. */
+export function ownerOf(side: Side, position: Position): number | null {
+  return position.owner === null ? null : side.subconto[position.owner]?.id ?? null;
+}
+
+export function total(lines: Line[]): number | null {
+  let sum = 0;
+  for (const line of lines) {
+    const minor = toMinor(line.amount);
+    if (minor === null) return null;
+    sum += minor;
+  }
+  return sum;
+}
+
+const isEmpty = (line: Line) => !line.debit.account && !line.credit.account && !line.amount.trim() && !line.memo.trim();
+
+export function body(form: Form, date: string, memo: string, lines: Line[], action: "post" | "draft") {
+  const side = (s: Side) => s.subconto.map((v) => v?.id ?? null);
+  return {
+    number: form.number,
+    date,
+    memo,
+    action,
+    lines: lines.filter((line) => !isEmpty(line)).map((line) => ({
+      debit: line.debit.account?.id ?? null,
+      debit_subconto: side(line.debit),
+      credit: line.credit.account?.id ?? null,
+      credit_subconto: side(line.credit),
+      amount: line.amount,
+      memo: line.memo,
+    })),
+  };
+}

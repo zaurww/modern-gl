@@ -1,5 +1,6 @@
 /** What `/api/c/<company>/<page>` answers: a report of `reporting.answers` and the page around. */
 import type { Period } from "./address.ts";
+import type { Form } from "./entryModel.ts";
 
 export type Pair = { debit: string; credit: string };
 export type Sums = { opening: Pair; turnover: Pair; closing: Pair };
@@ -13,6 +14,7 @@ export type Answer = {
   period: Period;
   books: { code: string; name: string }[]; // empty: no parallel books
   labels: Labels;
+  writable: boolean; // started with --write: the journal's documents can be entered
 };
 
 export type TrialBalance = Answer & { rows: Row[]; total: Sums };
@@ -65,7 +67,8 @@ export type Side = { account: string; subconto: string[] };
 export type Posting = { debit: Side; credit: Side; amount: string; memo: string };
 
 export type Document = Answer & {
-  document: { number: number; date: string; memo: string; postings: Posting[] };
+  document: { number: number; date: string; memo: string; status: string; postings: Posting[] };
+  form: Form | null; // a draft the entry form edits
 };
 
 /** What a row can be split by (D190): a subconto position, the corr accounts, the months. */
@@ -91,4 +94,24 @@ export async function loadSplit(company: string, query: Record<string, string>):
   const data = await response.json();
   if (!response.ok) throw new Problem(data.error, data.labels ?? {});
   return data as Split;
+}
+
+/** What a cell of the entry form offers for the text typed (`/api/c/<company>/choices`). */
+export async function choices<T>(company: string, query: Record<string, string>, signal: AbortSignal): Promise<T[]> {
+  const search = new URLSearchParams(query).toString();
+  const response = await fetch(`/api/c/${encodeURIComponent(company)}/choices?${search}`, { signal });
+  if (!response.ok) return [];
+  return (await response.json()).items as T[];
+}
+
+/** The form sent: the document's number, or why it was not saved. */
+export async function saveDocument(company: string, body: object): Promise<number> {
+  const response = await fetch(`/api/c/${encodeURIComponent(company)}/doc`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => ({ error: response.statusText }));
+  if (!response.ok) throw new Problem(data.error, data.labels ?? {});
+  return data.number as number;
 }
