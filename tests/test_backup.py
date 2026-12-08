@@ -4,6 +4,7 @@ a backup before a schema update, damaged files refused."""
 from __future__ import annotations
 
 import sqlite3
+from pathlib import Path
 
 import pytest
 
@@ -55,6 +56,60 @@ def test_restore_brings_back_the_backup_and_keeps_the_current_file(tmp_path):
     Ledger(conn).post_new(cid, "2026-03-03", [PostingInput(a, b, "300")])
     conn.close()
     assert documents(path) == 2
+
+
+@pytest.mark.parametrize("name", ["Firma #1", "Firma 50%20", "Firma ?mode=rw"])
+def test_a_company_named_with_uri_signs_is_listed_opened_and_restored(tmp_path, name):
+    """# ? % in a file name are signs of a SQLite URI: unquoted, «Firma #1» was read as
+    «Firma » and the company vanished from the list."""
+    from modern_gl.infrastructure.db import connect_reader, open_snapshot
+
+    ws = Workspace(tmp_path / "data")
+    path, conn, ledger, cid, (a, b) = company(ws, name)
+    ledger.post_new(cid, "2026-03-01", [PostingInput(a, b, "100")])
+    saved = ws.auto_backup(conn, path)
+    ledger.post_new(cid, "2026-03-02", [PostingInput(a, b, "200")])
+    assert [c.name for c in ws.companies()] == [name]
+    reader = connect_reader(path)
+    assert reader.execute("SELECT COUNT(*) FROM documents").fetchone()[0] == 2
+    reader.close()
+    assert backup.backup_if_changed(path, ws.backup_folder(path)) is not None
+    conn.close()
+    snapshot = open_snapshot(path)
+    assert snapshot.execute("SELECT COUNT(*) FROM documents").fetchone()[0] == 2
+    snapshot.close()
+    assert saved is not None
+    ws.restore(saved, path)
+    assert documents(path) == 1
+    conn, _ = ws.open(path)
+    conn.close()
+    files = [p.name for p in path.parent.iterdir() if p.is_file()]
+    assert files == [path.name]  # no stray file beside it
+
+
+def test_restore_keeps_what_the_current_file_holds_in_its_wal(tmp_path):
+    """A file left by a crash: its last document (200.00) is still in «-wal». The copy
+    kept before the restore takes the -wal along — without it the document is lost."""
+    ws = Workspace(tmp_path / "data")
+    path, conn, ledger, cid, (a, b) = company(ws)
+    ledger.post_new(cid, "2026-03-01", [PostingInput(a, b, "100")])
+    saved = ws.auto_backup(conn, path)
+    crashed = path.with_name("Crashed.gl")
+    other = sqlite3.connect(path)  # a second reader: the -wal outlives the write
+    other.execute("PRAGMA wal_autocheckpoint = 0")
+    ledger.post_new(cid, "2026-03-02", [PostingInput(a, b, "200")])
+    for extra in ("", "-wal"):
+        (tmp_path / f"crash{extra}").write_bytes(Path(f"{path}{extra}").read_bytes())
+    other.close()
+    conn.close()
+    for extra in ("", "-wal"):
+        Path(f"{crashed}{extra}").write_bytes((tmp_path / f"crash{extra}").read_bytes())
+    assert Path(f"{crashed}-wal").stat().st_size > 0  # not opened: opening would merge it
+    assert saved is not None
+    kept = ws.restore(saved, crashed)
+    assert documents(crashed) == 1
+    assert not Path(f"{kept}-wal").exists()  # merged into the copy: one file, as every copy
+    assert documents(kept) == 2  # 100.00 and 200.00
 
 
 def damage_an_index(path) -> None:

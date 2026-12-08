@@ -27,6 +27,7 @@ from pathlib import Path
 
 from modern_gl.domain.errors import LedgerError
 from modern_gl.i18n import tr
+from modern_gl.infrastructure.db import file_uri
 
 FOLDER = "Ehtiyat nüsxələri"
 KEEP = 10
@@ -75,7 +76,7 @@ def check(path: Path, full: bool = False) -> None:
     (pages and records), or in full (integrity_check: indexes match their tables too)."""
     pragma = "integrity_check" if full else "quick_check"
     try:
-        conn = sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True)
+        conn = sqlite3.connect(file_uri(path), uri=True)
         try:
             found = [r[0] for r in conn.execute(f"PRAGMA {pragma}(5)")]
         finally:
@@ -204,7 +205,7 @@ def mirror(made: Path, root: Path) -> Path:
 
 def make_backup_of_file(path: Path, folder: Path, note: str = "") -> Path:
     """Back up a company file that is not open (e.g. before a schema update)."""
-    src = sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True)
+    src = sqlite3.connect(file_uri(path), uri=True)
     try:
         return make_backup(src, folder, Path(path).stem, note)
     finally:
@@ -215,7 +216,7 @@ def backup_if_changed(path: Path, folder: Path) -> Path | None:
     """Back up a company file through a connection of its own — what is saved in it by
     now — unless nothing changed since the newest copy: the copy made while the company
     stays open, off the thread that works with it."""
-    src = sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True)
+    src = sqlite3.connect(file_uri(path), uri=True)
     try:
         if not changed_since_last(src, folder):
             return None
@@ -232,7 +233,7 @@ def changed_since_last(conn: sqlite3.Connection, folder: Path) -> bool:
         return True
     current = _last_audit(conn)
     try:
-        old = sqlite3.connect(f"file:{latest[0].path.as_posix()}?mode=ro", uri=True)
+        old = sqlite3.connect(file_uri(latest[0].path), uri=True)
         try:
             return _last_audit(old) != current
         finally:
@@ -249,8 +250,9 @@ def restore(backup: Path, company_file: Path, folder: Path) -> Path:
     Path(folder).mkdir(parents=True, exist_ok=True)
     kept = _new_name(folder, Path(company_file).stem, tr("до восстановления"))
     shutil.copy2(company_file, kept)
+    _keep_unmerged(Path(company_file), kept)
     thin(folder)
-    src = sqlite3.connect(f"file:{Path(backup).as_posix()}?mode=ro", uri=True)
+    src = sqlite3.connect(file_uri(backup), uri=True)
     try:
         partial = Path(company_file).with_name(Path(company_file).name + ".part")
         copy_to(src, partial)
@@ -260,6 +262,27 @@ def restore(backup: Path, company_file: Path, folder: Path) -> Path:
         Path(str(company_file) + extra).unlink(missing_ok=True)
     partial.replace(company_file)
     return kept
+
+
+def _keep_unmerged(company_file: Path, kept: Path) -> None:
+    """What a crash left in the file's -wal belongs to it: copied beside the kept copy
+    and merged into it when SQLite can (one file, as every copy); a damaged file keeps
+    its -wal beside the copy."""
+    sides = [(Path(f"{company_file}{e}"), Path(f"{kept}{e}")) for e in ("-wal", "-shm")]
+    if not sides[0][0].exists():
+        return
+    for side, copy in sides:
+        if side.exists():
+            shutil.copy2(side, copy)
+    try:
+        conn = sqlite3.connect(kept)
+        try:
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            conn.execute("PRAGMA journal_mode = DELETE")
+        finally:
+            conn.close()
+    except sqlite3.DatabaseError:
+        return
 
 
 def _last_audit(conn: sqlite3.Connection) -> int:
