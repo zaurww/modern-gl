@@ -261,3 +261,45 @@ def test_two_files_of_one_account_that_overlap_post_the_transfer_once(
         (cid, fee),
     )
     assert on_fees == 1725  # 2.50 + 9.84 + 4.91: the fee in both files posted once
+
+
+SECOND_IBAN = "AZ44AIIB40040000000000000003"
+
+
+def _customer_file(tmp_path, name, iban, amount):
+    """A Kapital file with one line, number 500: money from ALFA MMC (not the company)."""
+    line = ("2025-09-01", "500 / 1", f"{ALFA_IBAN} / ALFA MMC / 1700000002", amount, amount, "x")
+    return read_bank_file(kapital_file(tmp_path / name, iban, "AZN", "0", [line]))
+
+
+@pytest.mark.parametrize("deleted", [False, True])
+def test_a_payment_with_the_number_of_another_accounts_line_is_no_transfer(
+    ledger, firm, tmp_path, deleted
+):
+    """Kapital numbers the lines of each account on its own: number 500 on the first
+    account (100.00 from ALFA MMC; still there, or deleted as a duplicate) and number 500
+    on a second account (250.00 from ALFA MMC) are two payments. The second is loaded as a
+    customer's money, not as «the other side of a transfer» — and the import does not
+    break on a number the operations no longer have."""
+    cid = firm["cid"]
+    bank = ledger.account_id(cid, "51")
+    ledger.bank.add_bank_account(cid, "Kapital AZN 2", bank, "current", iban=SECOND_IBAN)
+    places = iban_places(ledger.conn, cid)
+    ledger.bank.import_bank_files(
+        cid, [_customer_file(tmp_path, "a.xlsx", AZN_IBAN, "100")], places
+    )
+    if deleted:
+        [first] = [r[0] for r in ledger.conn.execute("SELECT id FROM bank_operations")]
+        removed = ledger.bank.remove_bank_operations(cid, [first])
+        ledger.bank.mark_removed_duplicates(cid, removed.kept, True)
+    second = _customer_file(tmp_path, "b.xlsx", SECOND_IBAN, "250")
+    done = ledger.bank.import_bank_files(cid, [second], places)
+    [row] = done.rows
+    assert row.op.kind == CUSTOMER and row.state != KNOWN
+    assert "другая сторона" not in row.reason
+    [[kind, amount]] = ledger.conn.execute(
+        "SELECT kind, bank_amount FROM bank_operations WHERE company_id = ? AND account_id = ? "
+        "AND sc1 = ?",
+        (cid, bank, places[SECOND_IBAN].value_id),
+    ).fetchall()
+    assert (kind, amount) == (CUSTOMER, 25000)

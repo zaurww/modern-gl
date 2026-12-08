@@ -51,7 +51,7 @@ from modern_gl.application.bank.parties import statement_party, unknown_party_te
 from modern_gl.application.bank.places import BankPlace
 from modern_gl.domain.accounts import BANK_FEE
 from modern_gl.i18n import tr, trd
-from modern_gl.infrastructure.db import dry_run, transaction
+from modern_gl.infrastructure.db import Row, dry_run, transaction
 
 
 @dataclass
@@ -227,8 +227,8 @@ class BankFileCommands(FileLinkCommands):
                     replaced.get(op.reference, ()),
                     gone.get(op.reference, ()),
                 )
-            elif op.reference in references:  # the other account's line of a transfer
-                found = [self._file_other_side(company_id, op, post)]
+            elif op.kind == TRANSFER and (other := self._transfer_of(company_id, op)):
+                found = [self._file_other_side(company_id, op, other, post)]  # its other line
             else:
                 party = parties.get(party_key(op))
                 linked, hold = self._link_hand_typed(company_id, op, links)
@@ -247,18 +247,25 @@ class BankFileCommands(FileLinkCommands):
                 done.closings += self._file_closings(company_id, places[file.iban], file)
         return done
 
-    def _file_other_side(self, company_id: int, op: FileOperation, post: bool) -> ImportRow:
+    def _transfer_of(self, company_id: int, op: FileOperation) -> Row | None:
+        """The transfer of the line's reference another account of the company holds (the
+        same bank numbers both accounts' lines of it alike), as (id, number); None — none:
+        a payment of the same number is another account's line, not this one's."""
+        return self.conn.execute(
+            "SELECT o.id, d.number FROM bank_operations o "
+            "JOIN documents d ON d.company_id = o.company_id AND d.id = o.document_id "
+            "WHERE o.company_id = ? AND o.reference = ? AND o.kind = ? ORDER BY d.number LIMIT 1",
+            (company_id, op.reference, TRANSFER),
+        ).fetchone()
+
+    def _file_other_side(
+        self, company_id: int, op: FileOperation, row: Row, post: bool
+    ) -> ImportRow:
         """A transfer between the company's accounts whose other account's line is in the
         books already — as an operation that does not come to this account (loaded while
         this account was not known; posted by hand onto 57): this account's line is not
         there yet. The other one waits for its account — it gets this one; it went
         elsewhere — this line goes to the same account (57 closes), a draft that says so."""
-        row = self.conn.execute(
-            "SELECT o.id, d.number FROM bank_operations o "
-            "JOIN documents d ON d.company_id = o.company_id AND d.id = o.document_id "
-            "WHERE o.company_id = ? AND o.reference = ? ORDER BY d.number LIMIT 1",
-            (company_id, op.reference),
-        ).fetchone()
         other = load_bank_operation(self.conn, company_id, row["id"])
         waits = len(other.lines) == 1 and other.lines[0].account_id is None
         if waits and other.status == "draft" and other.direction != op.direction:
