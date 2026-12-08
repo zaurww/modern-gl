@@ -113,9 +113,56 @@ def statement(
     return result
 
 
-def _statement_rows(conn: Connection, place: BankPlace, params: dict) -> list[Row]:
-    """One row per posted document that moved the bank account: money in and out, the
-    counterparties and corr accounts, what kind of operation made it."""
+@dataclass(frozen=True)
+class DayMoves:
+    """The posted documents of a day that moved a bank account: how many, money in and out."""
+
+    day: str
+    lines: int
+    money_in: int
+    money_out: int
+
+
+def statement_days(
+    conn: Connection, company_id: int, place: BankPlace
+) -> tuple[list[DayMoves], list[str]]:
+    """What the list of statements needs of `statement` over all time, summed in SQL: each
+    day's posted documents, oldest first, and the day of each draft — not every line with
+    its names."""
+    params = {"c": company_id, "a": place.account_id, "v": place.value_id}
+    params |= {"from": "1900-01-01", "to": "9999-12-31"}
+    days = [
+        DayMoves(r[0], r[1], r[2], r[3])
+        for r in conn.execute(
+            f"""
+            WITH moves AS ({_moves(place)}),
+            {_DOCS}
+            SELECT doc_date, COUNT(*), SUM(money_in), SUM(money_out) FROM docs
+            GROUP BY doc_date ORDER BY doc_date
+            """,
+            params,
+        )
+    ]
+    drafts = _drafts(conn, place, params) + _conversion_drafts(conn, place, params)
+    return days, [line.doc_date for line in drafts]
+
+
+# the posted documents of the common book up to :to that moved the account, over `moves`
+_DOCS = """docs AS (
+            SELECT d.id, d.number, d.doc_date, d.memo,
+                   SUM(CASE WHEN m.net > 0 THEN m.net ELSE 0 END) AS money_in,
+                   SUM(CASE WHEN m.net < 0 THEN -m.net ELSE 0 END) AS money_out
+            FROM moves m
+            JOIN documents d ON d.id = m.document_id AND d.status = 'posted'
+            JOIN layers l ON l.id = d.layer_id AND l.code = 'common'
+            WHERE d.doc_date <= :to
+            GROUP BY d.id
+        )"""
+
+
+def _moves(place: BankPlace) -> str:
+    """Each posting's side on the bank account: its document, the money (+ in), the
+    other side's account and subconto."""
     amount = "COALESCE(p.currency_amount, 0)" if place.currency_id is not None else "p.amount"
     sides = []
     for own, other, sign in (("dt", "ct", 1), ("ct", "dt", -1)):
@@ -130,20 +177,16 @@ def _statement_rows(conn: Connection, place: BankPlace, params: dict) -> list[Ro
               AND (:v IS NULL OR :v IN (p.{own}_sc1, p.{own}_sc2, p.{own}_sc3))
             """
         )
-    moves = " UNION ALL ".join(sides)
+    return " UNION ALL ".join(sides)
+
+
+def _statement_rows(conn: Connection, place: BankPlace, params: dict) -> list[Row]:
+    """One row per posted document that moved the bank account: money in and out, the
+    counterparties and corr accounts, what kind of operation made it."""
     return conn.execute(
         f"""
-        WITH moves AS ({moves}),
-        docs AS (
-            SELECT d.id, d.number, d.doc_date, d.memo,
-                   SUM(CASE WHEN m.net > 0 THEN m.net ELSE 0 END) AS money_in,
-                   SUM(CASE WHEN m.net < 0 THEN -m.net ELSE 0 END) AS money_out
-            FROM moves m
-            JOIN documents d ON d.id = m.document_id AND d.status = 'posted'
-            JOIN layers l ON l.id = d.layer_id AND l.code = 'common'
-            WHERE d.doc_date <= :to
-            GROUP BY d.id
-        )
+        WITH moves AS ({_moves(place)}),
+        {_DOCS}
         SELECT docs.*,
                (SELECT string_agg(name, ', ') FROM (
                     SELECT DISTINCT v.name FROM moves m
