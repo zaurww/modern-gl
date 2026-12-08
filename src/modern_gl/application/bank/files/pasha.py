@@ -117,6 +117,7 @@ def read(rows: Sequence[Sequence[str]], file_name: str) -> BankFile:
         opening=balances[OPENING],
         closing=balances[CLOSING],
         lines=tuple(_referenced(lines)),
+        card="card" in columns,
     )
 
 
@@ -245,4 +246,4 @@ def _where(file_name: str, n: int, error: str) -> str:
     return tr("{file}, строка {n}: {error}", file=file_name, n=n, error=error)
 
 
-FORMAT = BankFormat(BANK, recognises, read)
+FORMAT = BankFormat(BANK, recognises, read, BANK_CODE)

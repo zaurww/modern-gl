@@ -1,0 +1,193 @@
+"""The company's own accounts a statement file brings (D245).
+
+A new user loads the whole bank at once, before any bank account is entered: every file
+says in its head whose account it is — the IBAN, the currency, the card account. The
+window offers each file a new account of its own; loaded, the accounts are made with
+their IBANs, and the money between them is known for what it is.
+
+The numbers are those of `test_bank_pasha.py` (September 2026, 1 USD = 1.7000 ₼): the
+current account gets 1 697.50 for 1 000.00 USD, the card account 84.88 for 50.00 USD and
+200.00 from the current account — one transfer and two conversions."""
+
+from __future__ import annotations
+
+import pytest
+
+from modern_gl.application.bank import CUSTOMER, TRANSFER
+from modern_gl.application.bank.file_accounts import NewFileAccount, file_account_offers
+from modern_gl.application.bank.file_import import file_operations, iban_places
+from modern_gl.application.bank.files import read_bank_file
+from modern_gl.application.bank.imported import DRAFT, POSTED
+from modern_gl.application.chart_csv import apply_chart_template
+from modern_gl.domain.currency import parse_rate
+from tests.helpers.kapital import OWN_TIN
+from tests.helpers.pasha import CARD_IBAN, HC_IBAN, USD_IBAN, pasha_card_file, pasha_file
+from tests.helpers.pasha_september import (
+    BOTH,
+    CARD_LINES,
+    HC_LINES,
+    TO_HC,
+    TRANSFER_REF,
+    USD_LINES,
+    conversions,
+    operations,
+)
+
+
+@pytest.fixture
+def files(tmp_path):
+    hc = pasha_file(tmp_path / "hc.xlsx", HC_IBAN, "AZN", "1000", HC_LINES)
+    usd = pasha_file(tmp_path / "usd.xlsx", USD_IBAN, "USD", "5000", USD_LINES)
+    card = pasha_card_file(tmp_path / "card.xlsx", CARD_IBAN, "10", CARD_LINES)
+    return [read_bank_file(p) for p in (hc, usd, card)]
+
+
+@pytest.fixture
+def newcomer(ledger):
+    """A company as a new user has it: the chart, the VÖEN, the rates — no bank account."""
+    cid = ledger.create_company("ООО Новичок")
+    ledger.set_company_tax_id(cid, OWN_TIN)
+    apply_chart_template(ledger, cid, "1c77", "ru")
+    for day in ("2026-09-02", "2026-09-03", "2026-09-09", "2026-09-28"):
+        ledger.set_rate(cid, "USD", day, parse_rate("1.7"))
+    return cid
+
+
+def codes(ledger, cid, account_id) -> str:
+    return ledger.conn.execute("SELECT code FROM accounts WHERE id = ?", (account_id,)).fetchone()[
+        0
+    ]
+
+
+def test_each_file_of_an_unknown_account_is_offered_an_account_of_its_own(ledger, newcomer, files):
+    """The name — the bank and the currency; the card account's file — a card (55); the
+    account in dollars on 52 with its currency."""
+    offers = file_account_offers(ledger, newcomer, files)
+    assert [
+        (o.iban, o.name, o.kind, codes(ledger, newcomer, o.account_id), o.currency)
+        for o in offers.values()
+    ] == [
+        (HC_IBAN, "PAŞA Bank AZN", "current", "51", ""),
+        (USD_IBAN, "PAŞA Bank USD", "currency", "52", "USD"),
+        (CARD_IBAN, "PAŞA Bank карта", "card", "55", ""),  # the documents in Russian
+    ]
+
+
+def test_the_whole_bank_at_once_makes_its_accounts_and_finds_the_money_between_them(
+    ledger, newcomer, files
+):
+    """Nothing entered before: the three accounts made with their IBANs, the transfer
+    and both conversions posted as when the accounts were there."""
+    offers = file_account_offers(ledger, newcomer, files)
+    preview = ledger.bank.preview_bank_files(newcomer, files, offers)
+    assert iban_places(ledger.conn, newcomer) == {}  # the preview made nothing
+    done = ledger.bank.import_bank_files(newcomer, files, offers)
+    assert sorted(iban_places(ledger.conn, newcomer)) == sorted([HC_IBAN, USD_IBAN, CARD_IBAN])
+    assert sorted(done.accounts) == sorted([HC_IBAN, USD_IBAN, CARD_IBAN])
+    assert [r.state for r in preview.rows] == [r.state for r in done.rows]
+    assert operations(ledger, newcomer, TRANSFER)[-1] == (TRANSFER_REF, "posted", 20000)
+    assert conversions(ledger, newcomer) == BOTH
+
+
+def test_an_account_known_by_its_iban_is_not_offered(ledger, newcomer, files):
+    bank = ledger.account_id(newcomer, "51")
+    ledger.bank.add_bank_account(newcomer, "Мой PAŞA", bank, "current", iban=HC_IBAN)
+    assert list(file_account_offers(ledger, newcomer, files)) == [USD_IBAN, CARD_IBAN]
+
+
+def test_a_name_taken_gets_the_end_of_the_iban(ledger, newcomer, files):
+    bank = ledger.account_id(newcomer, "51")
+    ledger.bank.add_bank_account(newcomer, "PAŞA Bank AZN", bank, "current")
+    offer = file_account_offers(ledger, newcomer, files)[HC_IBAN]
+    assert offer.name == "PAŞA Bank AZN 0001"
+
+
+def test_a_currency_the_company_lacks_is_added_with_the_account(ledger, newcomer):
+    """EUR is not among the company's currencies: the account brings it."""
+    foreign = ledger.account_id(newcomer, "52")
+    euro = NewFileAccount(
+        "AZ11PAHA40190EURHC0190000001", "PAŞA Bank EUR", "currency", foreign, "EUR"
+    )
+    made = ledger.bank.add_file_account(newcomer, euro)
+    assert made.currency == "EUR" and made.account_code == "52"
+
+
+def test_an_exchange_to_an_own_account_not_known_waits_as_a_transfer(ledger, newcomer, files):
+    """The current account alone, the dollar account not entered: «Currency exchange»
+    from an IBAN nobody knows is the company's own money — a transfer waiting for its
+    account, not a customer's payment. The dollar account's file then makes it the
+    conversion."""
+    hc, usd, _ = files
+    bank = ledger.account_id(newcomer, "51")
+    ledger.bank.add_bank_account(newcomer, "PAŞA AZN", bank, "current", iban=HC_IBAN)
+    places = iban_places(ledger.conn, newcomer)
+    [exchange] = [op for op in file_operations([hc], places, OWN_TIN) if op.reference == TO_HC]
+    assert exchange.kind == TRANSFER and exchange.kind != CUSTOMER
+    done = ledger.bank.import_bank_files(newcomer, [hc], places)
+    [row] = [r for r in done.rows if r.op.reference == TO_HC]
+    assert row.state == DRAFT
+    assert USD_IBAN in row.reason
+
+    offers = {**places, **file_account_offers(ledger, newcomer, [usd])}
+    later = ledger.bank.import_bank_files(newcomer, [usd], offers)
+    assert {r.op.reference: r.state for r in later.rows}[TO_HC] == POSTED
+    assert ("posted", 100000, 169750) in conversions(ledger, newcomer)
+
+
+def test_the_window_offers_the_new_accounts_and_makes_them(qtbot, ledger, newcomer, tmp_path):
+    """No account to choose from: each file has «+ новый счёт: …» chosen; the preview
+    makes nothing; «Провести» makes the three accounts, the balances agree with the bank."""
+    from datetime import date
+
+    from modern_gl.application.catalog import Catalog
+    from modern_gl.desktop.bank_page.file_dialog import BankFileDialog
+    from modern_gl.desktop.session import Session
+    from modern_gl.i18n import tr
+
+    s = Session(ledger.conn, ledger, newcomer, "ООО Новичок", Catalog(ledger.conn, newcomer))
+    s.working_date = date(2026, 9, 30)
+    paths = [
+        pasha_file(tmp_path / "hc.xlsx", HC_IBAN, "AZN", "1000", HC_LINES),
+        pasha_file(tmp_path / "usd.xlsx", USD_IBAN, "USD", "5000", USD_LINES),
+        pasha_card_file(tmp_path / "card.xlsx", CARD_IBAN, "10", CARD_LINES),
+    ]
+    dialog = BankFileDialog(s, paths)
+    qtbot.addWidget(dialog)
+    chosen = [box.currentData() for box in dialog.accounts.values()]
+    assert [c.name for c in chosen] == ["PAŞA Bank AZN", "PAŞA Bank USD", "PAŞA Bank карта"]
+    assert tr("новых счетов: {n}", n=3) in dialog.status.text()
+    assert iban_places(ledger.conn, newcomer) == {}
+    dialog.post_button.click()
+    assert dialog.imported is not None and dialog.imported.made == 3
+    assert sorted(iban_places(ledger.conn, newcomer)) == sorted([HC_IBAN, USD_IBAN, CARD_IBAN])
+    assert conversions(ledger, newcomer) == BOTH
+    assert "PAŞA Bank USD" in dialog.balances.text()
+
+
+def test_the_portals_vat_deposit_list_is_told_where_it_goes(tmp_path):
+    """The portal's list of the ƏDV deposit account is not a bank's statement: said where
+    it is loaded, not «the form is not known»."""
+    from openpyxl import Workbook
+
+    from modern_gl.application.bank.files import BankFileError
+    from modern_gl.i18n import tr
+
+    book = Workbook()
+    sheet = book.active
+    assert sheet is not None
+    for row in (
+        ['"NÜMUNƏ" MMC - 1400000001'],
+        ["Dövr:", "01.04.2026 - 30.04.2026"],
+        [],
+        ["ƏDV SUB-UÇOT HESABINDAN köçürmələrin siyahısı"],
+        ["Sıra nömrəsi", "VÖEN / FİN", "Mədaxil", "Məxaric"],
+    ):
+        sheet.append(row or [None])
+    book.save(tmp_path / "statement.xlsx")
+    with pytest.raises(BankFileError) as e:
+        read_bank_file(tmp_path / "statement.xlsx")
+    assert str(e.value) == tr(
+        "{file}: это выписка депозитного счёта ƏDV с портала — она загружается на "
+        "счёте ƏDV: «⋯ → Загрузить с портала…»",
+        file="statement.xlsx",
+    )

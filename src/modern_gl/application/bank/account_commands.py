@@ -4,13 +4,19 @@ end by the bank. Neither changes a posting: lines are read from postings."""
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from modern_gl.application.bank.accounts import CHOSEN_KINDS
+from modern_gl.application.bank.places import BankPlace, bank_places
 from modern_gl.application.ledger.base import account_label
 from modern_gl.application.ledger.module import ModuleBase
 from modern_gl.domain.dates import iso_date
 from modern_gl.domain.errors import ValidationError
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import insert, transaction
+
+if TYPE_CHECKING:
+    from modern_gl.application.bank.file_accounts import NewFileAccount
 
 KIND_CODES = {kind for kind, _ in CHOSEN_KINDS}
 
@@ -46,6 +52,30 @@ class BankStatementCommands(ModuleBase):
                 iban=iban,
             )
         return value_id
+
+    def add_file_account(self, company_id: int, new: NewFileAccount) -> BankPlace:
+        """The account a statement file brings, made with its IBAN; a currency the company
+        lacks is added with it."""
+        with transaction(self.conn):
+            currency_id = None
+            if new.currency:
+                found = self.conn.execute(
+                    "SELECT id FROM currencies WHERE company_id = ? AND code = ?",
+                    (company_id, new.currency),
+                ).fetchone()
+                currency_id = (
+                    found["id"] if found else self.ledger.add_currency(company_id, new.currency)
+                )
+            value_id = self.add_bank_account(
+                company_id,
+                new.name,
+                new.account_id,
+                new.kind,
+                currency_id=currency_id,
+                iban=new.iban,
+            )
+        key = (new.account_id, value_id)
+        return next(p for p in bank_places(self.conn, company_id) if p.key == key)
 
     def set_bank_account(  # noqa: PLR0913 the bank account form's fields, keyword-only
         self,

@@ -189,9 +189,8 @@ def test_a_new_bank_account_is_never_a_cash_desk(qtbot, session):
 
     dialog = BankAccountDialog(session, None)
     qtbot.addWidget(dialog)
-    kinds = [dialog.kind.itemData(i) for i in range(dialog.kind.count())]
-    assert kinds == ["current", "currency", "vat_deposit", "card"]
-    assert dialog.kind.currentData() == CURRENT
+    assert list(dialog.kinds) == ["current", "currency", "vat_deposit", "card"]
+    assert dialog.kind() == CURRENT
     dialog.name.setText("Kapital 2")
     dialog.save()
     assert dialog.result() == QDialog.DialogCode.Accepted
@@ -879,3 +878,65 @@ def test_a_payment_dated_before_the_e_qaime_is_offered_it(qtbot, session):
     ]
     page.invoice._close()
     assert [i.invoice for i in page.open_invoices] == ["MT1"]  # what the day itself owes
+
+
+def test_a_new_account_takes_its_kind_from_the_currency_and_the_iban(qtbot, session):
+    """USD chosen — a currency account on 52 (nobody forgets the kind); AZN again — a
+    current one on 51; the Treasury's ƏDV deposit IBAN — the ƏDV deposit."""
+    from modern_gl.desktop.bank_page.dialogs import BankAccountDialog
+
+    dialog = BankAccountDialog(session, None)
+    qtbot.addWidget(dialog)
+    dialog.currency.setCurrentIndex(dialog.currency.findText("USD"))
+    assert dialog.kind() == "currency"
+    assert dialog.ledger_account.currentData() == acc(session, "52")
+    dialog.currency.setCurrentIndex(0)
+    assert dialog.kind() == "current"
+    assert dialog.ledger_account.currentData() == acc(session, "51")
+    dialog.iban.textEdited.emit("AZ12 CTRE 0000 0000 0000 0001 4001")
+    assert dialog.kind() == "vat_deposit"
+
+
+def test_the_new_account_form_asks_what_it_is_first(qtbot, session):
+    """The kind first, each with what it means; only its fields: a manat account — no
+    currency, no card's digits; the IBAN names the bank and the name fills itself until
+    one is typed; the ƏDV deposit — no IBAN."""
+    from modern_gl.desktop.bank_page.dialogs import BankAccountDialog
+    from modern_gl.i18n import tr
+
+    dialog = BankAccountDialog(session, None)
+    qtbot.addWidget(dialog)
+    shown = dialog.form.isRowVisible
+    assert dialog.hint.text() == tr("Счёт фирмы в банке в манатах.")
+    assert not shown(dialog.currency) and not shown(dialog.digits) and shown(dialog.iban_box)
+    dialog.iban.setText("AZ85 PAHA 4009 0AZN HC01 9000 0001")
+    dialog.iban.textEdited.emit(dialog.iban.text())
+    assert dialog.bank.text() == "PAŞA Bank"
+    assert dialog.name.text() == "PAŞA Bank AZN"
+    dialog.kinds["currency"].click()
+    assert shown(dialog.currency) and dialog.currency.currentText() != "AZN"
+    assert dialog.name.text() == f"PAŞA Bank {dialog.currency.currentText()}"
+    assert dialog.ledger_account.currentData() == acc(session, "52")
+    dialog.name.setText("Мой долларовый")
+    dialog.kinds["card"].click()
+    assert dialog.name.text() == "Мой долларовый"  # typed: kept
+    assert shown(dialog.digits) and shown(dialog.holder)
+    dialog.kinds["vat_deposit"].click()
+    assert not shown(dialog.iban_box) and not shown(dialog.currency)
+
+
+def test_an_iban_that_spells_its_currency_makes_a_currency_account(qtbot, session):
+    """PAŞA Bank's number has the currency in it: «…40190USDHC…» — USD, a currency
+    account on 52, «PAŞA Bank USD»; «…40090AZNHC…» — manat again."""
+    from modern_gl.desktop.bank_page.dialogs import BankAccountDialog
+
+    dialog = BankAccountDialog(session, None)
+    qtbot.addWidget(dialog)
+    dialog.iban.setText("AZ76PAHA40190USDHC0190000001")
+    dialog.iban.textEdited.emit(dialog.iban.text())
+    assert (dialog.kind(), dialog.currency.currentText()) == ("currency", "USD")
+    assert dialog.name.text() == "PAŞA Bank USD"
+    assert dialog.ledger_account.currentData() == acc(session, "52")
+    dialog.iban.setText("AZ85PAHA40090AZNHC0190000001")
+    dialog.iban.textEdited.emit(dialog.iban.text())
+    assert (dialog.kind(), dialog.name.text()) == ("current", "PAŞA Bank AZN")

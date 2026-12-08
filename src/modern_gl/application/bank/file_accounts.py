@@ -1,97 +1,77 @@
-"""Which bank account a statement file may go to: a file is of one account — its IBAN
-says which. An account that has an IBAN takes only its own file; one without takes a
-file whose IBAN no other account has, and not of a bank its name names otherwise («Kapital
-Bank AZN» takes no PAŞA Bank file). The user: «səhvən paşabank çıxarışını kapitalbank
-hesabına yüklədim, bunu necəsə limitləmək mümkündür?»"""
+"""The company's own bank accounts a statement file brings (D245):
+the head of every file says whose account it is — the IBAN, the currency, a card account.
+A file of an account the company lacks is offered one of its own, made when the file is
+loaded: a new user loads the whole bank before entering any account, and the money
+between the accounts (a transfer, a conversion) is known by their IBANs."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-from modern_gl.application.bank.files import BankFile, BankFileError, bank_names
-from modern_gl.application.bank.places import BankPlace
-from modern_gl.i18n import fold, tr
-from modern_gl.infrastructure.db import Connection
+from modern_gl.application.bank.accounts import CARD, CURRENCY, CURRENT
+from modern_gl.application.bank.file_import import iban_places
+from modern_gl.application.bank.files import BankFile
+from modern_gl.application.default_accounts import (
+    CARD_ACCOUNT,
+    CURRENCY_ACCOUNT,
+    CURRENT_ACCOUNT,
+    default_account,
+)
+from modern_gl.i18n import fold, trd
 
-PlaceKey = tuple[int, int | None]
+if TYPE_CHECKING:
+    from modern_gl.application.ledger import Ledger
 
-
-def place_ibans(conn: Connection, company_id: int) -> dict[PlaceKey, str]:
-    """(GL account, element) -> the IBAN its details keep; an account without one is absent."""
-    return {
-        (r["account_id"], r["value_id"]): r["iban"]
-        for r in conn.execute(
-            "SELECT account_id, value_id, iban FROM bank_account_details "
-            "WHERE company_id = ? AND iban <> ''",
-            (company_id,),
-        )
-    }
-
-
-def misfit(file: BankFile, place: BankPlace, ibans: Mapping[PlaceKey, str]) -> str:
-    """Why the file is not the account's statement; "" — it may be."""
-    own = ibans.get(place.key, "")
-    if own:
-        if own == file.iban:
-            return ""
-        return tr(
-            "{file} — выписка счёта {iban} ({bank}), а у счёта «{account}» IBAN {own}",
-            file=file.file_name,
-            iban=file.iban,
-            bank=file.bank,
-            account=place.name,
-            own=own,
-        )
-    if file.iban in ibans.values():
-        return tr(
-            "{file} — выписка счёта {iban}: этот IBAN у другого счёта, не у «{account}»",
-            file=file.file_name,
-            iban=file.iban,
-            account=place.name,
-        )
-    named = _bank_named(place.name)
-    if named and named != _bank_key(file.bank):
-        return tr(
-            "{file} — выписка {bank}, а «{account}» — счёт другого банка",
-            file=file.file_name,
-            bank=file.bank,
-            account=place.name,
-        )
-    return ""
+# the GL account a new account of a kind goes on, as the form of a new account has it
+PURPOSES = {CURRENT: CURRENT_ACCOUNT, CURRENCY: CURRENCY_ACCOUNT, CARD: CARD_ACCOUNT}
 
 
-def check_files_fit(
-    conn: Connection, company_id: int, files: Sequence[BankFile], places: Mapping[str, BankPlace]
-) -> None:
-    """Every file chosen an account goes only to its own: else nothing is loaded."""
-    ibans = place_ibans(conn, company_id)
+@dataclass(frozen=True)
+class NewFileAccount:
+    """A bank account to make for a file: the element `name` of the bank account
+    directory on the GL account, its kind, currency ("" — manat) and IBAN."""
+
+    iban: str
+    name: str
+    kind: str
+    account_id: int
+    currency: str
+
+
+def file_account_offers(
+    ledger: Ledger, company_id: int, files: Sequence[BankFile]
+) -> dict[str, NewFileAccount]:
+    """IBAN -> the account to make, for each file whose IBAN no bank account has; none
+    when the company has no GL account for its kind."""
+    known = iban_places(ledger.conn, company_id)
+    manat = ledger.conn.execute(
+        "SELECT base_currency FROM companies WHERE id = ?", (company_id,)
+    ).fetchone()["base_currency"]
+    taken = {fold(name) for name in _bank_value_names(ledger, company_id)}
+    offers: dict[str, NewFileAccount] = {}
     for file in files:
-        place = places.get(file.iban)
-        if place is not None and (why := misfit(file, place, ibans)):
-            raise BankFileError(why)
+        if file.iban in known or file.iban in offers:
+            continue
+        currency = "" if file.currency == manat else file.currency
+        kind = CARD if file.card else CURRENCY if currency else CURRENT
+        account_id = default_account(ledger, company_id, PURPOSES[kind])
+        if account_id is None:
+            continue
+        name = trd("{bank} карта", bank=file.bank) if file.card else f"{file.bank} {file.currency}"
+        if fold(name) in taken:
+            name = f"{name} {file.iban[-4:]}"
+        taken.add(fold(name))
+        offers[file.iban] = NewFileAccount(file.iban, name, kind, account_id, currency)
+    return offers
 
 
-def file_choices(
-    conn: Connection, company_id: int, file: BankFile, choices: list[BankPlace]
-) -> list[BankPlace]:
-    """The accounts of `choices` the file may go to."""
-    ibans = place_ibans(conn, company_id)
-    return [p for p in choices if not misfit(file, p, ibans)]
-
-
-def _bank_key(name: str) -> str:
-    """«PAŞA Bank» -> «pasa»: the words of a bank's name a place's name would have."""
-    return " ".join(w for w in fold(name).split() if w != "bank")
-
-
-def _bank_named(place_name: str) -> str:
-    """The bank of the forms known whose name the account's name has, "" — none."""
-    words = f" {' '.join(fold(place_name).split())} "
-    for bank in bank_names():
-        key = _bank_key(bank)
-        if f" {key} " in words or f" {key}bank " in words:
-            return key
-    return ""
-
-
-__all__ = ["check_files_fit", "file_choices", "misfit", "place_ibans"]
+def _bank_value_names(ledger: Ledger, company_id: int) -> list[str]:
+    rows = ledger.conn.execute(
+        "SELECT v.name FROM subconto_values v "
+        "JOIN subconto_kinds k ON k.company_id = v.company_id AND k.id = v.kind_id "
+        "AND k.code = 'bank_account' WHERE v.company_id = ?",
+        (company_id,),
+    )
+    return [r["name"] for r in rows]

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from modern_gl.application.bank.file_accounts import file_choices
+from modern_gl.application.bank.file_fit import file_choices
 from modern_gl.application.bank.file_import import account_choices, iban_places
 from modern_gl.application.bank.files import BankFileError, read_bank_file
 from modern_gl.application.bank.places import bank_places

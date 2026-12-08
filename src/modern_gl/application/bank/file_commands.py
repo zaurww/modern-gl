@@ -11,7 +11,8 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 from modern_gl.application.bank.deposit_import import previous_lines
-from modern_gl.application.bank.file_accounts import check_files_fit
+from modern_gl.application.bank.file_accounts import NewFileAccount
+from modern_gl.application.bank.file_fit import check_files_fit
 from modern_gl.application.bank.file_import import (
     CONVERSION,
     FileOperation,
@@ -65,6 +66,8 @@ class FileImported:
     closings: int = 0  # days whose balance by the bank was written
     skipped: int = 0  # lines of the files left out of the books (why — in the rows)
     differ: int = 0  # in the books with another amount than the bank's (which — in the rows)
+    accounts: dict[str, BankPlace] = field(default_factory=dict)  # IBAN -> the file's account
+    made: int = 0  # bank accounts made for files (D245)
     rows: list[ImportRow] = field(default_factory=list)  # in the order of the files
 
     def count(self, rows: list[ImportRow]) -> None:
@@ -106,7 +109,9 @@ def _own_account_unknown(op: FileOperation) -> str:
     the bank accounts, or the bank's form does not name it (a card account's)."""
     if not op.line.iban:
         return tr("перевод между своими счетами: банк не назвал счёт — выберите")
-    return tr("свой счёт {iban} не найден среди банковских", iban=op.line.iban)
+    return tr(
+        "свой счёт {iban} не заведён — загрузите его выписку вместе с этой", iban=op.line.iban
+    )
 
 
 def _as_input(op: BankOperationInput) -> BankOperationInput:
@@ -120,24 +125,47 @@ class BankFileCommands(FileLinkCommands):
         self,
         company_id: int,
         files: Sequence[BankFile],
-        places: Mapping[str, BankPlace],
+        places: Mapping[str, BankPlace | NewFileAccount],
         *,
         take: Collection[str] | None = None,
         post: bool = True,
     ) -> FileImported:
         """Load the files into the bank accounts `places` gives them (IBAN -> account; an
-        account without an IBAN keeps the file's); `take` — the references to load (None —
-        all), `post` False — the new ones become drafts."""
+        account without an IBAN keeps the file's; a `NewFileAccount` is made); `take` — the
+        references to load (None — all), `post` False — the new ones become drafts."""
         with transaction(self.conn):
-            return self._import_files(company_id, files, places, take, post)
+            return self._import_with_accounts(company_id, files, places, take, post)
 
     def preview_bank_files(
-        self, company_id: int, files: Sequence[BankFile], places: Mapping[str, BankPlace]
+        self,
+        company_id: int,
+        files: Sequence[BankFile],
+        places: Mapping[str, BankPlace | NewFileAccount],
     ) -> FileImported:
         """What the import would do, nothing written: the import itself, rolled back."""
         with dry_run(self.conn):
-            done = self._import_files(company_id, files, places, None, True)
+            done = self._import_with_accounts(company_id, files, places, None, True)
         done.rows = [replace(row, document_id=None) for row in done.rows]
+        return done
+
+    def _import_with_accounts(
+        self,
+        company_id: int,
+        files: Sequence[BankFile],
+        wanted: Mapping[str, BankPlace | NewFileAccount],
+        take: Collection[str] | None,
+        post: bool,
+    ) -> FileImported:
+        """The accounts the files bring made first, then the files loaded into them."""
+        places = {
+            iban: place
+            if isinstance(place, BankPlace)
+            else self.add_file_account(company_id, place)
+            for iban, place in wanted.items()
+        }
+        done = self._import_files(company_id, files, places, take, post)
+        done.accounts = places
+        done.made = sum(1 for place in wanted.values() if not isinstance(place, BankPlace))
         return done
 
     def _import_files(

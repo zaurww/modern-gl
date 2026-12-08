@@ -13,8 +13,9 @@ from pathlib import Path
 from PySide6.QtWidgets import QComboBox, QGridLayout, QLabel, QWidget
 
 from modern_gl.application.bank import BankPlace
-from modern_gl.application.bank.file_accounts import file_choices
+from modern_gl.application.bank.file_accounts import NewFileAccount, file_account_offers
 from modern_gl.application.bank.file_commands import FileImported
+from modern_gl.application.bank.file_fit import file_choices
 from modern_gl.application.bank.file_import import FileOperation, account_choices, iban_places
 from modern_gl.application.bank.files import BankFile, read_bank_file
 from modern_gl.application.bank.imported import DRAFT, KNOWN, POSTED, SKIPPED, ImportRow
@@ -48,6 +49,7 @@ class BankFileDialog(ImportWindow):
         super().__init__(parent, tr(TITLE), session.company_name)
         self.s = session
         self.imported: FileImported | None = None
+        self.seen: FileImported | None = None  # the last preview
         self.chosen_document: int | None = None
         self.files: list[BankFile] = []
         errors = []
@@ -95,15 +97,18 @@ class BankFileDialog(ImportWindow):
         self.preview()
 
     def _build_files(self, place: BankPlace | None) -> None:
-        """A row per file: what it is, and the account it goes to."""
+        """A row per file: what it is, and the account it goes to — one known by its IBAN,
+        or a new one the file brings, chosen when no account of its currency is free."""
         grid = QGridLayout()
         grid.setHorizontalSpacing(16)
         known = iban_places(self.s.conn, self.s.company_id)
+        offers = file_account_offers(self.s.ledger, self.s.company_id, self.files)
         for n, file in enumerate(self.files):
             text = " · ".join(
                 (file.bank, file.iban, file.currency, date_range(file.date_from, file.date_to, "–"))
             )
-            about = caption(f"{file.file_name}\n{text}")
+            about = caption(text)  # one line a file: the whole bank fits; its name on hover
+            about.setToolTip(file.file_name)
             grid.addWidget(about, n, 0)
             box = QComboBox()
             choices = file_choices(
@@ -118,19 +123,25 @@ class BankFileDialog(ImportWindow):
                 box.addItem(tr("— нет счёта с IBAN {iban} —", iban=file.iban), None)
             for choice in choices:
                 box.addItem(f"{choice.account_code}  {choice.name}", choice)
+            offer = offers.get(file.iban)
+            if offer is not None:
+                box.addItem(tr("+ новый счёт: {name}", name=offer.name), offer)
             fits = known.get(file.iban)
             if fits is None and place is not None and place in choices:
                 fits = place  # opened from that account: the file is likely its
+            free = [c for c in choices if not c.is_cash and c not in known.values()]
             if fits is not None and fits in choices:
                 box.setCurrentIndex(choices.index(fits) + 1)
+            elif offer is not None and not free:  # nothing to choose from: the new one
+                box.setCurrentIndex(box.count() - 1)
             box.currentIndexChanged.connect(lambda *_: self.preview())
             grid.addWidget(box, n, 1)
             self.accounts[file.iban] = box
         grid.setColumnStretch(0, 1)
         self.root.addLayout(grid)
 
-    def places(self) -> dict[str, BankPlace]:
-        """IBAN -> the account chosen for its file."""
+    def places(self) -> dict[str, BankPlace | NewFileAccount]:
+        """IBAN -> the account chosen for its file, or the new one to make."""
         chosen = {}
         for iban, box in self.accounts.items():
             place = box.currentData()
@@ -146,8 +157,10 @@ class BankFileDialog(ImportWindow):
         try:
             seen = self.s.ledger.bank.preview_bank_files(self.s.company_id, self.files, places)
         except LedgerError as e:
+            self.seen = None
             self._show_rows([], text=str(e))
             return
+        self.seen = seen
         say(self.eqaime_note, self._eqaime_advice(seen), "warning")
         text = preview_summary(seen)
         if waiting:
@@ -190,6 +203,8 @@ class BankFileDialog(ImportWindow):
             self.status.setText(str(e))
             return
         self.imported = done
+        if done.made:
+            self.s.catalog.reload()  # the accounts the files brought
         self.rows.show_rows(drafts_first(done.rows), written=True)
         text = summary(done)
         if any(row.document_id is not None for row in done.rows):
@@ -208,7 +223,8 @@ class BankFileDialog(ImportWindow):
         """Each account: the bank's balance at the file's end beside the books' — before
         writing, as they will be once the lines ticked are posted. A difference the drafts
         to check make is no alarm: it goes once they are posted."""
-        places = self.places()
+        done = self.imported or self.seen
+        places = done.accounts if done is not None else {}
         texts, differs = [], False
         ticked = self.rows.rows(ticked_only=True)
 
@@ -305,6 +321,8 @@ def preview_summary(seen: FileImported) -> str:
         text += tr(", сумма не как в банке: {n} (красные строки)", n=seen.differ)
     if seen.unknown_parties:
         text += tr(", контрагентов нет в справочнике: {n}", n=seen.unknown_parties)
+    if seen.made:
+        text += ", " + tr("новых счетов: {n}", n=seen.made)
     return text + ". " + tr("Снимите галочку с того, что загружать не нужно.")
 
 
@@ -324,6 +342,8 @@ def summary(done: FileImported) -> str:
         text += tr(", введённых вручную связано {n}", n=done.linked)
     if done.unknown_parties:
         text += tr(", контрагентов нет в справочнике: {n}", n=done.unknown_parties)
+    if done.made:
+        text += ", " + tr("новых счетов: {n}", n=done.made)
     if not (done.posted or done.drafts or done.linked):
         text += tr(" — новых строк нет")
     return tr("Строк в файлах: {n}. ", n=len(done.rows)) + text

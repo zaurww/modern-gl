@@ -1142,7 +1142,8 @@ def test_no_fee_in_the_file_no_question(qtbot, firm, session, tmp_path):
 def test_a_file_of_an_account_not_known_waits_for_the_choice(
     qtbot, ledger, firm, session, tmp_path
 ):
-    """Offered are the accounts without an IBAN: Kapital AZN has another one."""
+    """Offered are the accounts without an IBAN (Kapital AZN has another one) and a new
+    one (D245); a free account there — nothing chosen by itself."""
     from modern_gl.desktop.bank_page.file_dialog import BankFileDialog
 
     s, _messages = session
@@ -1153,7 +1154,9 @@ def test_a_file_of_an_account_not_known_waits_for_the_choice(
     qtbot.addWidget(dialog)
     box = dialog.accounts[other]
     assert box.currentData() is None
-    assert [box.itemText(i) for i in range(1, box.count())] == ["51  Новый счёт"]
+    assert box.itemText(1) == "51  Новый счёт"
+    assert box.itemText(2).startswith(tr("+ новый счёт: {name}", name=""))
+    assert box.count() == 3
     assert dialog.status.text().startswith(tr("Выберите счёт для: {files}.", files="x.xlsx"))
     assert "missing.xlsx" in dialog.errors.text()  # a file not read is said
     box.setCurrentIndex(1)
@@ -1161,15 +1164,17 @@ def test_a_file_of_an_account_not_known_waits_for_the_choice(
 
 
 def test_a_file_no_account_fits_says_so(qtbot, firm, session, tmp_path):
+    from modern_gl.application.bank.file_accounts import NewFileAccount
     from modern_gl.desktop.bank_page.file_dialog import BankFileDialog
 
     s, _messages = session
     other = "AZ55AIIB40040000000000000077"
     dialog = BankFileDialog(s, [kapital_file(tmp_path / "x.xlsx", other, "AZN", "0", [])])
     qtbot.addWidget(dialog)
-    box = dialog.accounts[other]
-    assert box.count() == 1
+    box = dialog.accounts[other]  # Kapital AZN has another IBAN: only a new one (D245)
     assert box.itemText(0) == tr("— нет счёта с IBAN {iban} —", iban=other)
+    assert isinstance(box.currentData(), NewFileAccount)
+    assert box.count() == 2
 
 
 def test_the_bank_page_loads_files_from_its_menu(qtbot, firm, session, monkeypatch, tmp_path):
