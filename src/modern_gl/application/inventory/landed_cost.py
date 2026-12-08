@@ -18,6 +18,7 @@ from modern_gl.application.inventory.amounts import (
 from modern_gl.application.inventory.landed_cost_charges import ChargeCommands
 from modern_gl.application.inventory.model import (
     ALLOCATION_METHODS,
+    PURCHASE_RETURN,
     LandedCostCharge,
     LandedCostTarget,
     Movement,
@@ -25,6 +26,7 @@ from modern_gl.application.inventory.model import (
 )
 from modern_gl.application.ledger import PostingInput
 from modern_gl.application.ledger.documents import explain_owner
+from modern_gl.domain.accounts import FX_LOSS
 from modern_gl.domain.errors import ValidationError
 from modern_gl.domain.money import format_minor, round_ratio
 from modern_gl.i18n import tr
@@ -196,7 +198,7 @@ class LandedCostCommands(ChargeCommands):
     ) -> list[PostingInput]:
         """Allocate the charges over the batch, then split each receipt line's share between
         the stock still on hand and the expense accounts of what was already issued."""
-        charges = self._charges(doc["id"])
+        charges = self._charges(company_id, doc["id"])
         if not charges:
             raise ValidationError(tr("в документе нет расходов"))
         for charge in charges:
@@ -309,6 +311,7 @@ class LandedCostCommands(ChargeCommands):
                 line["id"],
                 doc["doc_date"],
                 self._item(company_id, receipt["item_id"]),
+                receipt["id"],
                 inventory_amount,
             )
             if stock is None:  # nothing left in stock: all of it is expense
@@ -329,11 +332,15 @@ class LandedCostCommands(ChargeCommands):
         line_id: int,
         doc_date: date | str,
         item: Row,
+        receipt_line_id: int,
         amount: int,
     ) -> list[tuple[int, Sequence[int | None], int]] | None:
-        """Add `amount` to the item's stock value in each warehouse in proportion to its
-        quantity there. None when no warehouse has the item any more."""
-        balances = self._item_warehouse_quantities(company_id, item["id"])
+        """Add `amount` to the stock value of the warehouses that hold what is left of the
+        receipt line, in proportion to the quantity each holds (papers posted before
+        that was kept: of every warehouse with the item). None when nothing is left."""
+        balances = self._receipt_remainders(
+            company_id, receipt_line_id
+        ) or self._item_warehouse_quantities(company_id, item["id"])
         if not balances:
             return None
         postings = []
@@ -389,21 +396,36 @@ class LandedCostCommands(ChargeCommands):
                 issue["offset_sc2"],
                 issue["offset_sc3"],
             )
+            account_id = issue["offset_account_id"]
             if issue["doc_type"] == "sale":  # the cost of sales, as the sale posted it
                 sold = self.conn.execute(
-                    "SELECT * FROM inventory_lines WHERE id = ?", (issue_line_id,)
+                    "SELECT * FROM inventory_lines WHERE company_id = ? AND id = ?",
+                    (company_id, issue_line_id),
                 ).fetchone()
                 subconto = self._by_kind(
                     company_id, issue["offset_account_id"], self._sale_values(company_id, sold)
                 )
-            postings.append((issue["offset_account_id"], subconto, share))
+            elif issue["doc_type"] == PURCHASE_RETURN:  # a loss on the return, not the supplier
+                account_id, subconto = self._return_loss_account(company_id), ()
+            postings.append((account_id, subconto, share))
         return postings
+
+    def _return_loss_account(self, company_id: int) -> int:
+        """Where a late expense of goods already back with the supplier goes: had it come
+        before the return, the return's cost would be higher by it and the difference
+        to its price a loss on the other expenses (D-new-landed-cost-returned-goods)."""
+        account_id = self.ledger.account_role(company_id, FX_LOSS)
+        if account_id is None:
+            raise ValidationError(
+                tr("часть расхода приходится на возвращённый товар, а счёта прочих расходов нет")
+            )
+        return account_id
 
     def _landed_cost_source(self, company_id: int, line_id: int) -> Row:
         row = self.conn.execute(
             """
             SELECT l.*, d.number, d.status FROM inventory_lines l
-            JOIN inventory_documents d ON d.id = l.document_id
+            JOIN inventory_documents d ON d.company_id = l.company_id AND d.id = l.document_id
             WHERE l.company_id = ? AND l.id = ?
             """,
             (company_id, line_id),

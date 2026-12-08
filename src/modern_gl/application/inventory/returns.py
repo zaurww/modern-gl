@@ -326,7 +326,16 @@ class ReturnCommands(SaleCommands):
         item = self._item(company_id, line["item_id"])
         warehouse = self._warehouse(company_id, line["warehouse_id"])
         cost = self._cost(company_id, item, warehouse, line["quantity"], doc["id"])
-        self._consume_receipts(company_id, doc["id"], line["id"], item["id"], line["quantity"])
+        link = self._return_link(company_id, line["id"])
+        self._consume_receipts(
+            company_id,
+            doc["id"],
+            line["id"],
+            item["id"],
+            warehouse["id"],
+            line["quantity"],
+            first=None if link is None else link["id"],
+        )
         self._insert_movement(
             company_id,
             doc["id"],
@@ -395,6 +404,9 @@ class ReturnCommands(SaleCommands):
             doc["doc_date"],
             Movement(item["id"], warehouse["id"], "receipt", line["quantity"], cost),
         )
+        link = self._return_link(company_id, line["id"])
+        if link is not None:  # the sale's receipts come back
+            self._take_back_receipts(company_id, doc["id"], line, link["id"])
         values = self._sale_values(company_id, line)
         customer = (line["offset_sc1"], line["offset_sc2"], line["offset_sc3"])
         memo = line["memo"] or item["name"]
@@ -417,13 +429,7 @@ class ReturnCommands(SaleCommands):
         that came later), else the average on the warehouse that day."""
         link = self._return_link(company_id, line["id"])
         if link is not None:
-            late = self.conn.execute(
-                "SELECT COALESCE(SUM(a.amount), 0) FROM landed_cost_expense_allocations a "
-                "JOIN inventory_documents d ON d.id = a.document_id AND d.status = 'posted' "
-                "WHERE a.company_id = ? AND a.issue_line_id = ?",
-                (company_id, link["id"]),
-            ).fetchone()[0]
-            return round_ratio((link["expense_amount"] + late) * line["quantity"], link["quantity"])
+            return self._sale_cost_back(company_id, doc, line, link)
         quantity, value = self._balance(company_id, item["id"], warehouse["id"], doc["id"])
         if quantity <= 0 or value <= 0:
             raise ValidationError(
@@ -435,6 +441,33 @@ class ReturnCommands(SaleCommands):
                 )
             )
         return round_ratio(value * line["quantity"], quantity)
+
+    def _sale_cost_back(self, company_id: int, doc: Row, line: Row, link: Row) -> int:
+        """The returned share of the sale's cost: its share of all returned so far less
+        what the earlier returns took — partial returns give back the whole cost, not a
+        kopeck less."""
+        late = self.conn.execute(
+            "SELECT COALESCE(SUM(a.amount), 0) FROM landed_cost_expense_allocations a "
+            "JOIN inventory_documents d ON d.company_id = a.company_id "
+            "AND d.id = a.document_id AND d.status = 'posted' "
+            "WHERE a.company_id = ? AND a.issue_line_id = ?",
+            (company_id, link["id"]),
+        ).fetchone()[0]
+        earlier = self.conn.execute(
+            """
+            SELECT COALESCE(SUM(l.quantity), 0) AS quantity,
+                   COALESCE(SUM(l.inventory_amount), 0) AS cost
+            FROM inventory_returns r
+            JOIN inventory_lines l ON l.company_id = r.company_id AND l.id = r.line_id
+            JOIN inventory_documents d ON d.company_id = r.company_id AND d.id = r.document_id
+            WHERE r.company_id = ? AND r.returned_line_id = ?
+              AND (d.status = 'posted' OR (d.id = ? AND l.line_no < ?))
+            """,
+            (company_id, link["id"], doc["id"], line["line_no"]),
+        ).fetchone()
+        sold = link["expense_amount"] + late
+        returned = round_ratio(sold * (earlier["quantity"] + line["quantity"]), link["quantity"])
+        return max(returned - earlier["cost"], 0)
 
     def _sale_return_vat(self, company_id: int, invoice: str, lines: Sequence[Row]):
         """The ƏDV back: Dt output ƏDV / Ct the account it was charged from (the customer's

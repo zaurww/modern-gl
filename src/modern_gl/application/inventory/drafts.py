@@ -130,7 +130,7 @@ class DraftCommands(InventoryBase):
                     row["currency_amount"],
                     row["source_line_id"],
                 )
-                for row in self._charges(document_id)
+                for row in self._charges(company_id, document_id)
             ),
             currency_id=doc["currency_id"],
             currency_rate=doc["currency_rate"],

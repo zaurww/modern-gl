@@ -50,12 +50,14 @@ from modern_gl.application.inventory.model import (
     TransferLine,
     UsualUnit,
 )
+from modern_gl.application.inventory.return_filling import ReturnableLine, ReturnFillingCommands
 from modern_gl.application.inventory.sale_accounts import SaleAccountCommands
 from modern_gl.application.inventory.stock import StockShortageError
 from modern_gl.application.inventory.stock_count import (
     CountedLine,
     StockCountCommands,
     StockCountResult,
+    count_difference_value,
 )
 
 __all__ = [
@@ -87,6 +89,7 @@ __all__ = [
     "ReceiptHeader",
     "ReceiptLine",
     "ReturnLine",
+    "ReturnableLine",
     "SaleLine",
     "StockCountResult",
     "StockShortageError",
@@ -94,6 +97,7 @@ __all__ = [
     "UsualUnit",
     "allocate_charges",
     "allocate_minor",
+    "count_difference_value",
     "default_vat_rate",
     "format_quantity",
     "line_amount",
@@ -105,6 +109,12 @@ __all__ = [
 ]
 
 
-class Inventory(StockCountCommands, AwaitingCommands, SaleAccountCommands, LineAccountCommands):
+class Inventory(
+    StockCountCommands,
+    AwaitingCommands,
+    SaleAccountCommands,
+    LineAccountCommands,
+    ReturnFillingCommands,
+):
     """Write-side API for inventory catalogs, movements and landed cost; each group
     lives in its own module."""

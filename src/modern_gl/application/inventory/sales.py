@@ -262,7 +262,8 @@ class SaleCommands(StockCommands):
             if kind_id is None or value_id is not None:
                 continue
             kind = self.conn.execute(
-                "SELECT name, owner_kind_id FROM subconto_kinds WHERE id = ?", (kind_id,)
+                "SELECT name, owner_kind_id FROM subconto_kinds WHERE company_id = ? AND id = ?",
+                (company_id, kind_id),
             ).fetchone()
             if kind["owner_kind_id"] is None and not account["sc_optional"] & (1 << position):
                 raise ValidationError(
@@ -293,7 +294,9 @@ class SaleCommands(StockCommands):
             "WHERE company_id = ? AND id = ?",
             (amount, cost_id, company_id, line["id"]),
         )
-        self._consume_receipts(company_id, doc["id"], line["id"], item["id"], line["quantity"])
+        self._consume_receipts(
+            company_id, doc["id"], line["id"], item["id"], warehouse["id"], line["quantity"]
+        )
         self._insert_movement(
             company_id,
             doc["id"],

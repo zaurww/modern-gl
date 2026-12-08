@@ -249,7 +249,9 @@ class MovementCommands(ReceiptDraftCommands):
         amount: int,
     ) -> PostingInput:
         """Goods go out at their cost: Dt the line's account / Kt stock."""
-        self._consume_receipts(company_id, doc["id"], line["id"], item["id"], line["quantity"])
+        self._consume_receipts(
+            company_id, doc["id"], line["id"], item["id"], warehouse["id"], line["quantity"]
+        )
         self._insert_movement(
             company_id,
             doc["id"],
@@ -279,6 +281,7 @@ class MovementCommands(ReceiptDraftCommands):
         to_warehouse = self._warehouse(company_id, line["to_warehouse_id"])
         if warehouse["id"] == to_warehouse["id"]:
             raise ValidationError(tr("склад отправитель и получатель совпадают"))
+        self._move_receipts(company_id, doc["id"], line)
         for target, movement_type, sign in (
             (warehouse, "transfer_out", -1),
             (to_warehouse, "transfer_in", 1),

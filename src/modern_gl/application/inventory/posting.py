@@ -45,10 +45,12 @@ _SEQUENCE_RANK = {
     "sale_return": 1,  # goods back from a customer arrive
     "purchase_return": 3,  # goods back to the supplier leave
 }
+_AFTER_ITS_SALE = 4  # a return that names its sale comes back at that sale's cost
 
 
-def sequence_key(doc: Row) -> tuple[str, int, int]:
-    return doc["doc_date"], _SEQUENCE_RANK[doc["doc_type"]], doc["number"]
+def sequence_key(doc: Row, names_its_sale: bool = False) -> tuple[str, int, int]:
+    rank = _AFTER_ITS_SALE if names_its_sale else _SEQUENCE_RANK[doc["doc_type"]]
+    return doc["doc_date"], rank, doc["number"]
 
 
 explain_owner(
@@ -242,7 +244,7 @@ class PostingCommands(MovementCommands, ReturnCommands, LandedCostCommands, Accr
             later += self._withdraw_after(company_id, edited)  # it may have moved earlier
             changed, batches = self._changed_lines(company_id, document_id, taken)
             if batches:  # one before the purchase took its service: from the earliest
-                batch = min(batches, key=sequence_key)
+                batch = min(batches, key=self._sequence_key)
                 later += self._withdraw_after(company_id, batch)
                 self._withdraw(company_id, batch)
                 later.append(batch["id"])
@@ -317,10 +319,24 @@ class PostingCommands(MovementCommands, ReturnCommands, LandedCostCommands, Accr
         self._drop_accruals(company_id, doc["id"])
         self._apply_in_order(company_id, None, later)
 
+    def _sequence_key(self, doc: Row) -> tuple[str, int, int]:
+        """A customer's return that names its sale comes after the day's sales: on the
+        day of the sale it takes back what that sale took."""
+        names_its_sale = doc["doc_type"] == SALE_RETURN and (
+            self.conn.execute(
+                "SELECT 1 FROM inventory_returns WHERE company_id = ? AND document_id = ? LIMIT 1",
+                (doc["company_id"], doc["id"]),
+            ).fetchone()
+            is not None
+        )
+        return sequence_key(doc, names_its_sale)
+
     def _withdraw_after(self, company_id: int, doc: Row) -> list[int]:
-        """Withdraw every posted document that comes after `doc` (latest first)."""
-        key = sequence_key(doc)
-        later = sorted(
+        """Withdraw the posted documents after `doc` (latest first) that its goods reach:
+        those with an item of its own, then those with an item of these (a document is
+        posted again whole) — the rest of the sequence does not depend on it."""
+        key = self._sequence_key(doc)
+        candidates = sorted(
             (
                 row
                 for row in self.conn.execute(
@@ -328,14 +344,33 @@ class PostingCommands(MovementCommands, ReturnCommands, LandedCostCommands, Accr
                     "WHERE company_id = ? AND status = 'posted' AND doc_date >= ? AND id <> ?",
                     (company_id, doc["doc_date"], doc["id"]),
                 )
-                if sequence_key(row) > key
+                if self._sequence_key(row) > key
             ),
-            key=sequence_key,
-            reverse=True,
+            key=self._sequence_key,
         )
+        items = self._items_by_document(company_id, doc["doc_date"])
+        reached = set(items.get(doc["id"], ()))
+        later = []
+        for row in candidates:
+            mine = items.get(row["id"], set())
+            if mine & reached:
+                later.append(row)
+                reached |= mine
+        later.reverse()
         for row in later:
             self._withdraw(company_id, row)
         return [row["id"] for row in later]
+
+    def _items_by_document(self, company_id: int, since: str) -> dict[int, set[int]]:
+        items: dict[int, set[int]] = {}
+        for row in self.conn.execute(
+            "SELECT l.document_id, l.item_id FROM inventory_lines l "
+            "JOIN inventory_documents d ON d.company_id = l.company_id AND d.id = l.document_id "
+            "WHERE l.company_id = ? AND d.doc_date >= ? AND l.item_id IS NOT NULL",
+            (company_id, since),
+        ):
+            items.setdefault(row["document_id"], set()).add(row["item_id"])
+        return items
 
     def _withdraw(self, company_id: int, doc: Row) -> None:
         """Remove the stock effect of a posted document; it stays a draft that still
@@ -407,7 +442,7 @@ class PostingCommands(MovementCommands, ReturnCommands, LandedCostCommands, Accr
             self._apply_sorted(company_id, document_id, docs)
 
     def _apply_sorted(self, company_id: int, document_id: int | None, docs: list[Row]) -> None:
-        for doc in sorted(docs, key=sequence_key):
+        for doc in sorted(docs, key=self._sequence_key):
             if doc["id"] == document_id:
                 self._apply(company_id, doc)
                 continue
@@ -426,8 +461,9 @@ class PostingCommands(MovementCommands, ReturnCommands, LandedCostCommands, Accr
     def _apply(self, company_id: int, doc: Row) -> None:
         """Post a draft: movements, derived amounts and its GL document."""
         lines = self.conn.execute(
-            "SELECT * FROM inventory_lines WHERE document_id = ? ORDER BY line_no",
-            (doc["id"],),
+            "SELECT * FROM inventory_lines WHERE company_id = ? AND document_id = ? "
+            "ORDER BY line_no",
+            (company_id, doc["id"]),
         ).fetchall()
         if not lines:
             raise ValidationError(tr("складской документ без строк"))

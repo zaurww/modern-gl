@@ -155,31 +155,41 @@ def gross_profit(
     by: str = BY_ITEM,
     services: str = "Услуги",
 ) -> list[ProfitRow]:
-    """Posted sales of the period by item (services — one row) or by customer with its
-    items under it; the last row is the total. A sale's cost is what it took from stock
-    and what expenses of its batch that came later added to it (landed cost)."""
+    """Posted sales of the period less the customers' returns of the period, by item
+    (services — one row) or by customer with its items under it; the last row is the
+    total. A sale's cost is what it took from stock and what expenses of its batch
+    posted by the period's end added to it (landed cost); a return's — what came back."""
     rows = conn.execute(
         """
-        SELECT l.item_id, v.code, v.name, u.code AS unit_code, u.precision,
+        WITH sold AS (
+            SELECT l.id, l.company_id, l.item_id,
+                   CASE WHEN d.doc_type = 'sale' THEN 1 ELSE -1 END AS sign,
+                   l.quantity, l.amount,
+                   CASE WHEN d.doc_type = 'sale' THEN l.expense_amount + COALESCE((
+                       SELECT SUM(a.amount) FROM landed_cost_expense_allocations a
+                       JOIN inventory_documents ld
+                         ON ld.company_id = a.company_id AND ld.id = a.document_id
+                        AND ld.status = 'posted' AND ld.doc_date <= ?
+                       WHERE a.company_id = l.company_id AND a.issue_line_id = l.id), 0)
+                   ELSE l.inventory_amount END AS cost
+            FROM inventory_lines l
+            JOIN inventory_documents d
+              ON d.company_id = l.company_id AND d.id = l.document_id
+             AND d.doc_type IN ('sale', 'sale_return') AND d.status = 'posted'
+            WHERE l.company_id = ? AND d.doc_date BETWEEN ? AND ?
+        )
+        SELECT s.item_id, v.code, v.name, u.code AS unit_code, u.precision,
                COALESCE((SELECT MIN(c.name) FROM inventory_line_counterparties c
-                         WHERE c.company_id = l.company_id AND c.line_id = l.id), '') AS customer,
-               SUM(l.quantity) AS quantity, SUM(l.amount) AS revenue,
-               SUM(l.expense_amount + COALESCE((
-                   SELECT SUM(a.amount) FROM landed_cost_expense_allocations a
-                   JOIN inventory_documents ld
-                     ON ld.id = a.document_id AND ld.status = 'posted'
-                   WHERE a.company_id = l.company_id AND a.issue_line_id = l.id), 0)) AS cost
-        FROM inventory_lines l
-        JOIN inventory_documents d
-          ON d.company_id = l.company_id AND d.id = l.document_id
-         AND d.doc_type = 'sale' AND d.status = 'posted'
-        LEFT JOIN inventory_items i ON i.company_id = l.company_id AND i.id = l.item_id
+                         WHERE c.company_id = s.company_id AND c.line_id = s.id), '') AS customer,
+               SUM(s.sign * s.quantity) AS quantity, SUM(s.sign * s.amount) AS revenue,
+               SUM(s.sign * s.cost) AS cost
+        FROM sold s
+        LEFT JOIN inventory_items i ON i.company_id = s.company_id AND i.id = s.item_id
         LEFT JOIN subconto_values v ON v.id = i.subconto_value_id
         LEFT JOIN inventory_units u ON u.id = i.unit_id
-        WHERE l.company_id = ? AND d.doc_date BETWEEN ? AND ?
-        GROUP BY l.item_id, v.code, v.name, u.code, u.precision, customer
+        GROUP BY s.item_id, v.code, v.name, u.code, u.precision, customer
         """,
-        (company_id, iso_date(date_from), iso_date(date_to)),
+        (iso_date(date_to), company_id, iso_date(date_from), iso_date(date_to)),
     ).fetchall()
     total = ProfitRow("", is_total=True)
     groups: dict[str, tuple[ProfitRow, dict[int | None, ProfitRow]]] = {}

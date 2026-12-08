@@ -12,7 +12,6 @@ from modern_gl.desktop.inventory_document_page.columns import InventoryGridRow
 from modern_gl.desktop.inventory_document_page.form import InventoryDocumentForm
 from modern_gl.desktop.inventory_document_page.lines_model import by_sale_kinds, sale_kinds
 from modern_gl.desktop.widgets import to_qdate
-from modern_gl.domain.money import round_ratio
 from modern_gl.i18n import tr
 from modern_gl.reporting.inventory import BelowMinimum, document_shortages
 
@@ -24,26 +23,20 @@ class FillingPart(InventoryDocumentForm):
     def fill_return_of(self, document_id: int) -> bool:
         """The lines of the document still to return; False — nothing is left."""
         source = self.inventory.load_document(self.s.company_id, document_id)
-        rows = []
-        for line in source.lines:
-            if line.item_id is None or not line.quantity:  # a service is not returned
-                continue
-            left = self.inventory.returnable(self.s.company_id, line.id)
-            if left <= 0:
-                continue
-            rows.append(
-                InventoryGridRow(
-                    line.item_id,
-                    line.warehouse_id,
-                    None,
-                    left,
-                    round_ratio(line.amount * left, line.quantity),
-                    line.offset_account_id,
-                    list(line.offset_subconto),
-                    vat_amount=round_ratio(line.vat_amount * left, line.quantity),
-                    returned_line_id=line.id,
-                )
+        rows = [
+            InventoryGridRow(
+                line.item_id,
+                line.warehouse_id,
+                None,
+                line.quantity,
+                line.amount,
+                line.offset_account_id,
+                list(line.offset_subconto),
+                vat_amount=line.vat_amount,
+                returned_line_id=line.returned_line_id,
             )
+            for line in self.inventory.return_lines(self.s.company_id, document_id)
+        ]
         if not rows:
             self.show_error(tr("По документу №{n} возвращать нечего", n=source.number))
             return False
