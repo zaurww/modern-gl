@@ -45,10 +45,12 @@ _SEQUENCE_RANK = {
     "sale_return": 1,  # goods back from a customer arrive
     "purchase_return": 3,  # goods back to the supplier leave
 }
+_AFTER_ITS_SALE = 4  # a return that names its sale comes back at that sale's cost
 
 
-def sequence_key(doc: Row) -> tuple[str, int, int]:
-    return doc["doc_date"], _SEQUENCE_RANK[doc["doc_type"]], doc["number"]
+def sequence_key(doc: Row, names_its_sale: bool = False) -> tuple[str, int, int]:
+    rank = _AFTER_ITS_SALE if names_its_sale else _SEQUENCE_RANK[doc["doc_type"]]
+    return doc["doc_date"], rank, doc["number"]
 
 
 explain_owner(
@@ -242,7 +244,7 @@ class PostingCommands(MovementCommands, ReturnCommands, LandedCostCommands, Accr
             later += self._withdraw_after(company_id, edited)  # it may have moved earlier
             changed, batches = self._changed_lines(company_id, document_id, taken)
             if batches:  # one before the purchase took its service: from the earliest
-                batch = min(batches, key=sequence_key)
+                batch = min(batches, key=self._sequence_key)
                 later += self._withdraw_after(company_id, batch)
                 self._withdraw(company_id, batch)
                 later.append(batch["id"])
@@ -317,9 +319,21 @@ class PostingCommands(MovementCommands, ReturnCommands, LandedCostCommands, Accr
         self._drop_accruals(company_id, doc["id"])
         self._apply_in_order(company_id, None, later)
 
+    def _sequence_key(self, doc: Row) -> tuple[str, int, int]:
+        """A customer's return that names its sale comes after the day's sales: on the
+        day of the sale it takes back what that sale took."""
+        names_its_sale = doc["doc_type"] == SALE_RETURN and (
+            self.conn.execute(
+                "SELECT 1 FROM inventory_returns WHERE company_id = ? AND document_id = ? LIMIT 1",
+                (doc["company_id"], doc["id"]),
+            ).fetchone()
+            is not None
+        )
+        return sequence_key(doc, names_its_sale)
+
     def _withdraw_after(self, company_id: int, doc: Row) -> list[int]:
         """Withdraw every posted document that comes after `doc` (latest first)."""
-        key = sequence_key(doc)
+        key = self._sequence_key(doc)
         later = sorted(
             (
                 row
@@ -328,9 +342,9 @@ class PostingCommands(MovementCommands, ReturnCommands, LandedCostCommands, Accr
                     "WHERE company_id = ? AND status = 'posted' AND doc_date >= ? AND id <> ?",
                     (company_id, doc["doc_date"], doc["id"]),
                 )
-                if sequence_key(row) > key
+                if self._sequence_key(row) > key
             ),
-            key=sequence_key,
+            key=self._sequence_key,
             reverse=True,
         )
         for row in later:
@@ -407,7 +421,7 @@ class PostingCommands(MovementCommands, ReturnCommands, LandedCostCommands, Accr
             self._apply_sorted(company_id, document_id, docs)
 
     def _apply_sorted(self, company_id: int, document_id: int | None, docs: list[Row]) -> None:
-        for doc in sorted(docs, key=sequence_key):
+        for doc in sorted(docs, key=self._sequence_key):
             if doc["id"] == document_id:
                 self._apply(company_id, doc)
                 continue
