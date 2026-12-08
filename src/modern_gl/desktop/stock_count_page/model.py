@@ -8,9 +8,14 @@ from decimal import Decimal
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPersistentModelIndex, Qt, Signal
 
-from modern_gl.application.inventory import CountedLine, format_quantity, to_quantity
+from modern_gl.application.inventory import (
+    CountedLine,
+    count_difference_value,
+    format_quantity,
+    to_quantity,
+)
 from modern_gl.desktop.widgets import money
-from modern_gl.domain.money import round_ratio, to_minor
+from modern_gl.domain.money import to_minor
 from modern_gl.i18n import N_, tr
 
 ITEM, UNIT, BOOK, QUANTITY, DIFFERENCE, AMOUNT = (
@@ -51,13 +56,7 @@ class CountRow:
     def difference_value(self) -> int | None:
         """+ a surplus, − a shortage, at the average of what is on hand; a typed amount
         for a surplus; None — a surplus with nothing on hand to price it by."""
-        if self.amount is not None and self.difference > 0:
-            return self.amount
-        if not self.difference:
-            return 0
-        if self.book <= 0 or self.value <= 0:
-            return None
-        return round_ratio(self.value * self.difference, self.book)
+        return count_difference_value(self.book, self.value, self.difference, self.amount)
 
 
 class CountModel(QAbstractTableModel):

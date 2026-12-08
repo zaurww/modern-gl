@@ -14,6 +14,7 @@ from modern_gl.application.inventory import (
     ReturnLine,
     SaleLine,
     TransferLine,
+    count_difference_value,
 )
 from modern_gl.reporting.inventory import gross_profit, stock_balances
 from tests.helpers.sales import Shop, make_shop
@@ -290,3 +291,52 @@ def test_a_document_dated_back_recalculates_the_documents_its_goods_reach(shop):
     assert rows(ink_only) == before[ink_only]
     assert inv.load_document(c, both).lines[0].expense_amount == 3_300
     assert inv.rebuild_postings(c, "2026-01-01") == []
+
+
+# ---- rules the windows took from the books -----------------------------------------------
+
+
+def test_what_is_left_to_return_keeps_every_kopeck(shop):
+    """Bought 3 for 100.00 + ƏDV 18.00. One back at 33.33 + 6.00: left 2 for 100.00 −
+    33.33 = 66.67 + 12.00. Another at 33.33 + 6.00: the last one is 33.34 + 6.00 — the
+    three returns 100.00 + 18.00, as bought."""
+    inv, c = shop.inventory, shop.company_id
+    purchase = inv.post_receipt(
+        c,
+        "2026-01-10",
+        [ReceiptLine(shop.item, shop.main, "3", "100", vat_amount="18")],
+        shop.acc["60"],
+        shop.supplier,
+        vat_rate=1800,
+    )
+    line = first_line(shop, purchase)
+
+    def back(day: str, invoice: str) -> None:
+        inv.post_return(
+            c,
+            day,
+            PURCHASE_RETURN,
+            [ReturnLine(shop.item, shop.main, "1", "33.33", "6", returned_line_id=line)],
+            shop.acc["60"],
+            shop.supplier,
+            vat_rate=1800,
+            invoice=invoice,
+        )
+
+    back("2026-01-20", "RT1")
+    (rest,) = inv.return_lines(c, purchase)
+    assert (rest.quantity // Q, rest.amount, rest.vat_amount) == (2, 6_667, 1_200)
+    assert (rest.returned_line_id, rest.offset_account_id) == (line, shop.acc["60"])
+    back("2026-01-21", "RT2")
+    (rest,) = inv.return_lines(c, purchase)
+    assert (rest.quantity // Q, rest.amount, rest.vat_amount) == (1, 3_334, 600)
+
+
+def test_a_count_difference_is_valued_by_the_books_rule():
+    """7 on hand for 100.00: one more is 100.00 / 7 = 14.29, two less −28.57; a typed
+    amount prices a surplus; nothing on hand — a surplus has no price."""
+    assert count_difference_value(7 * Q, 10_000, Q) == 1_429
+    assert count_difference_value(7 * Q, 10_000, -2 * Q) == -2_857
+    assert count_difference_value(7 * Q, 10_000, Q, 1_500) == 1_500
+    assert count_difference_value(0, 0, Q) is None
+    assert count_difference_value(7 * Q, 10_000, 0) == 0

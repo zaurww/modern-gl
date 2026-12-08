@@ -52,6 +52,21 @@ def user_quantity(quantity: int) -> Decimal:
     return Decimal(quantity).scaleb(-QUANTITY_SCALE)
 
 
+def count_difference_value(
+    book: int, value: int, difference: int, typed: int | None = None
+) -> int | None:
+    """What a count's difference is worth: + a surplus, − a shortage, at the average of
+    what is on hand (`book` quantity for `value`); a typed amount for a surplus; None — a
+    surplus with nothing on hand to price it by."""
+    if typed is not None and difference > 0:
+        return typed
+    if not difference:
+        return 0
+    if book <= 0 or value <= 0:
+        return None
+    return round_ratio(value * difference, book)
+
+
 class StockCountCommands(CatalogCommands, PostingCommands):
     def post_stock_count(
         self,
@@ -131,8 +146,9 @@ class StockCountCommands(CatalogCommands, PostingCommands):
         """What the extra goods are worth: given, or the average of what is on hand."""
         if given is not None and str(given).strip():
             return positive_amount(given, 0)
-        if book > 0 and value > 0:
-            return round_ratio(value * extra, book)
+        amount = count_difference_value(book, value, extra)
+        if amount is not None:
+            return amount
         raise ValidationError(
             tr(
                 "«{item}»: на складе нет остатка, чтобы взять среднюю цену — укажите сумму "
