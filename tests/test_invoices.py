@@ -469,3 +469,51 @@ def test_the_vat_left_to_pay_from_the_deposit_account(firm):
         ],
     )
     assert left("2026-03-06") == [("MT1", 3_000, 3_000), ("MT4", 23_600, 3_600)]
+
+
+def _invoices_page(firm, qtbot):
+    from modern_gl.desktop import theme
+    from modern_gl.desktop.invoices_page import InvoicesPage
+    from modern_gl.desktop.reports_page import ReportParams
+    from modern_gl.desktop.session import Session
+
+    conn, ledger, cid, acc, v = firm
+    docs = purchase_sale_payment(ledger, cid, acc, v)
+    theme.apply(running_app())
+    s = Session(conn, ledger, cid, "Firma", Catalog(conn, cid), notify=lambda _m: None)
+    page = InvoicesPage(s, ReportParams(date(2026, 3, 1), date(2026, 3, 31)))
+    qtbot.addWidget(page)
+    return page, docs
+
+
+def test_page_menu_names_the_documents_as_the_user_knows_them(firm, qtbot):
+    """«Открыть: Операция №…» — the document's own name, not a bare «№number»."""
+    from modern_gl.application.document_kinds import document_names
+
+    page, docs = _invoices_page(firm, qtbot)
+    conn, _ledger, cid, _acc, _v = firm
+    row = page.model.rows[0]  # MT2410001: bought on March 5, paid on March 20
+    names = document_names(conn, cid, [docs["buy"], docs["pay"]])
+    assert [text for text, _ in page.menu_actions(row)] == [
+        f"Открыть: {names[docs['buy']].title}",
+        f"Открыть: {names[docs['pay']].title}",
+    ]
+    assert not names[docs["buy"]].title.startswith("№")
+
+
+def test_page_search_filters_what_was_read(firm, qtbot, monkeypatch):
+    """Typing in the search filters the rows read once; the file is not read per key."""
+    from modern_gl.desktop import invoices_page
+
+    page, _docs = _invoices_page(firm, qtbot)
+    reads: list[int] = []
+    real = invoices_page.invoice_report
+    monkeypatch.setattr(
+        invoices_page, "invoice_report", lambda *a, **k: reads.append(1) or real(*a, **k)
+    )
+    for text in ("1", "12", "123", "1234567890"):
+        page.search.setText(text)
+    assert reads == []
+    assert [r.invoice for r in page.model.rows] == ["MT2410001"]
+    page.open_only.setChecked(True)  # another question: read again
+    assert reads == [1]
