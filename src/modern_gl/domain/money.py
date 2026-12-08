@@ -9,6 +9,9 @@ from modern_gl.i18n import tr
 
 SCALE = 2
 _QUANTUM = Decimal(1).scaleb(-SCALE)
+# no sum of a business reaches 10 trillion manat: past it a sum is a mistyped or pasted
+# number, and two of them would overflow SUM over the 64-bit integers of the database
+MAX_MINOR = 10**15
 
 
 def read_decimal(value: str | int | Decimal, what: str = "amounts") -> Decimal:
@@ -33,6 +36,8 @@ def to_minor(value: str | int | Decimal) -> int:
     More than two decimal places is an error, never silently rounded.
     """
     d = read_decimal(value)
+    if abs(d) >= Decimal(MAX_MINOR).scaleb(-SCALE):  # checked first: quantize needs it
+        raise ValueError(tr("слишком большая сумма: {value}", value=value))
     if d != d.quantize(_QUANTUM):
         raise ValueError(tr("больше {n} знаков после запятой: {value}", n=SCALE, value=value))
     return int(d.scaleb(SCALE))

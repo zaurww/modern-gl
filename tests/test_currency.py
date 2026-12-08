@@ -110,9 +110,10 @@ def test_currency_posting_without_currency_amount_is_refused(ledger, conn, books
                 "2026-03-05",
                 [PostingInput(acc["52"], acc["51"], "1700.00", (bank,), (), "", usd, blank)],
             )
-    assert conn.execute("SELECT COUNT(*) FROM postings WHERE company_id = ?", (cid,)).fetchone()[
-        0
-    ] == 0
+    assert (
+        conn.execute("SELECT COUNT(*) FROM postings WHERE company_id = ?", (cid,)).fetchone()[0]
+        == 0
+    )
     ledger.post_new(
         cid, "2026-03-05", [PostingInput(acc["52"], acc["51"], "17.00", (bank,), (), "", usd, "0")]
     )

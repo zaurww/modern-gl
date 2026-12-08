@@ -6,7 +6,13 @@ import pytest
 
 from modern_gl.application.common import pad_subconto
 from modern_gl.domain.errors import ValidationError
-from modern_gl.domain.money import format_minor, round_half_away, round_ratio, to_minor
+from modern_gl.domain.money import (
+    MAX_MINOR,
+    format_minor,
+    round_half_away,
+    round_ratio,
+    to_minor,
+)
 
 
 @pytest.mark.parametrize(
@@ -30,6 +36,27 @@ def test_to_minor_rejects(value):
     # the message ends with the text that was not understood, after a colon
     with pytest.raises(ValueError, match=rf": {re.escape(value)}$"):
         to_minor(value)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "1" * 20,  # 20 digits pasted
+        "1" * 31,  # past Decimal's 28 digits: was InvalidOperation, not ValueError
+        "10000000000000",  # 10^13 manat = 10^15 minor units: the limit itself
+        "-10000000000000",
+        "9" * 17 + ".5",
+    ],
+)
+def test_to_minor_refuses_amounts_past_the_limit(value):
+    """Past MAX_MINOR (10^15 qəpik) a sum is a mistake; SUM over two such would overflow."""
+    with pytest.raises(ValueError, match="слишком большая сумма"):
+        to_minor(value)
+
+
+def test_to_minor_keeps_the_largest_allowed_amount():
+    # 10^13 manat - 0.01 = 999 999 999 999 999 qəpik = MAX_MINOR - 1
+    assert to_minor("9999999999999.99") == MAX_MINOR - 1 == 999_999_999_999_999
 
 
 @pytest.mark.parametrize("value", [1.5, True])

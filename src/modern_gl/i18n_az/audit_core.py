@@ -2,4 +2,5 @@
 
 AZ: dict[str, str] = {
     "строка {line}: укажите сумму в валюте": "sətir {line}: məbləği valyutada göstərin",
+    "слишком большая сумма: {value}": "məbləğ çox böyükdür: {value}",
 }

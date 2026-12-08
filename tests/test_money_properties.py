@@ -21,6 +21,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from modern_gl.domain.money import (
+    MAX_MINOR,
     format_minor,
     from_minor,
     portal_minor,
@@ -30,7 +31,7 @@ from modern_gl.domain.money import (
     to_minor,
 )
 
-MINOR = st.integers(min_value=-(10**15), max_value=10**15)
+MINOR = st.integers(min_value=-(MAX_MINOR - 1), max_value=MAX_MINOR - 1)  # every allowed sum
 NUMERATOR = st.integers(min_value=-(10**12), max_value=10**12)
 DENOMINATOR = st.integers(min_value=1, max_value=10**9)
 
@@ -81,7 +82,11 @@ def test_a_third_decimal_is_refused_not_rounded(minor: int, digit: int) -> None:
         to_minor(text)
 
 
-@given(st.integers(min_value=-(10**13), max_value=10**13), st.integers(min_value=0, max_value=9999))
+# below the limit by a manat: «9 999 999 999 999,9999» would round up to it
+@given(
+    st.integers(min_value=-(10**13) + 2, max_value=10**13 - 2),
+    st.integers(min_value=0, max_value=9999),
+)
 def test_portal_amounts_round_half_up_to_minor_units(whole: int, fraction: int) -> None:
     text = f"{whole}.{fraction:04d}" if whole >= 0 else f"-{abs(whole)}.{fraction:04d}"
     expected = Decimal(text).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
