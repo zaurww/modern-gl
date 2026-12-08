@@ -16,7 +16,7 @@ from modern_gl.domain.accounts import SETTLEMENT_TYPES
 from modern_gl.domain.errors import NotFoundError
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection, Row
-from modern_gl.reporting.report_common import _DOCS_CTE, Named, name_documents
+from modern_gl.reporting.report_common import DOCS_CTE, Named, name_documents
 
 
 @dataclass(frozen=True)
@@ -147,7 +147,7 @@ def act_partners(
     params.update(kind=kind_id, types=_types())
     rows = conn.execute(
         f"""
-        WITH {_DOCS_CTE}, {_SETTLEMENT_CTE},
+        WITH {DOCS_CTE}, {_SETTLEMENT_CTE},
         sides AS (
             SELECT CASE s.pos WHEN 1 THEN p.dt_sc1 WHEN 2 THEN p.dt_sc2 ELSE p.dt_sc3 END
                    AS value_id, p.amount AS debit, 0 AS credit
@@ -160,12 +160,16 @@ def act_partners(
             FROM postings p CROSS JOIN docs
             JOIN settlement s ON s.id = p.credit_account_id
             WHERE docs.id = p.document_id AND p.company_id = :company_id
+        ),
+        -- each element's sum first, then its name: a join per side would read the
+        -- directory once per posting
+        totals AS (
+            SELECT value_id, SUM(debit) - SUM(credit) AS closing FROM sides GROUP BY value_id
         )
-        SELECT v.id, v.name, SUM(s.debit) - SUM(s.credit) AS closing
-        FROM sides s
-        JOIN subconto_values v ON v.company_id = :company_id AND v.id = s.value_id
+        SELECT v.id, v.name, t.closing
+        FROM totals t
+        JOIN subconto_values v ON v.company_id = :company_id AND v.id = t.value_id
         WHERE v.kind_id = :kind
-        GROUP BY v.id, v.name
         ORDER BY v.name
         """,
         params,
@@ -204,7 +208,7 @@ def _rows(conn: Connection, params: dict) -> list[Row]:
     )
     return conn.execute(
         f"""
-        WITH {_DOCS_CTE}, {_SETTLEMENT_CTE},
+        WITH {DOCS_CTE}, {_SETTLEMENT_CTE},
         lines AS (
             SELECT docs.doc_date, docs.number, docs.id AS document_id, docs.memo,
                    {on.format(sc="dt_sc", side="debit")} AS debit,

@@ -6,20 +6,27 @@ import json
 from collections.abc import Sequence
 from datetime import date
 
-from modern_gl.application.books import COMMON, book_params
+from modern_gl.application.books import (
+    COMMON,
+    FROM,
+    before_period,
+    book_params,
+    docs_cte,
+    legs_cte,
+)
 from modern_gl.application.quantities import counted_accounts
 from modern_gl.infrastructure.db import Connection, Row
 from modern_gl.reporting.report_common import (
-    _DOCS_CTE,
-    LINE_MEMO,
     AccountCard,
     CardLine,
     CorrRow,
-    _accounts,
-    _find_account,
-    _subtree,
+    find_account,
     name_documents,
+    read_accounts,
+    subtree,
 )
+
+_DOCS_COLUMNS = "d.id, d.doc_date, d.number, d.memo"
 
 
 def account_card(
@@ -40,82 +47,96 @@ def account_card(
     of that e-qaimə ("" — the lines without one; D110).
     """
     params = book_params(conn, company_id, date_from, date_to, layers)
-    accounts = _accounts(conn, company_id)
-    params["accounts"] = json.dumps(_subtree(accounts, _find_account(accounts, account)["id"]))
-    raw = _card_rows(conn, params, subconto, invoice)
-    opening = 0
+    accounts = read_accounts(conn, company_id)
+    params["accounts"] = json.dumps(subtree(accounts, find_account(accounts, account)["id"]))
+    for i, value in enumerate(subconto, 1):
+        params[f"sc{i}"] = value
+    params["invoice"] = invoice
     card = AccountCard(opening=0)
-    if set(json.loads(params["accounts"])) & counted_accounts(conn, company_id):
-        card.quantity_opening = 0
-    for r in raw:
+    counted = set(json.loads(params["accounts"])) & counted_accounts(conn, company_id)
+    quantity = 0  # how many before the period: run on, kept on a counted account
+    for r in _card_opening(conn, before_period(params)):
+        card.opening += r["net"]
+        quantity += r["q_net"]
         if r["currency"]:
-            net = r["cur_dt"] - r["cur_ct"]
-            if r["doc_date"] < params["date_from"]:
-                card.currency_opening[r["currency"]] = (
-                    card.currency_opening.get(r["currency"], 0) + net
-                )
-            card.currency_closing[r["currency"]] = card.currency_closing.get(r["currency"], 0) + net
-        if r["doc_date"] < params["date_from"]:
-            opening = r["balance"]
-            if card.quantity_opening is not None:
-                card.quantity_opening = r["q_balance"]
-            continue
-        card.lines.append(_card_line(r))
-    card.opening = opening
+            card.currency_opening[r["currency"]] = r["cur_net"]
+    if counted:
+        card.quantity_opening = quantity
+    card.currency_closing = dict(card.currency_opening)
+    for r in _card_rows(conn, params):
+        line = _card_line(r, card.opening, quantity)
+        if line.currency:
+            net = line.currency_debit - line.currency_credit
+            card.currency_closing[line.currency] = card.currency_closing.get(line.currency, 0) + net
+        card.lines.append(line)
     name_documents(conn, company_id, card.lines)
     return card
 
 
-def _card_rows(
-    conn: Connection, params: dict, subconto: Sequence[int | None], invoice: str | None
-) -> list[Row]:
-    """Each posting line of the accounts, either side, with its corr account, the subconto
-    of its own side and the running balance; currency amounts only for currency accounts."""
-    for i, value in enumerate(subconto, 1):
-        params[f"sc{i}"] = value
-    params["invoice"] = invoice
-    one_invoice = "" if invoice is None else " AND COALESCE(p.invoice, '') = :invoice"
+# a card's line: the leg of a posting on the account, the currency only of a currency account
+_CARD_LEGS = (
+    "doc_date, number, document_id, memo, line_no, side, account_id, corr_id, dt, ct,"
+    " currency_id, cur_dt, cur_ct, invoice, invoice_kind, q_dt, q_ct, sc1, sc2, sc3"
+)
+_OWN_CURRENCY = """
+        own AS (
+            SELECT legs.*, CASE WHEN a.currency <> 0 THEN legs.currency_id END AS cur_id,
+                   COALESCE(CASE WHEN a.currency <> 0 THEN legs.cur_dt END, 0) AS c_dt,
+                   COALESCE(CASE WHEN a.currency <> 0 THEN legs.cur_ct END, 0) AS c_ct
+            FROM legs JOIN accounts a ON a.id = legs.account_id
+        )"""
+
+
+def _card_where(params: dict) -> str:
+    """The legs of the card: on its accounts (:accounts), of one counterparty and its
+    contract if given (:sc1… — None: «не указано»), of one e-qaimə (:invoice)."""
+    where = " AND {account} IN (SELECT value FROM json_each(:accounts))"
+    for i in (1, 2, 3):
+        if f"sc{i}" in params:
+            null = params[f"sc{i}"] is None
+            where += f" AND {{sc}}{i} IS NULL" if null else f" AND {{sc}}{i} = :sc{i}"
+    if params["invoice"] is not None:
+        where += " AND COALESCE(p.invoice, '') = :invoice"
+    return where
+
+
+def _card_opening(conn: Connection, params: dict) -> list[Row]:
+    """What the card's lines before the period add up to: in manat, in quantity, and in
+    each currency (the rows without one under NULL)."""
+    where = _card_where(params)
     return conn.execute(
         f"""
-        WITH {_DOCS_CTE},
-        lines AS (
-            SELECT docs.doc_date, docs.number, docs.id AS document_id, {LINE_MEMO},
-                   p.line_no, 0 AS side, p.credit_account_id AS corr_id, p.amount AS dt, 0 AS ct,
-                   CASE WHEN own.currency <> 0 THEN p.currency_id END AS currency_id,
-                   COALESCE(CASE WHEN own.currency <> 0 THEN p.currency_amount END, 0) AS cur_dt,
-                   0 AS cur_ct, p.invoice, p.invoice_kind,
-                   COALESCE(p.quantity, 0) AS q_dt, 0 AS q_ct,
-                   p.dt_sc1 AS sc1, p.dt_sc2 AS sc2, p.dt_sc3 AS sc3
-            FROM postings p CROSS JOIN docs
-            JOIN accounts own ON own.id = p.debit_account_id
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-              AND p.debit_account_id IN (SELECT value FROM json_each(:accounts))
-              {_same_subconto("dt", subconto)}{one_invoice}
-            UNION ALL
-            SELECT docs.doc_date, docs.number, docs.id, {LINE_MEMO},
-                   p.line_no, 1, p.debit_account_id, 0, p.amount,
-                   CASE WHEN own.currency <> 0 THEN p.currency_id END,
-                   0, COALESCE(CASE WHEN own.currency <> 0 THEN p.currency_amount END, 0),
-                   p.invoice, p.invoice_kind, 0, COALESCE(p.quantity, 0),
-                   p.ct_sc1, p.ct_sc2, p.ct_sc3
-            FROM postings p CROSS JOIN docs
-            JOIN accounts own ON own.id = p.credit_account_id
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-              AND p.credit_account_id IN (SELECT value FROM json_each(:accounts))
-              {_same_subconto("ct", subconto)}{one_invoice}
-        ),
+        WITH {docs_cte(_DOCS_COLUMNS)}, {legs_cte(_CARD_LEGS, where)},{_OWN_CURRENCY}
+        SELECT c.code AS currency, SUM(o.dt - o.ct) AS net,
+               SUM(COALESCE(o.q_dt, 0) - COALESCE(o.q_ct, 0)) AS q_net,
+               SUM(o.c_dt - o.c_ct) AS cur_net
+        FROM own o LEFT JOIN currencies c ON c.id = o.cur_id
+        GROUP BY c.code
+        """,
+        params,
+    ).fetchall()
+
+
+def _card_rows(conn: Connection, params: dict) -> list[Row]:
+    """Each posting line of the accounts in the period, either side, with its corr
+    account, the subconto of its own side and the balance run from the period's start;
+    currency amounts only for currency accounts."""
+    where = _card_where(params)
+    return conn.execute(
+        f"""
+        WITH {docs_cte(_DOCS_COLUMNS, start=FROM)}, {legs_cte(_CARD_LEGS, where)},{_OWN_CURRENCY},
         running AS (
             SELECT *, SUM(dt - ct) OVER (
                 ORDER BY doc_date, number, line_no, side ROWS UNBOUNDED PRECEDING
-            ) AS balance, SUM(q_dt - q_ct) OVER (
+            ) AS balance, SUM(COALESCE(q_dt, 0) - COALESCE(q_ct, 0)) OVER (
                 ORDER BY doc_date, number, line_no, side ROWS UNBOUNDED PRECEDING
             ) AS q_balance
-            FROM lines
+            FROM own
         )
         SELECT r.*, COALESCE(a.code, a.name) AS corr_code, c.code AS currency,
                v1.name AS sc1_name, v2.name AS sc2_name, v3.name AS sc3_name
         FROM running r JOIN accounts a ON a.id = r.corr_id
-        LEFT JOIN currencies c ON c.id = r.currency_id
+        LEFT JOIN currencies c ON c.id = r.cur_id
         LEFT JOIN subconto_values v1 ON v1.id = r.sc1
         LEFT JOIN subconto_values v2 ON v2.id = r.sc2
         LEFT JOIN subconto_values v3 ON v3.id = r.sc3
@@ -125,15 +146,7 @@ def _card_rows(
     ).fetchall()
 
 
-def _same_subconto(side: str, subconto: Sequence[int | None]) -> str:
-    """AND p.dt_sc1 = :sc1 AND p.dt_sc2 IS NULL… — the lines of one counterparty."""
-    return "".join(
-        f" AND p.{side}_sc{i} = :sc{i}" if value is not None else f" AND p.{side}_sc{i} IS NULL"
-        for i, value in enumerate(subconto, 1)
-    )
-
-
-def _card_line(r: Row) -> CardLine:
+def _card_line(r: Row, opening: int, quantity: int) -> CardLine:
     return CardLine(
         doc_date=r["doc_date"],
         number=r["number"],
@@ -143,15 +156,15 @@ def _card_line(r: Row) -> CardLine:
         corr_id=r["corr_id"],
         debit=r["dt"],
         credit=r["ct"],
-        balance=r["balance"],
+        balance=opening + r["balance"],
         currency=r["currency"] or "",
-        currency_debit=r["cur_dt"],
-        currency_credit=r["cur_ct"],
+        currency_debit=r["c_dt"],
+        currency_credit=r["c_ct"],
         invoice=r["invoice"] or "",
         invoice_kind=r["invoice_kind"] or "",
-        quantity_debit=r["q_dt"],
-        quantity_credit=r["q_ct"],
-        quantity_balance=r["q_balance"],
+        quantity_debit=r["q_dt"] or 0,
+        quantity_credit=r["q_ct"] or 0,
+        quantity_balance=quantity + r["q_balance"],
         subconto=tuple(
             name for name in (r["sc1_name"], r["sc2_name"], r["sc3_name"]) if name is not None
         ),
@@ -168,26 +181,14 @@ def account_analysis(
 ) -> list[CorrRow]:
     """Анализ счёта: period turnovers of the account broken down by corresponding account."""
     params = book_params(conn, company_id, date_from, date_to, layers)
-    accounts = _accounts(conn, company_id)
-    params["accounts"] = json.dumps(_subtree(accounts, _find_account(accounts, account)["id"]))
+    accounts = read_accounts(conn, company_id)
+    params["accounts"] = json.dumps(subtree(accounts, find_account(accounts, account)["id"]))
     raw = conn.execute(
         f"""
-        WITH {_DOCS_CTE},
-        moves AS (
-            SELECT p.credit_account_id AS corr_id, p.amount AS dt, 0 AS ct
-            FROM postings p CROSS JOIN docs
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-              AND docs.doc_date >= :date_from
-              AND p.debit_account_id IN (SELECT value FROM json_each(:accounts))
-            UNION ALL
-            SELECT p.debit_account_id, 0, p.amount
-            FROM postings p CROSS JOIN docs
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-              AND docs.doc_date >= :date_from
-              AND p.credit_account_id IN (SELECT value FROM json_each(:accounts))
-        )
+        WITH {docs_cte(_DOCS_COLUMNS, start=FROM)},
+        {legs_cte("corr_id, dt, ct", " AND {account} IN (SELECT value FROM json_each(:accounts))")}
         SELECT a.id, a.code, a.name, SUM(m.dt) AS dt, SUM(m.ct) AS ct
-        FROM moves m JOIN accounts a ON a.id = m.corr_id
+        FROM legs m JOIN accounts a ON a.id = m.corr_id
         GROUP BY a.id ORDER BY a.code IS NULL, a.code, a.name
         """,
         params,

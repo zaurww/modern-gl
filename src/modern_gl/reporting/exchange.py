@@ -13,8 +13,8 @@ from modern_gl.application.books import BOOKS, book_params
 from modern_gl.application.exchange import FORMAT, VERSION
 from modern_gl.domain.quantity import QUANTITY_SCALE, format_quantity
 from modern_gl.infrastructure.db import Connection, Row
-from modern_gl.reporting.plaintext import posted_documents
-from modern_gl.reporting.report_common import _accounts
+from modern_gl.reporting.plaintext import plain_amount, posted_documents
+from modern_gl.reporting.report_common import read_accounts
 
 SOURCE = "modern-gl/"  # + the company's name
 
@@ -28,7 +28,7 @@ def documents_file(
 ) -> dict[str, Any]:
     """The posted documents of the period in the book, ready for `json.dump`."""
     params = book_params(conn, company_id, date_from, date_to, BOOKS[book])
-    accounts = {a: r["code"] or r["name"] for a, r in _accounts(conn, company_id).items()}
+    accounts = {a: r["code"] or r["name"] for a, r in read_accounts(conn, company_id).items()}
     names = {
         r["id"]: r["name"]
         for r in conn.execute(
@@ -61,7 +61,7 @@ def _line(p: Row, accounts: dict[int, str], names: dict[int, str]) -> dict:
     line: dict = {
         "debit": accounts[p["debit_account_id"]],
         "credit": accounts[p["credit_account_id"]],
-        "amount": _money(p["amount"]),
+        "amount": plain_amount(p["amount"]),
     }
     for side, key in (("dt", "debit_subconto"), ("ct", "credit_subconto")):
         values = [p[f"{side}_sc{i}"] for i in (1, 2, 3)]
@@ -71,7 +71,7 @@ def _line(p: Row, accounts: dict[int, str], names: dict[int, str]) -> dict:
             line[key] = [names[v] if v is not None else "" for v in values]
     if p["currency_code"]:
         line["currency"] = p["currency_code"]
-        line["currency_amount"] = _money(p["currency_amount"])
+        line["currency_amount"] = plain_amount(p["currency_amount"])
     if p["invoice"]:
         line["customs" if p["invoice_kind"] == "customs" else "e_qaime"] = p["invoice"]
     if p["pays_vat"]:
@@ -81,9 +81,3 @@ def _line(p: Row, accounts: dict[int, str], names: dict[int, str]) -> dict:
     if p["line_memo"]:
         line["memo"] = p["line_memo"]
     return line
-
-
-def _money(minor: int) -> str:
-    sign = "-" if minor < 0 else ""
-    whole, frac = divmod(abs(minor), 100)
-    return f"{sign}{whole}.{frac:02d}"

@@ -297,6 +297,15 @@ def test_a_bank_account_in_credit_is_on_the_wrong_side():
         ("Kapital AZN", 1000000, 0, False, False),
         ("Yapi AZN", 0, 25000, False, True),
     ]
+    # the ОСВ «развернуть по субконто» (D110) flags the same rows as ОСВ по субконто
+    osv = reports.trial_balance(conn, cid, "2026-03-01", "2026-03-31")
+    assert [
+        (r.name, r.closing_dt, r.closing_ct, r.opening_wrong, r.closing_wrong)
+        for r in osv.subconto[bank]
+    ] == [
+        ("Kapital AZN", 1000000, 0, False, False),
+        ("Yapi AZN", 0, 25000, False, True),
+    ]
     conn.close()
 
 

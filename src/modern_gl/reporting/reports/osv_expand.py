@@ -16,18 +16,18 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 
-from modern_gl.application.books import COMMON, book_params
+from modern_gl.application.books import COMMON, book_params, legs_cte
 from modern_gl.domain.dates import month_days, month_name
 from modern_gl.domain.errors import ValidationError
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection, Row
 from modern_gl.reporting.report_common import (
-    _DOCS_CTE,
+    DOCS_CTE,
     Turnovers,
-    _accounts,
-    _subtree,
+    read_accounts,
+    subtree,
 )
-from modern_gl.reporting.reports.subconto import _value_names
+from modern_gl.reporting.reports.subconto import value_names
 
 # a kind of a split: a subconto position, the corresponding accounts, the months
 SUBCONTO_KINDS = ("sc1", "sc2", "sc3")
@@ -80,8 +80,8 @@ def expand_many(
         raise ValidationError(tr("неизвестный вид разворота: {kind}", kind=by))
     params = book_params(conn, company_id, date_from, date_to, layers)
     _narrow_to_months(params, steps)
-    chart = _accounts(conn, company_id)
-    subtrees = {a: _subtree(chart, a) for a in accounts}
+    chart = read_accounts(conn, company_id)
+    subtrees = {a: subtree(chart, a) for a in accounts}
     params["accounts"] = json.dumps(sorted({a for tree in subtrees.values() for a in tree}))
     raw = _sums(conn, params, steps, by)
     turnovers_only = by == CORR or any(kind == CORR for kind, _ in steps)
@@ -118,6 +118,10 @@ def _narrow_to_months(params: dict, steps: Sequence[Step]) -> None:
                 raise ValidationError(tr("месяц {month} вне периода", month=value))
 
 
+_LEGS = "doc_date, account_id, sc1, sc2, sc3, corr_id, dt, ct"
+_OF_ACCOUNTS = " AND {account} IN (SELECT value FROM json_each(:accounts))"
+
+
 def _sums(conn: Connection, params: dict, steps: Sequence[Step], by: str) -> list[Row]:
     """Opening (before the period) and turnovers per account and per value of `by`,
     among the moves the steps leave."""
@@ -130,31 +134,17 @@ def _sums(conn: Connection, params: dict, steps: Sequence[Step], by: str) -> lis
                 where.append(f"AND m.{kind} = :step{n}")
                 params[f"step{n}"] = value
         elif kind == CORR:
-            where.append(f"AND m.corr = :step{n}")
+            where.append(f"AND m.corr_id = :step{n}")
             params[f"step{n}"] = value
-    key = {CORR: "m.corr", MONTH: "substr(m.doc_date, 1, 7)"}.get(by, f"m.{by}")
+    key = {CORR: "m.corr_id", MONTH: "substr(m.doc_date, 1, 7)"}.get(by, f"m.{by}")
     return conn.execute(
         f"""
-        WITH {_DOCS_CTE},
-        moves AS (
-            SELECT docs.doc_date, p.debit_account_id AS account_id,
-                   p.dt_sc1 AS sc1, p.dt_sc2 AS sc2, p.dt_sc3 AS sc3,
-                   p.credit_account_id AS corr, p.amount AS dt, 0 AS ct
-            FROM postings p CROSS JOIN docs
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-              AND p.debit_account_id IN (SELECT value FROM json_each(:accounts))
-            UNION ALL
-            SELECT docs.doc_date, p.credit_account_id, p.ct_sc1, p.ct_sc2, p.ct_sc3,
-                   p.debit_account_id, 0, p.amount
-            FROM postings p CROSS JOIN docs
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-              AND p.credit_account_id IN (SELECT value FROM json_each(:accounts))
-        )
+        WITH {DOCS_CTE}, {legs_cte(_LEGS, _OF_ACCOUNTS)}
         SELECT m.account_id, {key} AS value,
                SUM(CASE WHEN m.doc_date <  :date_from THEN m.dt - m.ct ELSE 0 END) AS opening,
                SUM(CASE WHEN m.doc_date >= :date_from THEN m.dt ELSE 0 END)        AS dt,
                SUM(CASE WHEN m.doc_date >= :date_from THEN m.ct ELSE 0 END)        AS ct
-        FROM moves m
+        FROM legs m
         WHERE 1 = 1 {" ".join(where)}
         GROUP BY m.account_id, {key}
         """,
@@ -174,7 +164,7 @@ def _names(
         }
     if by == MONTH:
         return {}
-    values = _value_names(conn, company_id, {r["value"] for r in raw})
+    values = value_names(conn, company_id, {r["value"] for r in raw})
     return {v: ("", name) for v, name in values.items()}
 
 

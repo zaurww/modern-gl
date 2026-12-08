@@ -13,14 +13,14 @@ from modern_gl.domain.errors import NotFoundError
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection, Row
 from modern_gl.reporting.report_common import (
-    _DOCS_CTE,
+    DOCS_CTE,
     LINE_MEMO,
     SubcontoCard,
     SubcontoCardLine,
-    _accounts,
-    _find_account,
-    _subtree,
+    find_account,
     name_documents,
+    read_accounts,
+    subtree,
 )
 
 
@@ -48,8 +48,8 @@ def subconto_card(
         raise NotFoundError(tr("элемент справочника не найден"))
     only = ""
     if account is not None:
-        accounts = _accounts(conn, company_id)
-        params["accounts"] = json.dumps(_subtree(accounts, _find_account(accounts, account)["id"]))
+        accounts = read_accounts(conn, company_id)
+        params["accounts"] = json.dumps(subtree(accounts, find_account(accounts, account)["id"]))
         only = " AND p.{side}_account_id IN (SELECT value FROM json_each(:accounts))"
     card = SubcontoCard(opening=0)
     for r in _lines(conn, params, only):
@@ -67,7 +67,7 @@ def _lines(conn: Connection, params: dict, only: str) -> list[Row]:
     on_ct = on.format(side_sc="ct_sc", only=only.format(side="credit"))
     return conn.execute(
         f"""
-        WITH {_DOCS_CTE},
+        WITH {DOCS_CTE},
         lines AS (
             SELECT docs.doc_date, docs.number, docs.id AS document_id, {LINE_MEMO},
                    p.line_no,

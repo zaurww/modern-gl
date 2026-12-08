@@ -14,7 +14,7 @@ import pytest
 from modern_gl.application.books import IFRS
 from modern_gl.application.ledger import PostingInput
 from modern_gl.reporting.plaintext import account_name, hledger_journal
-from modern_gl.reporting.report_common import _accounts
+from modern_gl.reporting.report_common import read_accounts
 from modern_gl.reporting.reports import trial_balance
 from tests.helpers.currency import post_example
 
@@ -85,7 +85,7 @@ def balances(text: str) -> dict[str, int]:
 
 
 def osv_balances(conn, company_id, layers=("common",)) -> dict[str, int]:
-    accounts = _accounts(conn, company_id)
+    accounts = read_accounts(conn, company_id)
     osv = trial_balance(conn, company_id, "2026-01-01", "2026-12-31", layers)
     return {
         account_name(accounts, r.account_id): r.closing_dt - r.closing_ct
@@ -155,7 +155,7 @@ def test_names_do_not_break_the_syntax(ledger):
     cid = ledger.create_company("ООО")
     a = ledger.add_account(cid, "1", "Касса: основная;  старая", account_class="asset")
     b = ledger.add_account(cid, None, "(без кода)", account_class="equity")
-    accounts = _accounts(ledger.conn, cid)
+    accounts = read_accounts(ledger.conn, cid)
     assert account_name(accounts, a) == "1 Касса, основная, старая"
     assert account_name(accounts, b) == "без кода"
 

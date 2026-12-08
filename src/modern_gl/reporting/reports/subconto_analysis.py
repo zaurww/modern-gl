@@ -15,10 +15,10 @@ from modern_gl.domain.errors import NotFoundError
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection, Row
 from modern_gl.reporting.report_common import (
-    _DOCS_CTE,
+    DOCS_CTE,
     SubcontoAnalysisRow,
     Turnovers,
-    _accounts,
+    read_accounts,
 )
 
 Key = tuple[int | None, int]  # (the element — None: the position left empty, the account)
@@ -49,11 +49,17 @@ def subconto_analysis(
         is None
     ):
         raise NotFoundError(tr("справочник не найден"))
+    accounts = read_accounts(conn, company_id)
+    for i in (1, 2, 3):  # the accounts carrying the directory at each position
+        carrying = [a for a, r in accounts.items() if r[f"sc{i}_kind_id"] == kind_id]
+        params[f"at{i}"] = json.dumps(carrying)
     sums: dict[Key, list[int]] = defaultdict(lambda: [0, 0, 0])
+    if not any(json.loads(params[f"at{i}"]) for i in (1, 2, 3)):
+        return []
     for r in conn.execute(
         f"""
-        WITH {_DOCS_CTE},
-        moves AS ({_moves("p.amount AS dt, 0 AS ct", "0, p.amount")})
+        WITH {DOCS_CTE},
+        moves AS ({_moves(params, "p.amount AS dt, 0 AS ct", "0, p.amount")})
         SELECT m.value_id, m.account_id,
                SUM(CASE WHEN m.doc_date <  :date_from THEN m.dt - m.ct ELSE 0 END) AS opening,
                SUM(CASE WHEN m.doc_date >= :date_from THEN m.dt ELSE 0 END)        AS dt,
@@ -65,7 +71,6 @@ def subconto_analysis(
         params,
     ):
         sums[r["value_id"], r["account_id"]] = [r["opening"], r["dt"], r["ct"]]
-    accounts = _accounts(conn, company_id)
     names = _element_names(conn, company_id, {v for v, _ in sums})
     rows: list[SubcontoAnalysisRow] = []
     for value in sorted(
@@ -103,11 +108,14 @@ def _open(under: list[SubcontoAnalysisRow], accounts: dict[int, Row]) -> bool:
     )
 
 
-def _moves(debit: str, credit: str) -> str:
-    """Every posting side whose account has the directory at a position, with the element
+def _moves(params: dict, debit: str, credit: str) -> str:
+    """Every posting side whose account has the directory at a position (:at1…:at3 —
+    those accounts; a position no account has it at is not read), with the element
     there: `debit` / `credit` — the amount columns of that side (dt, ct)."""
     branches = []
     for i in (1, 2, 3):
+        if params[f"at{i}"] == "[]":
+            continue
         for side, column, amounts in (
             ("debit", f"p.dt_sc{i}", debit),
             ("credit", f"p.ct_sc{i}", credit),
@@ -116,9 +124,8 @@ def _moves(debit: str, credit: str) -> str:
             SELECT docs.doc_date, {column} AS value_id, p.{side}_account_id AS account_id,
                    p.currency_id, p.currency_amount, {amounts}
             FROM postings p CROSS JOIN docs
-            JOIN accounts a ON a.id = p.{side}_account_id
             WHERE docs.id = p.document_id AND p.company_id = :company_id
-              AND a.sc{i}_kind_id = :kind""")
+              AND p.{side}_account_id IN (SELECT value FROM json_each(:at{i}))""")
     return "\n            UNION ALL".join(branches)
 
 
@@ -149,8 +156,8 @@ def _add_currency(conn: Connection, params: dict, rows: list[SubcontoAnalysisRow
     found: dict[Key, dict[str, int]] = defaultdict(dict)
     for r in conn.execute(
         f"""
-        WITH {_DOCS_CTE},
-        moves AS ({_moves("p.currency_amount AS net, 0 AS ct", "-p.currency_amount, 0")})
+        WITH {DOCS_CTE},
+        moves AS ({_moves(params, "p.currency_amount AS net, 0 AS ct", "-p.currency_amount, 0")})
         SELECT m.value_id, m.account_id, c.code, SUM(m.net) AS net
         FROM moves m
         JOIN accounts own ON own.id = m.account_id

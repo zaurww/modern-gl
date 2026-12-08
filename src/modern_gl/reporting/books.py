@@ -9,10 +9,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
-from modern_gl.application.books import docs_cte
+from modern_gl.application.books import docs_cte, legs_cte
 from modern_gl.domain.dates import iso_date
 from modern_gl.infrastructure.db import Connection, Row
-from modern_gl.reporting.report_common import _accounts, fold_chart
+from modern_gl.reporting.report_common import fold_chart, read_accounts
 
 ADJUSTMENTS = ("ifrs_adj", "tax_adj")
 
@@ -52,7 +52,7 @@ def compare_books(
     """Every account with a balance in some book on the day, in the order of the chart;
     `only_differences` — those where IFRS or tax differ from the common book."""
     balances = _balances(conn, company_id, iso_date(day))
-    accounts = _accounts(conn, company_id)
+    accounts = read_accounts(conn, company_id)
 
     def make(acc: Row, depth: int) -> BookRow:
         row = BookRow(acc["id"], acc["code"] or "", acc["name"], depth, bool(acc["is_group"]))
@@ -73,16 +73,8 @@ def _balances(conn: Connection, company_id: int, day: str) -> dict[int, BookRow]
     for r in conn.execute(
         f"""
         WITH {docs_cte("d.id, l.code AS layer", every_layer=True)},
-        moves AS (
-            SELECT p.debit_account_id AS account_id, docs.layer, p.amount AS net
-            FROM postings p JOIN docs ON docs.id = p.document_id
-            WHERE p.company_id = :company_id
-            UNION ALL
-            SELECT p.credit_account_id, docs.layer, -p.amount
-            FROM postings p JOIN docs ON docs.id = p.document_id
-            WHERE p.company_id = :company_id
-        )
-        SELECT account_id, layer, SUM(net) AS net FROM moves GROUP BY account_id, layer
+        {legs_cte("account_id, layer, net")}
+        SELECT account_id, layer, SUM(net) AS net FROM legs GROUP BY account_id, layer
         """,
         {"company_id": company_id, "date_to": day},
     ):

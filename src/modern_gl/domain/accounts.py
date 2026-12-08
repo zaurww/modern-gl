@@ -153,6 +153,9 @@ SETTLEMENT_TYPES = frozenset(
         "other_long_term_liability",
     }
 )
+# Money in the statements (D100): cash, bank, the ƏDV deposit and money in transit — a
+# posting between two of them is no flow; an exchange difference on one is investing
+MONEY_TYPES = frozenset({"cash", "bank", "vat_deposit", "transit"})
 # Assets and liabilities of these types are long-term (non-current: beyond a year), the
 # other assets and liabilities current; equity, revenue and expense are neither (D89).
 NONCURRENT_TYPES = frozenset(

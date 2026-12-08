@@ -7,20 +7,20 @@ from collections import defaultdict
 from collections.abc import Sequence
 from datetime import date
 
-from modern_gl.application.books import COMMON, book_params
+from modern_gl.application.books import COMMON, book_params, legs_cte
 from modern_gl.application.quantities import counted_accounts
 from modern_gl.domain.accounts import wrong_side
 from modern_gl.domain.errors import ValidationError
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection, Row
 from modern_gl.reporting.report_common import (
-    _DOCS_CTE,
+    DOCS_CTE,
     QuantityMoves,
     SubcontoRow,
     Turnovers,
-    _accounts,
-    _find_account,
-    _subtree,
+    find_account,
+    read_accounts,
+    subtree,
 )
 
 # a path of a row (its values from the first subconto on, an e-qaimə number last) -> its
@@ -29,16 +29,26 @@ Key = tuple[int | str | None, ...]
 Sums = dict[Key, list[int]]
 
 
-def _name_subconto(
-    conn: Connection, company_id: int, by_value: dict[int, Sums]
+def name_subconto(
+    conn: Connection,
+    company_id: int,
+    by_value: dict[int, Sums],
+    accounts: dict[int, Row],
+    in_currency: dict[int, dict[Key, dict[str, int]]],
 ) -> dict[int, list[SubcontoRow]]:
-    """The subconto rows of each account in tree order (a counterparty, its contracts)."""
+    """The subconto rows of each account in tree order (a counterparty, its contracts), as
+    ОСВ по субконто has them: the closing in each currency, a balance on the wrong side
+    flagged."""
     ids = {v for sums in by_value.values() for path in sums for v in path}
-    names = _value_names(conn, company_id, ids)
-    return {
-        account_id: _subconto_tree(sums, {}, names, max(map(len, sums), default=0))
-        for account_id, sums in by_value.items()
-    }
+    names = value_names(conn, company_id, ids)
+    result = {}
+    for account_id, sums in by_value.items():
+        rows = _subconto_tree(
+            sums, in_currency.get(account_id, {}), names, max(map(len, sums), default=0)
+        )
+        _flag_sides(rows, accounts[account_id])
+        result[account_id] = rows
+    return result
 
 
 def subconto_balance(  # noqa: PLR0913 the report's settings, as the other reports take them
@@ -63,31 +73,21 @@ def subconto_balance(  # noqa: PLR0913 the report's settings, as the other repor
     if levels < 1 or not set(positions) <= {1, 2, 3}:
         raise ValidationError(tr("позиция субконто должна быть 1, 2 или 3"))
     params = book_params(conn, company_id, date_from, date_to, layers)
-    accounts = _accounts(conn, company_id)
-    acc = _find_account(accounts, account)
+    accounts = read_accounts(conn, company_id)
+    acc = find_account(accounts, account)
     for i in positions:
         if acc[f"sc{i}_kind_id"] is None:
             raise ValidationError(
                 tr("у счёта {code} нет субконто {i}", code=acc["code"] or acc["name"], i=i)
             )
-    params["accounts"] = json.dumps(_subtree(accounts, acc["id"]))
+    params["accounts"] = json.dumps(subtree(accounts, acc["id"]))
     params["tag"] = tag_id
     depth = levels + invoices
     keys = ", ".join(f"m.sc{n}" for n in range(depth))
     raw = conn.execute(
         f"""
-        WITH {_DOCS_CTE},
-        moves AS (
-            SELECT docs.doc_date, {_sides("dt", positions, invoices)}, p.amount AS dt, 0 AS ct
-            FROM postings p CROSS JOIN docs
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-              AND p.debit_account_id IN (SELECT value FROM json_each(:accounts))
-            UNION ALL
-            SELECT docs.doc_date, {_sides("ct", positions, invoices)}, 0, p.amount
-            FROM postings p CROSS JOIN docs
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-              AND p.credit_account_id IN (SELECT value FROM json_each(:accounts))
-        )
+        WITH {DOCS_CTE}, {legs_cte("doc_date, sc1, sc2, sc3, invoice, dt, ct", _OF_ACCOUNTS)},
+        moves AS (SELECT doc_date, {_sides(positions, invoices)}, dt, ct FROM legs)
         SELECT {keys},
                SUM(CASE WHEN m.doc_date <  :date_from THEN m.dt - m.ct ELSE 0 END) AS opening,
                SUM(CASE WHEN m.doc_date >= :date_from THEN m.dt ELSE 0 END)        AS dt,
@@ -103,7 +103,7 @@ def subconto_balance(  # noqa: PLR0913 the report's settings, as the other repor
     ).fetchall()
     sums: Sums = defaultdict(lambda: [0, 0, 0])
     for r in raw:
-        _add_up(sums, tuple(r[f"sc{n}"] for n in range(depth)), r)
+        add_up(sums, tuple(r[f"sc{n}"] for n in range(depth)), r)
     in_currency = _subconto_currency(conn, params, positions, invoices)
     counted = sorted(set(json.loads(params["accounts"])) & counted_accounts(conn, company_id))
     quantities = (
@@ -113,7 +113,7 @@ def subconto_balance(  # noqa: PLR0913 the report's settings, as the other repor
     )
     for path in quantities:
         sums[path]  # a row that has only a quantity left is shown too
-    names = _value_names(conn, company_id, {v for path in sums for v in path})
+    names = value_names(conn, company_id, {v for path in sums for v in path})
     rows = _subconto_tree(sums, in_currency, names, depth, quantities)
     if counted:
         for row in rows:
@@ -131,7 +131,7 @@ def _flag_sides(rows: list[SubcontoRow], acc: Row) -> None:
         row.closing_wrong = wrong_side(*check, row.closing_dt - row.closing_ct)
 
 
-def _add_up(sums: Sums, path: Key, r: Row) -> None:
+def add_up(sums: Sums, path: Key, r: Row) -> None:
     for k in range(1, len(path) + 1):  # the row itself and every row above it
         total = sums[path[:k]]
         total[0] += r["opening"]
@@ -139,16 +139,21 @@ def _add_up(sums: Sums, path: Key, r: Row) -> None:
         total[2] += r["ct"]
 
 
-def _sides(side: str, positions: tuple[int, ...], invoices: bool = False) -> str:
-    """The subconto columns of one side of a posting: p.dt_sc1 AS sc0, p.dt_sc2 AS sc1…;
-    `invoices`: the e-qaimə of the line after them ("" — none)."""
-    columns = [f"p.{side}_sc{i} AS sc{n}" for n, i in enumerate(positions)]
+_OF_ACCOUNTS = " AND {account} IN (SELECT value FROM json_each(:accounts))"
+_CURRENCY_LEGS = "account_id, sc1, sc2, sc3, invoice, currency_id, cur_net"
+_QUANTITY_LEGS = "doc_date, sc1, sc2, sc3, invoice, q_dt, q_ct"
+
+
+def _sides(positions: tuple[int, ...], invoices: bool = False) -> str:
+    """The subconto columns of a leg (`legs_cte`) in the report's order: sc2 AS sc0,
+    sc3 AS sc1…; `invoices`: the e-qaimə of the line after them ("" — none)."""
+    columns = [f"sc{i} AS sc{n}" for n, i in enumerate(positions)]
     if invoices:
-        columns.append(f"COALESCE(p.invoice, '') AS sc{len(positions)}")
+        columns.append(f"COALESCE(invoice, '') AS sc{len(positions)}")
     return ", ".join(columns)
 
 
-def _value_names(
+def value_names(
     conn: Connection, company_id: int, ids: set[int | str | None]
 ) -> dict[int | None, str]:
     return {
@@ -221,21 +226,12 @@ def _subconto_currency(
     found: dict[Key, dict[str, int]] = defaultdict(dict)
     for r in conn.execute(
         f"""
-        WITH {_DOCS_CTE},
+        WITH {DOCS_CTE},
+        {legs_cte(_CURRENCY_LEGS, _OF_ACCOUNTS + " AND p.currency_id IS NOT NULL")},
         moves AS (
-            SELECT {_sides("dt", positions, invoices)}, p.currency_id, p.currency_amount AS net
-            FROM postings p CROSS JOIN docs
-            JOIN accounts own ON own.id = p.debit_account_id
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-              AND p.debit_account_id IN (SELECT value FROM json_each(:accounts))
-              AND own.currency <> 0 AND p.currency_id IS NOT NULL
-            UNION ALL
-            SELECT {_sides("ct", positions, invoices)}, p.currency_id, -p.currency_amount
-            FROM postings p CROSS JOIN docs
-            JOIN accounts own ON own.id = p.credit_account_id
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-              AND p.credit_account_id IN (SELECT value FROM json_each(:accounts))
-              AND own.currency <> 0 AND p.currency_id IS NOT NULL
+            SELECT {_sides(positions, invoices)}, legs.currency_id, legs.cur_net AS net
+            FROM legs JOIN accounts own ON own.id = legs.account_id
+            WHERE own.currency <> 0
         )
         SELECT {keys}, c.code, SUM(m.net) AS net
         FROM moves m JOIN currencies c ON c.id = m.currency_id
@@ -260,20 +256,11 @@ def _subconto_quantity(
     found: dict[Key, QuantityMoves] = defaultdict(QuantityMoves)
     for r in conn.execute(
         f"""
-        WITH {_DOCS_CTE},
+        WITH {DOCS_CTE},
+        {legs_cte(_QUANTITY_LEGS, _OF_ACCOUNTS + " AND p.quantity IS NOT NULL")},
         moves AS (
-            SELECT docs.doc_date, {_sides("dt", positions, invoices)}, p.quantity AS q_in,
-                   0 AS q_out
-            FROM postings p CROSS JOIN docs
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-              AND p.debit_account_id IN (SELECT value FROM json_each(:accounts))
-              AND p.quantity IS NOT NULL
-            UNION ALL
-            SELECT docs.doc_date, {_sides("ct", positions, invoices)}, 0, p.quantity
-            FROM postings p CROSS JOIN docs
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-              AND p.credit_account_id IN (SELECT value FROM json_each(:accounts))
-              AND p.quantity IS NOT NULL
+            SELECT doc_date, {_sides(positions, invoices)}, q_dt AS q_in, q_ct AS q_out
+            FROM legs
         )
         SELECT {keys},
                SUM(CASE WHEN m.doc_date <  :date_from THEN m.q_in - m.q_out ELSE 0 END)

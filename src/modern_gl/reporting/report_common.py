@@ -14,7 +14,7 @@ from modern_gl.domain.errors import NotFoundError
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection, Row
 
-_DOCS_CTE = docs_cte("d.id, d.doc_date, d.number, d.memo")
+DOCS_CTE = docs_cte("d.id, d.doc_date, d.number, d.memo")
 # what a card's line says: the posting's own memo, the document's without one
 LINE_MEMO = "COALESCE(NULLIF(p.memo, ''), docs.memo) AS memo"
 
@@ -259,7 +259,7 @@ def _split(net: int) -> tuple[int, int]:
     return (net, 0) if net >= 0 else (0, -net)
 
 
-def _accounts(conn: Connection, company_id: int) -> dict[int, Row]:
+def read_accounts(conn: Connection, company_id: int) -> dict[int, Row]:
     return {
         r["id"]: r
         for r in conn.execute(
@@ -303,7 +303,7 @@ def fold_chart[R: Adds](
     return rows, [visit(top, 0) for top in children[None]]
 
 
-def _subtree(accounts: dict[int, Row], root_id: int) -> list[int]:
+def subtree(accounts: dict[int, Row], root_id: int) -> list[int]:
     children = _children(accounts)
     result, stack = [], [root_id]
     while stack:
@@ -313,7 +313,7 @@ def _subtree(accounts: dict[int, Row], root_id: int) -> list[int]:
     return result
 
 
-def _find_account(accounts: dict[int, Row], account: int | str) -> Row:
+def find_account(accounts: dict[int, Row], account: int | str) -> Row:
     """An account by id (int) or by code (str)."""
     if isinstance(account, int) and account in accounts:
         return accounts[account]

@@ -9,7 +9,7 @@ import json
 from dataclasses import dataclass
 
 from modern_gl.application.attention import LOAD_RATES, POST_DRAFTS, Attention, attention_sources
-from modern_gl.application.books import COMMON
+from modern_gl.application.books import COMMON, legs_cte
 from modern_gl.application.currencies import (
     Rate,
     days_needing_rates,
@@ -21,7 +21,7 @@ from modern_gl.application.queries import journal_drafts
 from modern_gl.domain.dates import iso_date
 from modern_gl.i18n import sort_key, tr
 from modern_gl.infrastructure.db import Connection
-from modern_gl.reporting.report_common import _DOCS_CTE
+from modern_gl.reporting.report_common import DOCS_CTE
 
 
 def attention(conn: Connection, company_id: int, day: str) -> list[Attention]:
@@ -48,7 +48,7 @@ def _missing_rates(conn: Connection, company_id: int, day: str) -> Attention:
 
 # ---- money -----------------------------------------------------------------------------
 
-MONEY_TYPES = ("cash", "bank")  # free money: the ƏDV deposit pays only ƏDV (D41)
+FREE_MONEY_TYPES = ("cash", "bank")  # free money: the ƏDV deposit pays only ƏDV (D41)
 
 
 @dataclass(frozen=True)
@@ -71,30 +71,25 @@ def money(conn: Connection, company_id: int, day: str) -> list[Money]:
         "company_id": company_id,
         "date_to": iso_date(day),
         "layers": json.dumps(COMMON),
-        "types": json.dumps(MONEY_TYPES),
+        "types": json.dumps(FREE_MONEY_TYPES),
     }
     rows = conn.execute(
         f"""
-        WITH {_DOCS_CTE},
-        moves AS (
-            SELECT p.debit_account_id AS account_id, p.dt_sc1 AS sc, p.amount AS amount,
-                   p.currency_id, p.currency_amount AS currency_amount
-            FROM postings p CROSS JOIN docs
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-            UNION ALL
-            SELECT p.credit_account_id, p.ct_sc1, -p.amount, p.currency_id, -p.currency_amount
-            FROM postings p CROSS JOIN docs
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-        )
-        SELECT a.id AS account_id, a.code, a.name AS account_name, m.sc, v.name AS value_name,
-               SUM(m.amount) AS balance, MIN(c.code) AS currency, MAX(c.code) AS other,
-               SUM(COALESCE(m.currency_amount, 0)) AS currency_balance
-        FROM moves m
+        WITH {DOCS_CTE}, {legs_cte("account_id, sc1, net, currency_id, cur_net")}
+        SELECT a.id AS account_id, a.code, a.name AS account_name, m.sc1 AS sc,
+               v.name AS value_name,
+               SUM(m.net) AS balance, MIN(c.code) AS currency, MAX(c.code) AS other,
+               SUM(CASE WHEN c.id IS NOT NULL THEN COALESCE(m.cur_net, 0) ELSE 0 END)
+                   AS currency_balance
+        FROM legs m
         JOIN accounts a ON a.id = m.account_id AND a.company_id = :company_id
-        LEFT JOIN subconto_values v ON v.id = m.sc AND v.company_id = :company_id
+        LEFT JOIN subconto_values v ON v.id = m.sc1 AND v.company_id = :company_id
+        -- the currency of the side that keeps one: a manat account against a dollar one
+        -- (Dt 52 USD Kt 51) has no dollars of its own
         LEFT JOIN currencies c ON c.id = m.currency_id AND c.company_id = :company_id
+                              AND a.currency <> 0
         WHERE a.account_type IN (SELECT value FROM json_each(:types))
-        GROUP BY a.id, a.code, a.name, m.sc, v.name
+        GROUP BY a.id, a.code, a.name, m.sc1, v.name
         """,
         params,
     ).fetchall()
