@@ -49,6 +49,7 @@ from modern_gl.application.bank.operations import (
 )
 from modern_gl.application.bank.parties import statement_party, unknown_party_text
 from modern_gl.application.bank.places import BankPlace
+from modern_gl.application.invoices import PartyNumbers
 from modern_gl.domain.accounts import BANK_FEE
 from modern_gl.i18n import tr, trd
 from modern_gl.infrastructure.db import Row, dry_run, transaction
@@ -163,7 +164,11 @@ class BankFileCommands(FileLinkCommands):
             else self.add_file_account(company_id, place)
             for iban, place in wanted.items()
         }
-        done = self._import_files(company_id, files, places, take, post)
+        self._known_numbers = PartyNumbers(self.conn, company_id)  # the import writes payments
+        try:
+            done = self._import_files(company_id, files, places, take, post)
+        finally:
+            self._known_numbers = None
         done.accounts = places
         done.made = sum(1 for place in wanted.values() if not isinstance(place, BankPlace))
         return done

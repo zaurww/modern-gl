@@ -23,6 +23,7 @@ from modern_gl.application.bank.operations import (
     load_bank_operations,
 )
 from modern_gl.application.bank.parties import statement_party
+from modern_gl.application.invoices import PartyNumbers
 from modern_gl.domain.accounts import ADVANCE_PAID, ADVANCE_RECEIVED
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import transaction
@@ -60,6 +61,9 @@ class WaitingPayment:
 
 
 class BankPartyCommands(BankImportCommands):
+    # the counterparties' numbers, read once while a statement is loaded (`_import_files`)
+    _known_numbers: PartyNumbers | None = None
+
     def adopt_parties(self, company_id: int) -> int:
         """The drafts that wait for a counterparty (loaded from a file, not touched by a
         person since) get the one found now by the sender's VÖEN or name. How many."""
@@ -107,7 +111,9 @@ class BankPartyCommands(BankImportCommands):
         last time, else the first of the kind's type (60, 62); `waits` — why it is not
         posted whatever it pays. Without a counterparty — the account alone: nobody
         else's subconto."""
-        invoices, why = payment_check(self.conn, company_id, op, counterparty, waits)
+        invoices, why = payment_check(
+            self.conn, company_id, op, counterparty, waits, self._known_numbers
+        )
         before = (
             last_lines(self.conn, company_id, op.direction, counterparty)
             if counterparty is not None

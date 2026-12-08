@@ -37,7 +37,7 @@ from modern_gl.application.bank.operations import (
 )
 from modern_gl.application.bank.places import BankPlace, bank_places
 from modern_gl.application.free_money import free_money, lay_out
-from modern_gl.application.invoices import OpenInvoice, open_invoices
+from modern_gl.application.invoices import OpenInvoice, PartyNumbers, open_invoices
 from modern_gl.domain.money import format_minor
 from modern_gl.i18n import fold, tr
 from modern_gl.infrastructure.db import Connection
@@ -321,16 +321,22 @@ def lines_in_books(conn: Connection, company_id: int) -> set[BookKey]:
 
 
 def payment_check(
-    conn: Connection, company_id: int, op: Payment, counterparty: int | None, waits: str = ""
+    conn: Connection,
+    company_id: int,
+    op: Payment,
+    counterparty: int | None,
+    waits: str = "",
+    known: PartyNumbers | None = None,
 ) -> tuple[tuple[tuple[str, int | None], ...], str]:
     """The e-qaimə a supplier's (customer's) payment pays, with what each still owes —
     for `payment_lines` — and why it is not posted unseen ("" — it is): the numbers the
     purpose names, all unpaid and not exceeded; no number — the unpaid ones, oldest first,
     as a suggestion. The ƏDV to a deposit is checked against the ƏDV still owed. `waits` —
-    why it waits whatever it pays (its sender is not in the directory)."""
+    why it waits whatever it pays (its sender is not in the directory); `known` — the
+    numbers of the counterparties, read once for a whole statement."""
     why = waits
     unpaid = (
-        open_invoices(conn, company_id, counterparty, op.direction == OUT, op.day)
+        open_invoices(conn, company_id, counterparty, op.direction == OUT, op.day, known=known)
         if counterparty is not None
         else []
     )

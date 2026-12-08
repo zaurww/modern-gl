@@ -169,20 +169,48 @@ _CHOSEN = {
 def party_invoices(conn: Connection, company_id: int, parties: Collection[int]) -> set[str]:
     """The numbers of the postings that carry one of `parties` on a side whose account has
     the counterparty directory (in any of its places): the invoices that can be theirs."""
+    return {number for number, _ in _party_rows(conn, company_id, parties)}
+
+
+def _party_rows(
+    conn: Connection, company_id: int, parties: Collection[int] | None
+) -> set[tuple[str, int]]:
+    """(number, element) of the postings `party_invoices` reads; `parties` None — of all."""
     accounts = [i for i, a in invoice_accounts(conn, company_id).items() if a.partner_at]
-    if not accounts or not parties:
+    if not accounts or (parties is not None and not parties):
         return set()
     marks = ", ".join(str(i) for i in accounts)
-    who = ", ".join(str(int(i)) for i in sorted(parties))
+    who = ", ".join(str(int(i)) for i in sorted(parties or ()))
     branches = []
     for side, prefix in (("debit", "dt"), ("credit", "ct")):
         places = " OR ".join(f"p.{prefix}_sc{i} IN ({who})" for i in (1, 2, 3))
         branches.append(
-            "SELECT p.invoice FROM postings p "
-            "WHERE p.company_id = ? AND p.invoice IS NOT NULL "
-            f"AND p.{side}_account_id IN ({marks}) AND ({places})"
+            f"SELECT p.invoice, p.{prefix}_sc1, p.{prefix}_sc2, p.{prefix}_sc3 FROM postings p "
+            "WHERE p.company_id = :c AND p.invoice IS NOT NULL "
+            f"AND p.{side}_account_id IN ({marks})"
+            + (f" AND ({places})" if parties is not None else "")
         )
-    return {r[0] for r in conn.execute(" UNION ".join(branches), (company_id, company_id))}
+    found = set()
+    for r in conn.execute(" UNION ".join(branches), {"c": company_id}):
+        found |= {(r[0], v) for v in r[1:] if v is not None and (parties is None or v in parties)}
+    return found
+
+
+class PartyNumbers:
+    """`party_invoices` of any counterparty, all read at once on the first question: an
+    import asks for each line of a statement. The import writes payments only — no
+    counterparty gets a number of its own meanwhile."""
+
+    def __init__(self, conn: Connection, company_id: int) -> None:
+        self.conn, self.company_id = conn, company_id
+        self._of: dict[int, set[str]] | None = None
+
+    def of(self, parties: Collection[int]) -> set[str]:
+        if self._of is None:
+            self._of = {}
+            for number, who in _party_rows(self.conn, self.company_id, None):
+                self._of.setdefault(who, set()).add(number)
+        return {n for who in parties for n in self._of.get(who, ())}
 
 
 # `gathered_invoices(numbers=…)` asks for so many numbers at most, else reads them all
@@ -238,6 +266,7 @@ def open_invoices(
     payable: bool,
     on_date: date | str,
     layers: Sequence[str] = COMMON,
+    known: PartyNumbers | None = None,
 ) -> list[OpenInvoice]:
     """E-qaimə of the counterparty not yet settled on the day, oldest first: what is owed
     to it (`payable`, a purchase: Kt balance) or what it owes (a sale: Dt balance).
@@ -246,7 +275,8 @@ def open_invoices(
     from a draft (journal, purchase or sale — an imported one not posted yet), else from
     what the portal showed (an e-qaimə not entered at all). The posted payments on its
     number are taken off. The counterparty is known by its VÖEN as well: a second element
-    of the directory with the same VÖEN is the same firm."""
+    of the directory with the same VÖEN is the same firm. `known` — the numbers of the
+    counterparties read once for many (`PartyNumbers`)."""
     params = book_params(conn, company_id, on_date, on_date, layers)
     parties, tin = same_firm(conn, company_id, counterparty_id)
 
@@ -260,7 +290,7 @@ def open_invoices(
     # its drafts', the portal's for its VÖEN — each number whole, whoever else it names
     trade = _trade_drafts(conn, company_id, params["date_to"], payable, parties)
     portal = _portal(conn, company_id, params["date_to"], payable, tin)
-    numbers = party_invoices(conn, company_id, parties)
+    numbers = known.of(parties) if known else party_invoices(conn, company_id, parties)
     numbers |= {n for n, *_, whose, _ in (*trade, *portal) if whose}
     gathered = gathered_invoices(conn, company_id, params, numbers=numbers)
     posted = {n: r for (k, n), r in gathered.items() if k == ""}

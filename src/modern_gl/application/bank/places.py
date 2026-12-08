@@ -3,6 +3,7 @@ account directory; a cash desk (50) is one too — money the same way, without a
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from modern_gl.application.common import pad_subconto
@@ -44,9 +45,8 @@ def bank_places(conn: Connection, company_id: int) -> list[BankPlace]:
     (a USD account under 52, not 51). A GL account without the directory is one place."""
     accounts = _bank_accounts(conn, company_id)
     values = _bank_values(conn, company_id)
-    used = _used_pairs(conn, company_id)
-
     with_directory = [a for a in accounts if a["position"] is not None]
+    used = _used_pairs(conn, company_id, [a["id"] for a in with_directory])
     places: list[BankPlace] = []
     for account in accounts:
         if account["position"] is None:
@@ -136,20 +136,30 @@ def _bank_values(conn: Connection, company_id: int) -> list[Row]:
     ).fetchall()
 
 
-def _used_pairs(conn: Connection, company_id: int) -> set[tuple[int, int]]:
+def _used_pairs(conn: Connection, company_id: int, accounts: Sequence[int]) -> set[tuple[int, int]]:
     """(GL account, subconto value) pairs postings, bank operations, statements or an
-    account's details have used (D78: a card on 55, not under 51)."""
+    account's details have used (D78: a card on 55, not under 51); of the postings only
+    those of `accounts` (the ones with the directory) — by their index, not every posting."""
+    if not accounts:
+        return set()
+    ids = ", ".join(str(int(i)) for i in accounts)
     return {
         (r[0], r[1])
         for r in conn.execute(
-            """
+            f"""
             SELECT debit_account_id, value FROM (
                 SELECT debit_account_id, dt_sc1 AS value FROM postings WHERE company_id = :c
+                    AND debit_account_id IN ({ids})
                 UNION SELECT debit_account_id, dt_sc2 FROM postings WHERE company_id = :c
+                    AND debit_account_id IN ({ids})
                 UNION SELECT debit_account_id, dt_sc3 FROM postings WHERE company_id = :c
+                    AND debit_account_id IN ({ids})
                 UNION SELECT credit_account_id, ct_sc1 FROM postings WHERE company_id = :c
+                    AND credit_account_id IN ({ids})
                 UNION SELECT credit_account_id, ct_sc2 FROM postings WHERE company_id = :c
+                    AND credit_account_id IN ({ids})
                 UNION SELECT credit_account_id, ct_sc3 FROM postings WHERE company_id = :c
+                    AND credit_account_id IN ({ids})
                 UNION SELECT account_id, sc1 FROM bank_operations WHERE company_id = :c
                 UNION SELECT account_id, sc2 FROM bank_operations WHERE company_id = :c
                 UNION SELECT account_id, sc3 FROM bank_operations WHERE company_id = :c
