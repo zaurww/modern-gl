@@ -15,7 +15,7 @@ from modern_gl.application.inventory import (
     Inventory,
     InventoryDocumentData,
 )
-from modern_gl.application.posting_preview import PostingPreview
+from modern_gl.application.journal.preview import PostingPreview
 from modern_gl.desktop.document_shell import DocumentShell
 from modern_gl.desktop.grid_editing import finish_editing
 from modern_gl.desktop.landed_cost_page.columns import (

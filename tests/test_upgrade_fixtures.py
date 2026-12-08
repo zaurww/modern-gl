@@ -16,10 +16,10 @@ from pathlib import Path
 
 import pytest
 
-from modern_gl.application.document_language import open_in
 from modern_gl.application.ledger import Ledger
-from modern_gl.application.rebuild import module_rebuilders
+from modern_gl.application.modules.rebuild import module_rebuilders
 from modern_gl.application.workspace import Workspace
+from modern_gl.application.workspace.document_language import open_in
 from modern_gl.i18n import set_language
 from modern_gl.infrastructure.db import close, latest_version, schema_version
 

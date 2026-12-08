@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from modern_gl.application import attention
-from modern_gl.application.attention import Attention, attention_source
+from modern_gl.application.modules import attention
+from modern_gl.application.modules.attention import Attention, attention_source
 from modern_gl.domain.dates import ru_date
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection

@@ -693,7 +693,7 @@ def main() -> None:
     loop.exec()
     period.grab().save(str(out / "16_period_dialog.png"))
     period.close()
-    from modern_gl.application.history import document_history
+    from modern_gl.application.journal.history import document_history
     from modern_gl.desktop.history_dialog import HistoryDialog
 
     first = session.conn.execute(

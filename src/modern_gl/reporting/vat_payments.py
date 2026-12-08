@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from modern_gl.application.book_invoices import BookInvoice, book_invoices
+from modern_gl.application.invoices.book import BookInvoice, book_invoices
 from modern_gl.application.vat import (
     credit_events,
     party_money,

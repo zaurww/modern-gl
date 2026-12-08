@@ -19,9 +19,9 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from modern_gl.application import journal_import
 from modern_gl.application.currencies import rate_on
-from modern_gl.application.journal_import import ImportPlan, Row
+from modern_gl.application.journal import importing as journal_import
+from modern_gl.application.journal.importing import ImportPlan, Row
 from modern_gl.desktop.list_table import ListTable
 from modern_gl.desktop.page import PageWidget
 from modern_gl.desktop.reports_page import Column, ReportModel

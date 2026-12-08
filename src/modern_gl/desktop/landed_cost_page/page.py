@@ -13,8 +13,8 @@ from PySide6.QtWidgets import (
 )
 
 from modern_gl.application.currencies import rate_on
-from modern_gl.application.document_kinds import document_done
-from modern_gl.application.posting_preview import PostingPreview
+from modern_gl.application.journal.kinds import document_done
+from modern_gl.application.journal.preview import PostingPreview
 from modern_gl.desktop.landed_cost_page.columns import (
     ACCOUNT,
     AMOUNT,

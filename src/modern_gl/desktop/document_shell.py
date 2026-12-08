@@ -15,7 +15,7 @@ from collections.abc import Callable, Sequence
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
-from modern_gl.application.history import document_history
+from modern_gl.application.journal.history import document_history
 from modern_gl.desktop.history_dialog import HistoryDialog
 from modern_gl.desktop.session import Session
 from modern_gl.desktop.theme import fonts

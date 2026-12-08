@@ -7,7 +7,7 @@ from datetime import date
 
 import pytest
 
-from modern_gl.application.period import closed_through, drafts_through, period_ends
+from modern_gl.application.journal.period import closed_through, drafts_through, period_ends
 from modern_gl.application.workspace import Workspace
 from modern_gl.desktop import theme
 from modern_gl.desktop.main_window import MainWindow

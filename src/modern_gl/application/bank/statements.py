@@ -10,11 +10,11 @@ from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from itertools import accumulate
 
-from modern_gl.application import attention
-from modern_gl.application.attention import Attention, attention_source
 from modern_gl.application.bank.places import BankPlace, bank_places
 from modern_gl.application.bank.removals import removed_lines
 from modern_gl.application.bank.statement import statement_days
+from modern_gl.application.modules import attention
+from modern_gl.application.modules.attention import Attention, attention_source
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
 

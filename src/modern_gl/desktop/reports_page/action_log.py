@@ -8,8 +8,14 @@ from collections.abc import Callable
 
 from PySide6.QtWidgets import QComboBox
 
-from modern_gl.application.action_log import LIMIT, LogEvent, LogFilter, action_log, log_actors
-from modern_gl.application.authorship import local_time
+from modern_gl.application.journal.action_log import (
+    LIMIT,
+    LogEvent,
+    LogFilter,
+    action_log,
+    log_actors,
+)
+from modern_gl.application.journal.authorship import local_time
 from modern_gl.desktop.reports_page.view import Column, ReportPage, ReportParams
 from modern_gl.desktop.session import Session
 from modern_gl.desktop.widgets import EmptyState, caption

@@ -10,13 +10,13 @@ from PySide6.QtWidgets import (
     QMessageBox,
 )
 
-from modern_gl.application.document_kinds import document_done, kind_name
 from modern_gl.application.inventory import (
     INCOMING_TYPES,
     RETURN_TYPES,
     StockShortageError,
 )
-from modern_gl.application.posting_preview import PostingPreview
+from modern_gl.application.journal.kinds import document_done, kind_name
+from modern_gl.application.journal.preview import PostingPreview
 from modern_gl.desktop.inventory_document_page.clipboard import ClipboardPart
 from modern_gl.desktop.inventory_document_page.columns import (
     VAT_DOCUMENTS,

@@ -15,8 +15,6 @@ from dataclasses import replace
 from datetime import date
 
 from modern_gl.application.books import COMMON, book_params, docs_cte
-from modern_gl.application.counterparties import firm_of
-from modern_gl.application.invoice_rules import invoice_accounts
 from modern_gl.application.invoices import (
     UNPAID,
     InvoiceRow,
@@ -25,6 +23,8 @@ from modern_gl.application.invoices import (
     open_invoices,
     same_firm,
 )
+from modern_gl.application.invoices.counterparties import firm_of
+from modern_gl.application.invoices.rules import invoice_accounts
 from modern_gl.domain.accounts import ADVANCE_PAID, ADVANCE_RECEIVED
 from modern_gl.infrastructure.db import Connection
 

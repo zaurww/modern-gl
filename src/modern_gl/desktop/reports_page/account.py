@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
     QComboBox,
 )
 
-from modern_gl.application.posting_preview import PreviewPosting, gl_postings
+from modern_gl.application.journal.preview import PreviewPosting, gl_postings
 from modern_gl.desktop.preferences import SUBCONTO_LEVELS, prefs
 from modern_gl.desktop.reports_page.quantity import quantity_columns
 from modern_gl.desktop.reports_page.table import INDENT

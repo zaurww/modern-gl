@@ -19,9 +19,9 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 
-from modern_gl.application.book_invoices import BookInvoice, book_invoices
 from modern_gl.application.books import COMMON, book_params
 from modern_gl.application.invoices import IN_PERIOD, gathered_invoices
+from modern_gl.application.invoices.book import BookInvoice, book_invoices
 from modern_gl.domain.dates import iso_date, next_day
 from modern_gl.domain.errors import ValidationError
 from modern_gl.domain.invoice import CUSTOMS, EQAIME

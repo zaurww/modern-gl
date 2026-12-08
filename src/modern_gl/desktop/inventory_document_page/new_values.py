@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
 )
 
-from modern_gl.application.document_kinds import kind_name
+from modern_gl.application.journal.kinds import kind_name
 from modern_gl.desktop.cell_editing import edit_again, edit_next
 from modern_gl.desktop.inventory_document_page.columns import (
     ITEM,

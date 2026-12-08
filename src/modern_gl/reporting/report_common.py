@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from modern_gl.application.books import docs_cte
-from modern_gl.application.document_kinds import JOURNAL, document_names, document_title
+from modern_gl.application.journal.kinds import JOURNAL, document_names, document_title
 from modern_gl.domain.errors import NotFoundError
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection, Row

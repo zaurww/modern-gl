@@ -11,9 +11,9 @@ from modern_gl.application.bank import (
     BankOperationInput,
     load_bank_operation,
 )
-from modern_gl.application.chart_csv import apply_chart_template
 from modern_gl.application.ledger import PostingInput
 from modern_gl.application.queries import load_document
+from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.domain.currency import parse_rate
 from tests.helpers.advances import add_advance_accounts
 

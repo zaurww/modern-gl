@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from datetime import date
 
 from modern_gl.application.catalog import Catalog
-from modern_gl.application.chart_csv import apply_chart_template
 from modern_gl.application.inventory import (
     STANDARD_VAT_RATE,
     Inventory,
@@ -15,6 +14,7 @@ from modern_gl.application.inventory import (
     SaleLine,
 )
 from modern_gl.application.ledger import Ledger
+from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.desktop.inventory_document_page import (
     InventoryDocumentPage,
 )

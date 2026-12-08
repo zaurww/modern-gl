@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 from modern_gl.application.conversion import Conversion
-from modern_gl.application.posting_preview import PostingPreview
+from modern_gl.application.journal.preview import PostingPreview
 from modern_gl.desktop import icons
 from modern_gl.desktop.conversion_page.common import BASE
 from modern_gl.desktop.conversion_page.fee_row import FeeRow

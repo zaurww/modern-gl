@@ -14,10 +14,10 @@ from modern_gl.application.bank import load_bank_operation
 from modern_gl.application.bank.file_import import iban_places
 from modern_gl.application.bank.files import read_bank_file
 from modern_gl.application.bank.operations import IN, OUT, SUPPLIER, BankLine, BankOperationInput
-from modern_gl.application.chart_csv import apply_chart_template
-from modern_gl.application.free_money import unpaid_invoices
 from modern_gl.application.invoices import open_invoices
+from modern_gl.application.invoices.free_money import unpaid_invoices
 from modern_gl.application.ledger.inputs import PostingInput
+from modern_gl.application.workspace.chart_csv import apply_chart_template
 from tests.helpers.kapital import AZN_IBAN, OWN_TIN, kapital_file
 
 A, B = "MT260300000001", "MT260300000002"

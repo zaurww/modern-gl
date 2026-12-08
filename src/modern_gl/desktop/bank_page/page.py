@@ -31,7 +31,7 @@ from modern_gl.application.bank import (
     bank_statements,
     statement,
 )
-from modern_gl.application.posting_preview import PreviewPosting, gl_postings
+from modern_gl.application.journal.preview import PreviewPosting, gl_postings
 from modern_gl.desktop.bank_page.actions import (
     ACCOUNTS,
     DAYS,

@@ -9,7 +9,7 @@ VÖEN. Not found, the line waits as a draft that keeps the VÖEN and the name.""
 
 from __future__ import annotations
 
-from modern_gl.application.counterparties import known_counterparty, same_named
+from modern_gl.application.invoices.counterparties import known_counterparty, same_named
 from modern_gl.i18n import fold, tr
 from modern_gl.infrastructure.db import Connection
 

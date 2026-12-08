@@ -11,9 +11,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
-from modern_gl.application.book_invoices import BookInvoice, book_invoices, digest
 from modern_gl.application.books import COMMON
-from modern_gl.application.document_kinds import name_rows
+from modern_gl.application.invoices.book import BookInvoice, book_invoices, digest
+from modern_gl.application.journal.kinds import name_rows
 from modern_gl.domain.dates import iso_date, next_day
 from modern_gl.domain.eqaime import ON_APPROVAL, TURNOVER, PortalInvoice, status_group
 from modern_gl.infrastructure.db import Connection, Row

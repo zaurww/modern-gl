@@ -25,7 +25,7 @@ from modern_gl.application.bank import (
     BankOperationInput,
     load_bank_operation,
 )
-from modern_gl.application.history import document_history
+from modern_gl.application.journal.history import document_history
 from modern_gl.application.ledger import PostingInput
 from modern_gl.application.queries import document_by_number, load_document
 from modern_gl.application.workspace import Workspace

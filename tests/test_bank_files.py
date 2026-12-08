@@ -54,10 +54,10 @@ from modern_gl.application.bank.files.kapital import other_side
 from modern_gl.application.bank.imported import DRAFT, KNOWN, LINKED, POSTED, SKIPPED
 from modern_gl.application.bank.operations import OUT, BankLine, BankOperationInput
 from modern_gl.application.bank.statement import place_balance
-from modern_gl.application.chart_csv import apply_chart_template
 from modern_gl.application.conversion.calc import load_conversion
 from modern_gl.application.currencies import days_without_rate
 from modern_gl.application.ledger.inputs import PostingInput
+from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.domain.accounts import BANK_FEE
 from modern_gl.domain.currency import parse_rate
 from modern_gl.i18n import tr

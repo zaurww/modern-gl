@@ -10,9 +10,9 @@ import pytest
 
 from modern_gl.application.bank.file_import import iban_places
 from modern_gl.application.catalog import Catalog
-from modern_gl.application.chart_csv import apply_chart_template
 from modern_gl.application.invoices import eqaime_known
 from modern_gl.application.ledger.inputs import PostingInput
+from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.desktop.session import Session
 from tests.helpers.kapital import AZN_IBAN, OWN_TIN, kapital_file
 

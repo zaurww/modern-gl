@@ -16,8 +16,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from modern_gl.application.attention import LOAD_RATES, POST_DRAFTS, Attention
 from modern_gl.application.currencies import days_needing_rates
+from modern_gl.application.modules.attention import LOAD_RATES, POST_DRAFTS, Attention
 from modern_gl.desktop.cbar_rates import load_rates
 from modern_gl.desktop.home_page.rows import Line, Section
 from modern_gl.desktop.page import PageWidget

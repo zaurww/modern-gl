@@ -24,7 +24,7 @@ from modern_gl.application.bank import (
     load_bank_operation,
 )
 from modern_gl.application.ledger import PostingInput
-from modern_gl.application.rebuild import module_rebuilders
+from modern_gl.application.modules.rebuild import module_rebuilders
 from modern_gl.domain.errors import PeriodClosedError, ValidationError
 from modern_gl.reporting.reports import trial_balance
 

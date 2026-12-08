@@ -6,8 +6,8 @@ from __future__ import annotations
 from collections.abc import Iterable
 from datetime import date
 
-from modern_gl.application.book_invoices import book_digest
 from modern_gl.application.common import now
+from modern_gl.application.invoices.book import book_digest
 from modern_gl.application.ledger.module import ModuleBase
 from modern_gl.domain.dates import iso_date
 from modern_gl.domain.eqaime import PortalInvoice

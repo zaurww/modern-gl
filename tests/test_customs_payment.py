@@ -15,10 +15,10 @@ from modern_gl.application.bank import (
     load_bank_operation,
 )
 from modern_gl.application.catalog import Catalog
-from modern_gl.application.chart_csv import apply_chart_template
 from modern_gl.application.inventory import Inventory, ReceiptLine
 from modern_gl.application.ledger import Ledger
 from modern_gl.application.vat.facts import numbered_facts
+from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.desktop.landed_cost_page import LandedCostPage
 from modern_gl.desktop.landed_cost_page.waiting_expenses import WaitingExpensesDialog
 from modern_gl.desktop.session import Session

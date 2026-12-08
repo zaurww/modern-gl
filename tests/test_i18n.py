@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from modern_gl.application.catalog import search
-from modern_gl.application.chart_csv import apply_chart_template
+from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.i18n import fold, set_language, tr, upper
 from modern_gl.i18n_az import AZ, PARTS
 from tests.helpers.texts import CYRILLIC

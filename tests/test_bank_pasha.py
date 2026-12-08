@@ -42,7 +42,7 @@ from modern_gl.application.bank.file_import import CONVERSION, file_operations, 
 from modern_gl.application.bank.files import BankFileError, read_bank_file
 from modern_gl.application.bank.files.pasha import BANK_TIN, other_side
 from modern_gl.application.bank.imported import DRAFT, KNOWN, POSTED
-from modern_gl.application.chart_csv import apply_chart_template
+from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.domain.currency import parse_rate
 from tests.helpers.kapital import AZN_IBAN, OWN_TIN, kapital_file
 from tests.helpers.pasha import (

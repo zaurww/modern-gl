@@ -15,8 +15,8 @@ from modern_gl.application.bank import (
     default_memo,
 )
 from modern_gl.application.bank.parties import statement_party
-from modern_gl.application.counterparties import short_name
-from modern_gl.application.free_money import unpaid_invoices
+from modern_gl.application.invoices.counterparties import short_name
+from modern_gl.application.invoices.free_money import unpaid_invoices
 from modern_gl.desktop.bank_operation_page.common import (
     WITH_COUNTERPARTY,
     counterparty_kind,

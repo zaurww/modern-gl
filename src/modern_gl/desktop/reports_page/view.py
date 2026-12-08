@@ -23,8 +23,8 @@ from PySide6.QtWidgets import (
 )
 
 from modern_gl.application.catalog import AccountInfo
+from modern_gl.application.journal.preview import PreviewPosting
 from modern_gl.application.ledger import Ledger
-from modern_gl.application.posting_preview import PreviewPosting
 from modern_gl.desktop.page import PageWidget
 from modern_gl.desktop.period_field import PeriodField
 from modern_gl.desktop.reports_page.column_choice import ColumnChoice

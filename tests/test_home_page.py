@@ -9,8 +9,8 @@ import pytest
 from PySide6.QtCore import Qt
 
 import modern_gl.desktop.main_window  # noqa: F401  modules add their rows of «what waits»
-from modern_gl.application.attention import POST_DRAFTS
 from modern_gl.application.ledger import Ledger, PostingInput
+from modern_gl.application.modules.attention import POST_DRAFTS
 from modern_gl.application.queries import load_document
 from modern_gl.application.workspace import Workspace
 from modern_gl.demo_data import create_demo_company
@@ -217,8 +217,8 @@ def usd_draft(s) -> None:
 def test_days_of_currency_operations_without_a_rate(ledger):
     """The draft of 10.02 in USD: no rate of that day — one day; the rate set — none;
     before 10.02 nothing is said."""
-    from modern_gl.application.attention import LOAD_RATES
     from modern_gl.application.currencies import days_needing_rates
+    from modern_gl.application.modules.attention import LOAD_RATES
     from modern_gl.domain.currency import parse_rate
 
     c = cid(ledger)

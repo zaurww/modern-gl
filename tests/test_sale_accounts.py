@@ -293,7 +293,7 @@ def test_the_settings_show_the_stock_accounts_in_use(shop, conn):
 
 
 def test_a_company_without_goods_is_shown_every_stock_account(conn, ledger):
-    from modern_gl.application.chart_csv import apply_chart_template
+    from modern_gl.application.workspace.chart_csv import apply_chart_template
 
     cid = ledger.create_company("classic")
     apply_chart_template(ledger, cid, "classic", "ru")

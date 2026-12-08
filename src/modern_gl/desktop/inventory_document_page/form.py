@@ -19,14 +19,14 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from modern_gl.application.document_kinds import kind_name
 from modern_gl.application.inventory import (
     INCOMING_REASONS,
     Inventory,
     InventoryDocumentData,
     default_vat_rate,
 )
-from modern_gl.application.posting_preview import PostingPreview
+from modern_gl.application.journal.kinds import kind_name
+from modern_gl.application.journal.preview import PostingPreview
 from modern_gl.desktop.document_shell import DocumentShell
 from modern_gl.desktop.grid_editing import EditableRows, GridEditing
 from modern_gl.desktop.inventory_document_page.columns import (

@@ -11,7 +11,7 @@ from collections.abc import Callable, Collection
 from PySide6.QtCore import QSize, QTimer
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
-from modern_gl.application.posting_preview import (
+from modern_gl.application.journal.preview import (
     PostingPreview,
     PreviewPosting,
     owned_postings,

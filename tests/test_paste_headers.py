@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from modern_gl.application.journal_import import header
+from modern_gl.application.journal.importing import header
 from modern_gl.application.table_text import subconto_header
 from modern_gl.desktop.inventory_document_page.columns import paste_columns
 from modern_gl.desktop.postings import AMOUNT, CT, DT, header_columns

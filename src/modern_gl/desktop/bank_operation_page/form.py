@@ -27,7 +27,7 @@ from modern_gl.application.bank import (
 )
 from modern_gl.application.catalog import AccountInfo
 from modern_gl.application.invoices import OpenInvoice
-from modern_gl.application.posting_preview import PostingPreview
+from modern_gl.application.journal.preview import PostingPreview
 from modern_gl.desktop.bank_operation_page.common import (
     FIELD_WIDTH,
     NONE,

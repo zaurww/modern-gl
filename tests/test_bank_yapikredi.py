@@ -24,7 +24,7 @@ from modern_gl.application.bank.file_import import file_operations, iban_places
 from modern_gl.application.bank.files import BankFileError, read_bank_file
 from modern_gl.application.bank.imported import KNOWN, POSTED
 from modern_gl.application.bank.statement import place_balance
-from modern_gl.application.chart_csv import apply_chart_template
+from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.domain.errors import LedgerError
 from tests.helpers.kapital import AZN_IBAN, OWN_NAME, OWN_TIN, kapital_file
 from tests.helpers.yapikredi import YK_IBAN, yapikredi_file

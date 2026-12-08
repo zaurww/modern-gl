@@ -8,7 +8,7 @@ from datetime import date
 
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QMessageBox, QVBoxLayout
 
-from modern_gl.application.period import closed_through, drafts_through, period_ends
+from modern_gl.application.journal.period import closed_through, drafts_through, period_ends
 from modern_gl.desktop.reason_dialog import ask_reason
 from modern_gl.desktop.session import Session
 from modern_gl.desktop.theme import fonts

@@ -11,7 +11,7 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QKeyEvent, QKeySequence
 from PySide6.QtWidgets import QAbstractItemView, QFrame, QLabel, QMenu, QVBoxLayout
 
-from modern_gl.application.posting_preview import PreviewPosting
+from modern_gl.application.journal.preview import PreviewPosting
 from modern_gl.desktop.posting_preview import postings_columns
 from modern_gl.desktop.reports_page.report_table import ReportTable
 from modern_gl.desktop.reports_page.table import ROW_HEIGHT, ReportModel

@@ -13,7 +13,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 
 from modern_gl.application.books import COMMON, book_params, docs_cte
-from modern_gl.application.invoice_rules import invoice_accounts, is_accrual, is_vat_accrual
+from modern_gl.application.invoices.rules import invoice_accounts, is_accrual, is_vat_accrual
 from modern_gl.domain.invoice import EQAIME
 from modern_gl.infrastructure.db import Connection
 

@@ -11,8 +11,8 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLineEdit, QMessageBox
 
 from modern_gl.application.catalog import Catalog
-from modern_gl.application.chart_csv import apply_chart_template
 from modern_gl.application.ledger import Ledger, PostingInput
+from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.desktop import theme
 from modern_gl.desktop.currencies_page import CurrenciesPage
 from modern_gl.desktop.document_page import DocumentPage

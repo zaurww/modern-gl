@@ -10,7 +10,7 @@ from datetime import date, timedelta
 import pytest
 from PySide6.QtCore import Qt
 
-from modern_gl.application.action_log import LogFilter, action_log, log_actors
+from modern_gl.application.journal.action_log import LogFilter, action_log, log_actors
 from modern_gl.application.ledger import Ledger, PostingInput
 from modern_gl.application.workspace import Workspace
 from modern_gl.desktop import theme

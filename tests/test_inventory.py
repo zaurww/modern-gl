@@ -6,7 +6,6 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QDialog, QLabel, QMessageBox
 
 from modern_gl.application.catalog import Catalog
-from modern_gl.application.chart_csv import apply_chart_template
 from modern_gl.application.inventory import (
     QUANTITY_FACTOR,
     STANDARD_VAT_RATE,
@@ -20,6 +19,7 @@ from modern_gl.application.inventory import (
     vat_of,
 )
 from modern_gl.application.inventory.similar import similar_choices
+from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.desktop.inventory_document_page import (
     ACCOUNT,
     AMOUNT,

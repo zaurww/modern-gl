@@ -8,8 +8,8 @@ from datetime import date
 
 from modern_gl.application.ledger import Ledger
 from modern_gl.application.ledger.posting_record import PostingRecord
+from modern_gl.application.modules.rebuild import rebuild_postings
 from modern_gl.application.queries import document_owner
-from modern_gl.application.rebuild import rebuild_postings
 from modern_gl.application.verification import REBUILD, CheckResult, Finding
 from modern_gl.domain.dates import ru_date
 from modern_gl.domain.errors import LedgerError

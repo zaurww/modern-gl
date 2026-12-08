@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from modern_gl.application.books import COMMON, book_params, docs_cte
-from modern_gl.application.invoice_rules import (
+from modern_gl.application.invoices.rules import (
     InvoiceAccount,
     invoice_accounts,
     is_accrual,

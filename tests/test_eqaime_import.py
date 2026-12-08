@@ -769,7 +769,7 @@ def test_an_eqaime_typed_in_a_journal_entry_is_not_imported_again(shop, conn, po
     hand: Dt 26 / Kt 60 [Təchizatçı] 170.00 with its number, posted or a draft — it is in the
     books: the portal's copy is not imported a second time. A payment with the number
     (Dt 60 / Kt 51) alone is no e-qaimə in the books."""
-    from modern_gl.application.document_kinds import JOURNAL
+    from modern_gl.application.journal.kinds import JOURNAL
     from modern_gl.application.ledger.inputs import PostingInput
 
     acc, cid = shop.acc, shop.company_id

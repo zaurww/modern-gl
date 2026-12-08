@@ -24,7 +24,7 @@ from modern_gl.application.conversion import (
     official_rate,
 )
 from modern_gl.application.currencies import missing_rates_text
-from modern_gl.application.posting_preview import PostingPreview
+from modern_gl.application.journal.preview import PostingPreview
 from modern_gl.application.queries import load_document
 from modern_gl.desktop.conversion_page.accounts_dialog import ConversionAccountsDialog
 from modern_gl.desktop.conversion_page.common import (

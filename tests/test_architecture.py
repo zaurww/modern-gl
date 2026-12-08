@@ -112,7 +112,7 @@ def test_the_core_works_with_no_module_installed():
 
         sys.meta_path.insert(0, NoModules())
 
-        from modern_gl.application.chart_csv import apply_chart_template
+        from modern_gl.application.workspace.chart_csv import apply_chart_template
         from modern_gl.application.ledger import Ledger, PostingInput
         from modern_gl.infrastructure.db import connect
         from modern_gl.reporting.reports.osv import trial_balance
@@ -187,7 +187,7 @@ def _dotted(path: Path) -> str:
 
 def test_shared_code_does_not_import_modules():
     """The core and the shared code of application (rebuild, «Проверка книги», account
-    change…) reach a module through the registry (`application/modules.py`), never by
+    change…) reach a module through the registry (`application/modules/__init__.py`), never by
     importing it, even lazily: a module can be left out."""
     bad = {
         rel(p): sorted(m for m in runtime_imports(p) if m.startswith(MODULE_CODE))
@@ -195,7 +195,7 @@ def test_shared_code_does_not_import_modules():
         if not _dotted(p).startswith(MODULE_CODE)
     }
     bad = {path: names for path, names in bad.items() if names}
-    assert not bad, f"общий код импортирует модули — через application/modules.py: {bad}"
+    assert not bad, f"общий код импортирует модули — через application/modules/__init__.py: {bad}"
 
 
 def test_modules_call_each_other_only_as_listed():

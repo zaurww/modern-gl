@@ -11,9 +11,9 @@ from __future__ import annotations
 
 import pytest
 
-from modern_gl.application.book_invoices import book_invoices
 from modern_gl.application.catalog import Catalog
 from modern_gl.application.inventory import SALE_RETURN, STANDARD_VAT_RATE, ReturnLine, SaleLine
+from modern_gl.application.invoices.book import book_invoices
 from modern_gl.desktop.inventory_page import InventorySettingsDialog
 from modern_gl.desktop.session import Session
 from modern_gl.domain.accounts import DEFERRED_OUTPUT_VAT, OUTPUT_VAT, SALES_VAT

@@ -22,8 +22,6 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from modern_gl.application.account_change import accounts_used, change_account
-from modern_gl.application.document_kinds import document_title, kind_name
 from modern_gl.application.journal import (
     JournalFilter,
     Key,
@@ -35,7 +33,9 @@ from modern_gl.application.journal import (
     page_authors,
     several_authors,
 )
-from modern_gl.application.posting_preview import PreviewPosting, gl_postings
+from modern_gl.application.journal.account_change import accounts_used, change_account
+from modern_gl.application.journal.kinds import document_title, kind_name
+from modern_gl.application.journal.preview import PreviewPosting, gl_postings
 from modern_gl.application.queries import DocumentSummary, document_year, document_years
 from modern_gl.desktop.change_account_dialog import AccountChangeDialog
 from modern_gl.desktop.list_table import ListTable, SelectionMode

@@ -14,7 +14,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from modern_gl.application.document_kinds import document_title, kind_name
 from modern_gl.application.eqaime import (
     AwaitingPurchase,
     EInvoice,
@@ -29,6 +28,7 @@ from modern_gl.application.eqaime import (
 )
 from modern_gl.application.eqaime.portal import read_again, rechecks
 from modern_gl.application.inventory import format_quantity, to_quantity
+from modern_gl.application.journal.kinds import document_title, kind_name
 from modern_gl.desktop.eqaime_import_form import BECOMES, COLUMNS, EXPENSE_MONTH, EqaimeImportForm
 from modern_gl.desktop.eqaime_portal_loader import (
     Fetched,

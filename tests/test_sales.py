@@ -10,9 +10,7 @@ import sqlite3
 import pytest
 from PySide6.QtCore import QPersistentModelIndex, Qt
 
-from modern_gl.application import chart_csv
 from modern_gl.application.catalog import Catalog
-from modern_gl.application.chart_csv import apply_chart_template
 from modern_gl.application.inventory import (
     QUANTITY_FACTOR,
     STANDARD_VAT_RATE,
@@ -21,6 +19,8 @@ from modern_gl.application.inventory import (
 )
 from modern_gl.application.ledger import Ledger
 from modern_gl.application.ledger import subconto as ledger_subconto
+from modern_gl.application.workspace import chart_csv
+from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.desktop.inventory_document_page import (
     AMOUNT,
     ITEM,

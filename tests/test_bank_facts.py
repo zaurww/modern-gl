@@ -32,8 +32,8 @@ from modern_gl.application.bank.imported import KNOWN, LINKED
 from modern_gl.application.bank.operations import IN, OUT
 from modern_gl.application.bank.statement import place_balance
 from modern_gl.application.bank.verification import statements_against_bank
-from modern_gl.application.chart_csv import apply_chart_template
 from modern_gl.application.ledger.inputs import PostingInput
+from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.domain.errors import LedgerError, ValidationError
 from tests.helpers.kapital import AZN_IBAN, OWN_TIN, kapital_file
 

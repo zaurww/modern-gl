@@ -12,7 +12,7 @@ from PySide6.QtCore import QStandardPaths, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
-from modern_gl.application.posting_preview import PreviewPosting, gl_postings
+from modern_gl.application.journal.preview import PreviewPosting, gl_postings
 from modern_gl.desktop.pick import PickBox
 from modern_gl.desktop.preferences import RECONCILIATION_PARTNER, prefs
 from modern_gl.desktop.reports_page.account import document_text

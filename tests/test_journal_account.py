@@ -9,9 +9,13 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog
 
-from modern_gl.application.account_change import AccountChange, accounts_used, change_account
 from modern_gl.application.catalog import Catalog
 from modern_gl.application.inventory import ReceiptLine
+from modern_gl.application.journal.account_change import (
+    AccountChange,
+    accounts_used,
+    change_account,
+)
 from modern_gl.application.ledger import PostingInput
 from modern_gl.desktop.change_account_dialog import AccountChangeDialog
 from modern_gl.desktop.journal_page import JournalPage

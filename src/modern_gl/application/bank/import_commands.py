@@ -24,7 +24,7 @@ from modern_gl.application.bank.operations import (
     BankOperationInput,
 )
 from modern_gl.application.bank.places import BankPlace
-from modern_gl.application.counterparties import known_counterparty, short_name
+from modern_gl.application.invoices.counterparties import known_counterparty, short_name
 from modern_gl.domain.accounts import UNIDENTIFIED
 from modern_gl.domain.errors import LedgerError
 from modern_gl.domain.money import format_minor

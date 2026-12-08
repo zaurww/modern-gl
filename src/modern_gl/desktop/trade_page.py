@@ -12,7 +12,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QLineEdit, QMessageBox
 
 from modern_gl.application.inventory import Inventory
-from modern_gl.application.posting_preview import PreviewPosting, owned_postings
+from modern_gl.application.journal.preview import PreviewPosting, owned_postings
 from modern_gl.application.trade_batch import (
     BulkPosting,
     BulkReturn,

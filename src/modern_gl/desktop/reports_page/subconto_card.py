@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from modern_gl.application.posting_preview import PreviewPosting, gl_postings
+from modern_gl.application.journal.preview import PreviewPosting, gl_postings
 from modern_gl.desktop.reports_page.account import document_text, invoice_text
 from modern_gl.desktop.reports_page.view import Column, ReportPage, ReportParams
 from modern_gl.desktop.session import Session

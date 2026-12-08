@@ -9,8 +9,8 @@
 desktop (PySide6) · assistant (MCP) · api · demo   страницы, формы, API — без SQL и правил учёта
    │  Session: conn, ledger, catalog, read(), notify
 reporting                  отчёты — только чтение, агрегация в SQL; строятся над application
-application                запись (Ledger, Inventory); общее чтение (queries, catalog, books,
-                           invoices); точки модулей (attention, rebuild); файлы (workspace)
+application                запись (Ledger, Inventory); чтение для форм (queries, catalog, books);
+                           пакеты invoices/, journal/, modules/ (реестр), workspace/ (файлы)
 infrastructure             движок: sqlite3 только здесь (db, company_file, backup); миграции,
                            CSV/Excel, порталы (cbar, e-taxes)
 domain                     деньги, даты, периоды, формулы — без SQL и Qt
@@ -34,7 +34,7 @@ i18n                       тексты: tr(), переводы
 - **Сценарий = один метод = одна транзакция** (`db.transaction`). Ошибка — `LedgerError`
   с текстом для пользователя; половины документа не остаётся.
 - **Входы — dataclass** (`ledger/inputs.py`), не словари; строка формы → `typed_posting`.
-- Вне `Ledger`: быстрая строка (`quick_entry/`), импорт из Excel (`journal_import`),
+- Вне `Ledger`: быстрая строка (`quick_entry/`), импорт из Excel (`journal.importing`),
   проведение черновиков разом (`trade_batch`), справочники для форм (`catalog`).
 - **Журнал действий** `audit_events` — только добавление: каждое изменение, копия прежнего
   при правке проведённого, автор и причина (D82, D96).
@@ -46,8 +46,8 @@ i18n                       тексты: tr(), переводы
 | Точка | Что даёт | Где |
 |---|---|---|
 | `document_owners` (представление) | Чей GL-документ: модуль создал (`made`) или взял (`uses`), его документ (`owner_id`), вид (`owner_kind`) — название документа одно, `document_kinds` | миграции 0032, 0044, 0050 + миграция модуля, `explain_owner`; читать — `queries.document_owner` |
-| Реестр модулей | Модуль регистрирует себя; общий код спрашивает, что он умеет (`rebuild_postings` с даты) | `application/modules.py` |
-| `attention_source` | Строки «Diqqət tələb edir» на «Bu gün» | `application/attention.py` |
+| Реестр модулей | Модуль регистрирует себя; общий код спрашивает, что он умеет (`rebuild_postings` с даты) | `application/modules/` |
+| `attention_source` | Строки «Diqqət tələb edir» на «Bu gün» | `application/modules/attention.py` |
 | Команды и места Ctrl+K | Что предлагает палитра | `desktop/main_window/commands.py` |
 | Роли счетов | Счёт для операции модуля (НДС, авансы, транзит) — по роли или типу | `default_accounts.py`, `account_role` |
 | `SECTIONS` / `STOCK_SECTIONS` | Место модуля в боковой панели и в режиме «Только склад» | `main_window/sidebar.py` |
@@ -56,7 +56,7 @@ i18n                       тексты: tr(), переводы
 `desktop/`, и подключение к точкам выше.
 
 ## 4. Данные
-- **Файл компании** — SQLite `<Название>.gl`; `application/workspace.py` — папка компаний:
+- **Файл компании** — SQLite `<Название>.gl`; `application/workspace/` — папка компаний:
   открывает, создаёт (через `.part` и `Ledger`), запоминает внешние файлы; что делает с
   файлом сам движок (имя, версия, копия) — `infrastructure/company_file.py`; `backup.py` —
   копии; режим просмотра — снимок в памяти (`db.open_snapshot`, D80); закрытие — `db.close`
@@ -80,7 +80,7 @@ i18n                       тексты: tr(), переводы
   «Передача дел».
 - Агрегация — в SQL с индексом; без «прочитать всё в Python» и без запроса на строку.
 - Книга = набор слоёв, «в книге» = `docs_cte` — `application/books.py`; проводки по номеру
-  e-qaimə и неоплаченные — `application/invoices.py` (правило — `invoice_rules`, D120).
+  e-qaimə и неоплаченные — `application/invoices/` (правило — `invoices.rules`, D120).
 
 ## 6. Интерфейс
 - **Окно:** `MainWindow` держит части полями и связывает сигналами, без крючков

@@ -11,13 +11,13 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
 from modern_gl.application.catalog import Catalog
-from modern_gl.application.chart_csv import apply_chart_template
 from modern_gl.application.ledger import Ledger, PostingInput
 from modern_gl.application.queries import list_templates, load_document, past_postings
 from modern_gl.application.quick_entry import describe, parse
 from modern_gl.application.quick_entry.card import card
 from modern_gl.application.quick_entry.marks import marks
 from modern_gl.application.quick_entry.past import past_lines
+from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.desktop import theme
 from modern_gl.desktop.journal_page import JournalPage
 from modern_gl.desktop.quick_entry_bar import QuickEntryBar

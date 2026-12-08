@@ -14,9 +14,9 @@ from modern_gl.application.bank.file_accounts import file_account_offers
 from modern_gl.application.bank.file_openings import FileOpening, FileOpenings, file_openings
 from modern_gl.application.bank.files import read_bank_file
 from modern_gl.application.bank.statement import place_balance
-from modern_gl.application.chart_csv import apply_chart_template
 from modern_gl.application.ledger.inputs import PostingInput
 from modern_gl.application.queries import load_document, opening_document
+from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.domain.currency import parse_rate
 from modern_gl.domain.errors import ValidationError
 from tests.helpers.kapital import OWN_TIN

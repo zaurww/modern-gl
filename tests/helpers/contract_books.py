@@ -8,8 +8,8 @@ trial balance opened by place (60 = [Контрагенты, Договоры], 
 
 from __future__ import annotations
 
-from modern_gl.application.chart_csv import apply_chart_template
 from modern_gl.application.ledger import Ledger, PostingInput
+from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.infrastructure.db import Connection, connect
 
 

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from modern_gl.application.chart_csv import apply_chart_template
 from modern_gl.application.ledger import PostingInput
+from modern_gl.application.workspace.chart_csv import apply_chart_template
 from tests.helpers.advances import add_advance_accounts
 
 JUNE = ("2026-06-01", "2026-06-30")

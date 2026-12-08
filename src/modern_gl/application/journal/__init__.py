@@ -8,8 +8,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-from modern_gl.application.authorship import AUTHORED
-from modern_gl.application.document_kinds import KIND_SQL, NAME_JOINS, kinds_named
+from modern_gl.application.journal.authorship import AUTHORED
+from modern_gl.application.journal.kinds import KIND_SQL, NAME_JOINS, kinds_named
 from modern_gl.application.queries import DocumentSummary
 from modern_gl.domain.money import to_minor
 from modern_gl.i18n import fold, tr

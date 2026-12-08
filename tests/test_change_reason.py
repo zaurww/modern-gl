@@ -10,8 +10,8 @@ from datetime import date
 import pytest
 from PySide6.QtWidgets import QMessageBox
 
-from modern_gl.application.history import document_history
-from modern_gl.application.period import closed_through
+from modern_gl.application.journal.history import document_history
+from modern_gl.application.journal.period import closed_through
 from modern_gl.application.workspace import Workspace
 from modern_gl.desktop import theme
 from modern_gl.desktop.history_dialog import HistoryDialog
@@ -140,7 +140,7 @@ def test_history_dialog_shows_each_event_with_its_reason(demo, qtbot):
 
 
 def test_every_history_action_has_azerbaijani_translation():
-    from modern_gl.application.history import ACTIONS
+    from modern_gl.application.journal.history import ACTIONS
     from modern_gl.i18n_az import AZ
 
     assert [text for text in ACTIONS.values() if text not in AZ] == []

@@ -13,9 +13,9 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 
-from modern_gl.application.authorship import document_authors
 from modern_gl.application.catalog import Catalog
 from modern_gl.application.exchange.lines import posting_lines
+from modern_gl.application.journal.authorship import document_authors
 from modern_gl.application.ledger import Ledger
 from modern_gl.application.queries import document_by_number, load_document
 from modern_gl.assistant.companies import Companies

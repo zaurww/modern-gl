@@ -24,8 +24,8 @@ from __future__ import annotations
 
 import pytest
 
-from modern_gl.application.chart_csv import apply_chart_template
 from modern_gl.application.ledger import Ledger, PostingInput
+from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.reporting.profit_loss import ACCOUNTS, profit_and_loss
 from modern_gl.reporting.statements import balance_sheet
 

@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import pytest
 
-from modern_gl.application.book_invoices import book_invoices
 from modern_gl.application.catalog import Catalog
 from modern_gl.application.eqaime import import_drafts, parse_invoice, plan_import
 from modern_gl.application.inventory import (
@@ -16,6 +15,7 @@ from modern_gl.application.inventory import (
     ReturnLine,
     SaleLine,
 )
+from modern_gl.application.invoices.book import book_invoices
 from modern_gl.desktop.inventory_document_page import QUANTITY, InventoryDocumentPage
 from modern_gl.desktop.session import Session
 from modern_gl.domain.errors import ValidationError

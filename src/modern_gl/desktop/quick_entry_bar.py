@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
 from modern_gl.application import quick_entry
 from modern_gl.application.common import pad_subconto
 from modern_gl.application.currencies import rate_on
-from modern_gl.application.document_kinds import JOURNAL, document_title
+from modern_gl.application.journal.kinds import JOURNAL, document_title
 from modern_gl.application.queries import (
     DocumentData,
     PastPosting,

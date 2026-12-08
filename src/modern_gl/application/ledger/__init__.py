@@ -75,7 +75,7 @@ class Ledger(
     """The core's write use cases of one database (each group in its own module). The
     modules are objects of their own over the same connection — `ledger.bank`,
     `ledger.conversion`, `ledger.eqaime` (debt 2, D71): the core knows none of them — the
-    registry makes each (`application/modules.py`), and a module can be left out without
+    registry makes each (`application/modules/__init__.py`), and a module can be left out without
     touching the core. A module holds the ledger and calls it (`ledger/module.py`, D162);
     it is not the ledger."""
 

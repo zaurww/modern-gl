@@ -494,7 +494,7 @@ def _invoices_page(firm, qtbot):
 
 def test_page_menu_names_the_documents_as_the_user_knows_them(firm, qtbot):
     """«Открыть: Операция №…» — the document's own name, not a bare «№number»."""
-    from modern_gl.application.document_kinds import document_names
+    from modern_gl.application.journal.kinds import document_names
 
     page, docs = _invoices_page(firm, qtbot)
     conn, _ledger, cid, _acc, _v = firm

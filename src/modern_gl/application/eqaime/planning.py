@@ -9,11 +9,11 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
-from modern_gl.application.counterparties import known_counterparty
-from modern_gl.application.document_kinds import KIND_SQL, NAME_JOINS, NUMBER_SQL
 from modern_gl.application.eqaime.parsing import RETURN_KINDS, EInvoice, EInvoiceLine
 from modern_gl.application.inventory.model import PURCHASE_RETURN, RETURN_TYPES, SALE_RETURN
-from modern_gl.application.invoice_rules import invoice_accounts, is_accrual
+from modern_gl.application.invoices.counterparties import known_counterparty
+from modern_gl.application.invoices.rules import invoice_accounts, is_accrual
+from modern_gl.application.journal.kinds import KIND_SQL, NAME_JOINS, NUMBER_SQL
 from modern_gl.i18n import fold, tr
 from modern_gl.infrastructure.db import Connection, Row
 

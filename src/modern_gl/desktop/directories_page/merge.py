@@ -9,7 +9,7 @@ from collections.abc import Callable
 from PySide6.QtWidgets import QInputDialog, QMessageBox, QWidget
 
 from modern_gl.application.catalog import SubcontoInfo
-from modern_gl.application.counterparties import same_named
+from modern_gl.application.invoices.counterparties import same_named
 from modern_gl.desktop.session import Session
 from modern_gl.domain.errors import LedgerError
 from modern_gl.i18n import tr

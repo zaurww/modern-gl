@@ -18,11 +18,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import date
 
-from modern_gl.application import attention
-from modern_gl.application.attention import Attention, attention_source
 from modern_gl.application.books import COMMON, book_params
-from modern_gl.application.free_money import mark_free_money
 from modern_gl.application.invoices import IN_PERIOD, UNPAID, InvoiceRow, gathered_invoices
+from modern_gl.application.invoices.free_money import mark_free_money
+from modern_gl.application.modules import attention
+from modern_gl.application.modules.attention import Attention, attention_source
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
 

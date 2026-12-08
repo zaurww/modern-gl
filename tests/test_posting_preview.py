@@ -1,5 +1,5 @@
 """The postings of a module's document before it is posted: its own saving and posting,
-rolled back (`application/posting_preview.py`). Hand-calculated on the bank example of
+rolled back (`application/journal/preview.py`). Hand-calculated on the bank example of
 test_bank.py (1C 7.7 chart, March 2026):
 
 05.03  out, to ALFA 1 180.00, e-qaimə MT001:
@@ -26,7 +26,7 @@ from modern_gl.application.bank import (
     load_bank_operation,
 )
 from modern_gl.application.inventory import IssueLine, ReceiptLine
-from modern_gl.application.posting_preview import owned_postings, preview_postings
+from modern_gl.application.journal.preview import owned_postings, preview_postings
 from tests.helpers.bank import usd_fee
 from tests.helpers.conversion import sale
 

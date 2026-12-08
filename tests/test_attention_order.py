@@ -29,7 +29,7 @@ def order_after_importing(modules: list[str]) -> list[str]:
     code = "\n".join(
         [
             *(f"import {m}" for m in modules),
-            "from modern_gl.application.attention import attention_sources",
+            "from modern_gl.application.modules.attention import attention_sources",
             "print(' '.join(s.__name__ for s in attention_sources()))",
         ]
     )

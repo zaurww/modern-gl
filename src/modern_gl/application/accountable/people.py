@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from modern_gl.application.document_kinds import KIND_SQL, NAME_JOINS, NUMBER_SQL
+from modern_gl.application.journal.kinds import KIND_SQL, NAME_JOINS, NUMBER_SQL
 from modern_gl.domain.accounts import ACCOUNTABLE
 from modern_gl.domain.dates import iso_date
 from modern_gl.infrastructure.db import Connection, Row

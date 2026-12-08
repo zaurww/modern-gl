@@ -12,13 +12,13 @@ from modern_gl.application.bank import (
     BankOperationInput,
     load_bank_operation,
 )
-from modern_gl.application.document_kinds import (
+from modern_gl.application.journal import JournalFilter, documents_before
+from modern_gl.application.journal.kinds import (
     DocumentName,
     document_names,
     document_title,
     name_rows,
 )
-from modern_gl.application.journal import JournalFilter, documents_before
 from modern_gl.application.queries import document_by_number
 from modern_gl.infrastructure.db import connect
 from modern_gl.reporting.invoices import invoice_report

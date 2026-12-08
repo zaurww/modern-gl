@@ -1,6 +1,6 @@
 """«Bu gün» (D86): what waits for the accountant, the money on hand and today's rates —
 read only, one company, on a day. The rows of «Требует внимания» a module adds —
-`application/attention.py` (`attention_source`, D71): the core never asks a module.
+`application/modules/attention.py` (`attention_source`, D71): the core never asks a module.
 """
 
 from __future__ import annotations
@@ -8,7 +8,6 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
-from modern_gl.application.attention import LOAD_RATES, POST_DRAFTS, Attention, attention_sources
 from modern_gl.application.books import COMMON, legs_cte
 from modern_gl.application.currencies import (
     Rate,
@@ -16,6 +15,12 @@ from modern_gl.application.currencies import (
     latest_rates,
     list_currencies,
     rate_on,
+)
+from modern_gl.application.modules.attention import (
+    LOAD_RATES,
+    POST_DRAFTS,
+    Attention,
+    attention_sources,
 )
 from modern_gl.application.queries import journal_drafts
 from modern_gl.domain.dates import iso_date

@@ -9,9 +9,9 @@ from functools import partial
 from PySide6.QtCore import QTimer
 from shiboken6 import isValid
 
-from modern_gl.application.authorship import authors_text, document_authors
-from modern_gl.application.document_kinds import JOURNAL, document_title
-from modern_gl.application.history import document_history
+from modern_gl.application.journal.authorship import authors_text, document_authors
+from modern_gl.application.journal.history import document_history
+from modern_gl.application.journal.kinds import JOURNAL, document_title
 from modern_gl.application.queries import (
     DocumentData,
     TemplateData,

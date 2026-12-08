@@ -18,7 +18,7 @@ from modern_gl.application.bank.file_accounts import NewFileAccount, file_accoun
 from modern_gl.application.bank.file_import import file_operations, iban_places
 from modern_gl.application.bank.files import read_bank_file
 from modern_gl.application.bank.imported import DRAFT, POSTED
-from modern_gl.application.chart_csv import apply_chart_template
+from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.domain.currency import parse_rate
 from tests.helpers.kapital import OWN_TIN
 from tests.helpers.pasha import CARD_IBAN, HC_IBAN, USD_IBAN, pasha_card_file, pasha_file

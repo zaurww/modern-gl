@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from modern_gl import i18n
-from modern_gl.application.document_kinds import document_done
+from modern_gl.application.journal.kinds import document_done
 
 
 def test_a_purchase_is_not_called_a_warehouse_document():

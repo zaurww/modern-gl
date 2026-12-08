@@ -29,8 +29,8 @@ from modern_gl.application.bank.files import read_bank_file
 from modern_gl.application.bank.operations import IN
 from modern_gl.application.bank.places import bank_places
 from modern_gl.application.bank.statement import place_balance
-from modern_gl.application.chart_csv import apply_chart_template
 from modern_gl.application.ledger.inputs import PostingInput
+from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.domain.errors import LedgerError
 from tests.helpers.kapital import AZN_IBAN, OWN_TIN, kapital_file
 

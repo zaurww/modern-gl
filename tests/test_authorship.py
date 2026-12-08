@@ -1,6 +1,6 @@
 """Who entered and who posted a document (D82): read from the audit trail."""
 
-from modern_gl.application.authorship import (
+from modern_gl.application.journal.authorship import (
     DocumentAuthors,
     authors_text,
     document_authors,

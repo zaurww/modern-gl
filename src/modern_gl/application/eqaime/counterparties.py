@@ -6,9 +6,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from modern_gl.application.counterparties import known_counterparty, short_name
 from modern_gl.application.eqaime.parsing import EInvoice
 from modern_gl.application.eqaime.planning import InvoicePlan
+from modern_gl.application.invoices.counterparties import known_counterparty, short_name
 from modern_gl.application.ledger import Ledger
 from modern_gl.i18n import fold, trd
 from modern_gl.infrastructure.db import Connection, transaction

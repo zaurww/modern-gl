@@ -5,8 +5,8 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QMessageBox, QTableView
 
-from modern_gl.application.document_kinds import document_done, kind_name
-from modern_gl.application.posting_preview import PreviewPosting, owned_postings
+from modern_gl.application.journal.kinds import document_done, kind_name
+from modern_gl.application.journal.preview import PreviewPosting, owned_postings
 from modern_gl.desktop.inventory_page.form import InventoryForm
 from modern_gl.desktop.list_table import ListTable
 from modern_gl.desktop.posting_peek import bind_peek

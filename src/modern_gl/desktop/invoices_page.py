@@ -13,8 +13,8 @@ from collections.abc import Callable
 
 from PySide6.QtWidgets import QCheckBox, QLineEdit
 
-from modern_gl.application.document_kinds import name_rows
 from modern_gl.application.invoices import InvoiceRow
+from modern_gl.application.journal.kinds import name_rows
 from modern_gl.desktop.reports_page import Column, MenuAction, ReportPage, ReportParams
 from modern_gl.desktop.session import Session
 from modern_gl.desktop.widgets import EmptyState, balance_text

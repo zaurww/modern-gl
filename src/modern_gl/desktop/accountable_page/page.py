@@ -21,7 +21,7 @@ from modern_gl.application.accountable import (
     accountable_people,
     person_statement,
 )
-from modern_gl.application.document_kinds import document_title
+from modern_gl.application.journal.kinds import document_title
 from modern_gl.desktop.accountable_page.cash import cash_prefill
 from modern_gl.desktop.reports_page.view import Column, ReportPage
 from modern_gl.desktop.session import Session

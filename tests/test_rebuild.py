@@ -21,8 +21,8 @@ from modern_gl.application.bank import load_bank_operation
 from modern_gl.application.conversion import load_conversion
 from modern_gl.application.inventory import Inventory
 from modern_gl.application.ledger import Ledger
+from modern_gl.application.modules.rebuild import module_rebuilders, rebuild_postings
 from modern_gl.application.queries import load_document
-from modern_gl.application.rebuild import module_rebuilders, rebuild_postings
 from modern_gl.demo_year import create_year_demo
 from modern_gl.domain.accounts import COST_OF_SALES
 from modern_gl.domain.currency import parse_rate
@@ -43,7 +43,7 @@ def audit_count(conn, action: str) -> int:
 
 def test_every_module_that_makes_gl_documents_can_rebuild_them(ledger):
     """The rule of D101: a module that adds itself to `document_owners` as the maker of GL
-    documents registers itself (`application/modules.py`) and can rebuild them."""
+    documents registers itself (`application/modules/__init__.py`) and can rebuild them."""
     view = [
         p.read_text(encoding="utf-8")
         for p in sorted(MIGRATIONS_DIR.glob("*.sql"))

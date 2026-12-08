@@ -18,7 +18,7 @@ from datetime import date
 
 from modern_gl.application import modules
 from modern_gl.application.ledger import Ledger
-from modern_gl.application.rebuild import rebuild_postings
+from modern_gl.application.modules.rebuild import rebuild_postings
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection, file_problems, scratch_copy
 
@@ -51,7 +51,7 @@ Check = Callable[[Ledger, int], CheckResult]
 
 def checks() -> tuple[Check, ...]:
     """The checks in the order they are shown: the core's, then the modules' — each
-    module registers its own (`Module.checks`, `application/modules.py`)."""
+    module registers its own (`Module.checks`, `application/modules/__init__.py`)."""
     from modern_gl.application.verification.books import module_postings, posting_rules, storno
 
     own: tuple[Check, ...] = (posting_rules, storno, module_postings)

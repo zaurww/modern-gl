@@ -28,8 +28,8 @@ from modern_gl.application.accountable import (
 )
 from modern_gl.application.bank import IN, OTHER, OUT, BankLine, BankOperationInput
 from modern_gl.application.ledger import PostingInput
+from modern_gl.application.modules.rebuild import rebuild_postings
 from modern_gl.application.queries import document_owner, load_document
-from modern_gl.application.rebuild import rebuild_postings
 from modern_gl.domain.errors import ValidationError
 
 

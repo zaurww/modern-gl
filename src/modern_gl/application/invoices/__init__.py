@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from modern_gl.application.books import COMMON, book_params, docs_cte
-from modern_gl.application.invoice_rules import invoice_accounts, turnover_sides
+from modern_gl.application.invoices.rules import invoice_accounts, turnover_sides
 from modern_gl.domain.eqaime import ON_APPROVAL, TURNOVER
 from modern_gl.infrastructure.db import Connection
 

@@ -36,8 +36,8 @@ from modern_gl.application.bank.operations import (
     net_first,
 )
 from modern_gl.application.bank.places import BankPlace, bank_places
-from modern_gl.application.free_money import free_money, lay_out
 from modern_gl.application.invoices import OpenInvoice, PartyNumbers, open_invoices
+from modern_gl.application.invoices.free_money import free_money, lay_out
 from modern_gl.domain.money import format_minor
 from modern_gl.i18n import fold, tr
 from modern_gl.infrastructure.db import Connection

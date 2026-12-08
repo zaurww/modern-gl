@@ -13,7 +13,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 
-from modern_gl.application.history import reason_of
+from modern_gl.application.journal.history import reason_of
 from modern_gl.domain.dates import iso_date
 from modern_gl.i18n import N_
 from modern_gl.infrastructure.db import Connection, Row

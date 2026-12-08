@@ -412,7 +412,7 @@ def test_free_money_finds_postings_by_account_whatever_the_statistics(db):
     import json
     from itertools import pairwise
 
-    from modern_gl.application import free_money
+    from modern_gl.application.invoices import free_money
 
     params = {
         "company_id": 1,

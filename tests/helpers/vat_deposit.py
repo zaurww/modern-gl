@@ -14,7 +14,7 @@ from modern_gl.application.bank import (
 from modern_gl.application.bank.deposit_import import (
     parse_operation,
 )
-from modern_gl.application.chart_csv import apply_chart_template
+from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.infrastructure.etaxes import EtaxesClient, Response
 
 OWN_TIN = "1400000001"

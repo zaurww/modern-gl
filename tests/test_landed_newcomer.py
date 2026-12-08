@@ -10,9 +10,9 @@ from PySide6.QtCore import Qt
 
 from modern_gl.application.bank.customs_payment import CustomsPayment
 from modern_gl.application.catalog import Catalog
-from modern_gl.application.chart_csv import apply_chart_template
 from modern_gl.application.default_accounts import LANDED_COST, SUPPLIER, default_account
 from modern_gl.application.ledger import Ledger
+from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.desktop.landed_cost_page import LandedCostPage
 from modern_gl.desktop.landed_cost_page.columns import ACCOUNT, SC1, SOURCE
 from modern_gl.desktop.preferences import prefs

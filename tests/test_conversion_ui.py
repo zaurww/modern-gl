@@ -8,10 +8,10 @@ import pytest
 from PySide6.QtCore import QDate
 
 from modern_gl.application.catalog import Catalog
-from modern_gl.application.chart_csv import apply_chart_template
 from modern_gl.application.conversion import load_conversion
 from modern_gl.application.ledger import Ledger
 from modern_gl.application.workspace import Workspace
+from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.desktop import theme
 from modern_gl.desktop.bank_page import BankPage
 from modern_gl.desktop.conversion_page import ConversionPage

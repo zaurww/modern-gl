@@ -19,10 +19,10 @@ import pytest
 
 from modern_gl.application.bank import bank_places, load_bank_operation
 from modern_gl.application.bank.deposit_reconciliation import reconcile_deposit
-from modern_gl.application.chart_csv import apply_chart_template
 from modern_gl.application.ledger import PostingInput
 from modern_gl.application.queries import load_document
 from modern_gl.application.verification import REBUILD, rebuild_modules, verify
+from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.domain.currency import parse_rate
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import connect, open_snapshot

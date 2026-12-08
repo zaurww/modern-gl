@@ -5,8 +5,8 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
-from modern_gl.application.authorship import local_time
-from modern_gl.application.history import HistoryEvent
+from modern_gl.application.journal.authorship import local_time
+from modern_gl.application.journal.history import HistoryEvent
 from modern_gl.desktop.theme import fonts
 from modern_gl.desktop.widgets import button, caption
 from modern_gl.i18n import tr

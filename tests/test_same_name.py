@@ -11,7 +11,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QWidget
 
 from modern_gl.application.catalog import Catalog
-from modern_gl.application.counterparties import entered_already, plain_name
+from modern_gl.application.invoices.counterparties import entered_already, plain_name
 from modern_gl.desktop.bank_operation_page import BankOperationPage
 from modern_gl.desktop.directories_page import ValueDialog, new_value
 from modern_gl.desktop.session import Session

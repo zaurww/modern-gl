@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from modern_gl.application.authorship import document_authors
+from modern_gl.application.journal.authorship import document_authors
 from modern_gl.application.ledger import Ledger
 from modern_gl.application.queries import document_by_number, load_document
 from modern_gl.application.workspace import Workspace

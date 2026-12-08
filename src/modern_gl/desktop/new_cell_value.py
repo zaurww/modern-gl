@@ -10,7 +10,7 @@ from typing import Protocol
 from PySide6.QtCore import QAbstractItemModel, QModelIndex, QPersistentModelIndex
 from PySide6.QtWidgets import QMessageBox, QWidget
 
-from modern_gl.application.counterparties import entered_already
+from modern_gl.application.invoices.counterparties import entered_already
 from modern_gl.desktop.session import Session
 from modern_gl.i18n import tr
 

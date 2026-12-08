@@ -13,8 +13,8 @@ from modern_gl.application.bank import (
     transfer_targets,
 )
 from modern_gl.application.catalog import AccountInfo
-from modern_gl.application.free_money import unpaid_invoices
 from modern_gl.application.invoices import OpenInvoice
+from modern_gl.application.invoices.free_money import unpaid_invoices
 from modern_gl.desktop.bank_operation_page.common import (
     counterparty_kind,
     offer_invoices,

@@ -28,8 +28,8 @@ from modern_gl.application.bank import (
 )
 from modern_gl.application.bank.file_import import tax_lines_as_before
 from modern_gl.application.currencies import missing_rates_text
-from modern_gl.application.document_kinds import document_title
-from modern_gl.application.posting_preview import PostingPreview
+from modern_gl.application.journal.kinds import document_title
+from modern_gl.application.journal.preview import PostingPreview
 from modern_gl.application.queries import load_document
 from modern_gl.desktop.bank_operation_page.bank import BankAccountPart
 from modern_gl.desktop.bank_operation_page.common import (

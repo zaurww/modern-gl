@@ -10,7 +10,7 @@ from modern_gl.application.bank.file_fit import file_choices
 from modern_gl.application.bank.file_import import account_choices, iban_places
 from modern_gl.application.bank.files import BankFileError, read_bank_file
 from modern_gl.application.bank.places import bank_places
-from modern_gl.application.chart_csv import apply_chart_template
+from modern_gl.application.workspace.chart_csv import apply_chart_template
 from tests.helpers.kapital import AZN_IBAN, OWN_TIN
 from tests.helpers.pasha import HC_IBAN, pasha_file
 

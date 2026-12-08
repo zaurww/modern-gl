@@ -8,10 +8,10 @@ import sqlite3
 
 import pytest
 
-from modern_gl.application.document_language import resolve, stored
 from modern_gl.application.ledger import Ledger
-from modern_gl.application.rebuild import module_rebuilders
+from modern_gl.application.modules.rebuild import module_rebuilders
 from modern_gl.application.workspace import Workspace
+from modern_gl.application.workspace.document_language import resolve, stored
 from modern_gl.demo_year import create_year_demo
 from modern_gl.domain.errors import ValidationError
 from modern_gl.i18n import document_language, set_document_language, set_language, trd

@@ -2,7 +2,7 @@
 the schema — the name inside, the schema version, a consistent copy, one company kept
 out of a shared file of the old kind (D18), where it lies (a network or cloud folder) and
 the lock that keeps a second copy of the program out (D169). The
-folder of such files, their creation and copies are `application/workspace.py`."""
+folder of such files, their creation and copies are `application/workspace/__init__.py`."""
 
 from __future__ import annotations
 
