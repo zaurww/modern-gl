@@ -177,6 +177,27 @@ def test_draft_has_no_postings_until_posted_and_keeps_its_number(ledger, firm):
         ledger.bank.save_bank_operation(cid, pay_alfa(f), op_id, post=False)
 
 
+def test_the_journal_does_not_touch_a_draft_the_bank_made(ledger, firm):
+    """A draft bank operation's GL document is the bank's: the journal neither rewrites
+    nor posts it (else 1 180.00 posted past the operation), and the form shows it locked."""
+    f = firm
+    cid = f["cid"]
+    op_id = ledger.bank.save_bank_operation(cid, pay_alfa(f, lines=()), post=False)
+    doc_id = load_bank_operation(ledger.conn, cid, op_id).document_id
+    line = PostingInput(f["acc"]["60.1"], f["acc"]["51"], "1180.00")
+    for change in (
+        lambda: ledger.update_draft(cid, doc_id, "2026-03-05", [line]),
+        lambda: ledger.update_and_post(cid, doc_id, "2026-03-05", [line]),
+        lambda: ledger.post(cid, doc_id),
+    ):
+        with pytest.raises(ValidationError, match="исправьте"):
+            change()
+    doc = load_document(ledger.conn, cid, doc_id)
+    assert (doc.status, doc.postings, doc.editable) == ("draft", [], False)
+    ledger.bank.save_bank_operation(cid, pay_alfa(f), op_id, post=True)  # the bank still can
+    assert load_document(ledger.conn, cid, doc_id).status == "posted"
+
+
 def test_unpost_and_delete(ledger, firm):
     f = firm
     cid = f["cid"]

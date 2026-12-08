@@ -78,9 +78,11 @@ class DocumentCommands(PostingChecks):
         layer: str = "common",
     ) -> None:
         """Replace a draft's date, memo, layer and postings. ValidationError for a posted
-        document. Audited."""
+        document or one a module made. Audited."""
         with transaction(self.conn):
-            self._require_draft(self._document(company_id, doc_id))
+            doc = self._document(company_id, doc_id)
+            self._require_not_module_document(company_id, doc)
+            self._require_draft(doc)
             self.conn.execute(
                 "UPDATE documents SET doc_date = ?, memo = ?, layer_id = ? "
                 "WHERE company_id = ? AND id = ?",
@@ -289,8 +291,10 @@ class DocumentCommands(PostingChecks):
 
     def post(self, company_id: int, doc_id: int) -> None:
         """Post a draft: its postings are checked (balanced accounts, subconto, currency) and
-        the period must be open — ValidationError / PeriodClosedError otherwise. Audited."""
+        the period must be open — ValidationError / PeriodClosedError otherwise; a draft
+        a module made is posted there. Audited."""
         with transaction(self.conn):
+            self._require_not_module_document(company_id, self._document(company_id, doc_id))
             self._post(company_id, doc_id)
 
     def update_and_post(
