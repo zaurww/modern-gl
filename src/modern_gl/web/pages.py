@@ -1,16 +1,15 @@
-"""The report pages: what `reporting.answers` says, as HTML. Each function only reads."""
+"""What the server still draws itself: the list of companies and a problem; and the request
+to a company (`View`) the React pages read through `api` (D-new)."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 
 from modern_gl.application.books import BOOKS
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
-from modern_gl.reporting import answers
-from modern_gl.web.layout import company_path, esc, link, num, page, sidebar
+from modern_gl.web.layout import company_path, esc, link, page
 
 
 def book_names() -> dict[str, str]:
@@ -35,10 +34,6 @@ class View:
     def period(self) -> dict[str, str]:
         return {"from": self.date_from, "to": self.date_to, "book": self.book}
 
-    @property
-    def about(self) -> str:
-        return f"{self.date_from} — {self.date_to}"
-
 
 def iso_date(text: str, default: str) -> str:
     """A date of the address; anything else — the default."""
@@ -50,119 +45,6 @@ def iso_date(text: str, default: str) -> str:
 
 def book_of(text: str) -> str:
     return text if text in BOOKS else "common"
-
-
-def _year_step(view: View, step: int, page_name: str, label: str, keep: Mapping) -> str:
-    year = int(view.date_from[:4]) + step
-    period = {"from": f"{year}-01-01", "to": f"{year}-12-31", "book": view.book}
-    return link(company_path(view.company, page_name, **period, **keep), label, "step")
-
-
-def _book_field(view: View, page_name: str) -> str:
-    if not view.books or page_name == "journal":  # the journal lists every book's documents
-        return f'<input type="hidden" name="book" value="{esc(view.book)}">'
-    options = "".join(
-        f'<option value="{code}"{" selected" if code == view.book else ""}>{esc(name)}</option>'
-        for code, name in book_names().items()
-    )
-    return f'<select name="book" data-auto aria-label="{esc(tr("Книга"))}">{options}</select>'
-
-
-def _bar(view: View, page_name: str, keep: Mapping[str, str] | None = None) -> str:
-    """The period, the book, what else the page keeps; a change shows at once (D127)."""
-    keep = keep or {}
-    hidden = "".join(
-        f'<input type="hidden" name="{esc(k)}" value="{esc(v)}">' for k, v in keep.items()
-    )
-    search = ""
-    if page_name == "journal":
-        search = (
-            f'<input class="search" type="search" name="q" value="{esc(view.search)}" '
-            f'placeholder="{esc(tr("Поиск"))}" data-auto>'
-        )
-    return (
-        f'<form class="bar" method="get">{_year_step(view, -1, page_name, "‹", keep)}'
-        f'<input type="date" name="from" value="{esc(view.date_from)}" data-auto '
-        f'aria-label="{esc(tr("Период"))}">'
-        f'<input type="date" name="to" value="{esc(view.date_to)}" data-auto '
-        f'aria-label="{esc(tr("Период"))}">'
-        f"{_year_step(view, 1, page_name, '›', keep)}{_book_field(view, page_name)}"
-        f"{search}{hidden}</form>"
-    )
-
-
-def _shell(view: View, current: str, title: str, subtitle: str, body: str) -> str:
-    return page(title, subtitle, body, sidebar(view.company, current, view.many, view.period))
-
-
-def _head(columns: tuple[tuple[str, str], ...]) -> str:
-    return "".join(f'<th class="{css}">{esc(name)}</th>' for name, css in columns)
-
-
-def _table(head: str, rows: str) -> str:
-    return f'<div class="wrap"><table class="full"><tr>{head}</tr>{rows}</table></div>'
-
-
-def _left_out(count: int) -> str:
-    if not count:
-        return ""
-    text = tr("Ещё {n} строк не показано — выберите период короче", n=count)
-    return f'<p class="note">{esc(text)}</p>'
-
-
-def _nothing() -> str:
-    return f'<p class="empty">{esc(tr("Нет данных"))}</p>'
-
-
-def journal(view: View) -> str:
-    found = answers.documents(view.conn, view.company_id, view.date_from, view.date_to, view.search)
-    head = _head(
-        (
-            (tr("№"), ""),
-            (tr("Дата"), ""),
-            (tr("Содержание"), ""),
-            (tr("Статус"), ""),
-            (tr("Сумма"), "num"),
-        )
-    )
-    rows = "".join(_journal_row(view, d) for d in found["documents"])
-    table = _table(head, rows) if rows else _nothing()
-    body = _bar(view, "journal") + table + _left_out(found["left_out"])
-    return _shell(view, "journal", tr("Журнал"), view.about, body)
-
-
-def _journal_row(view: View, doc: Mapping) -> str:
-    number = link(company_path(view.company, f"doc/{doc['number']}"), doc["number"], "link")
-    dot = '<span class="dot">● </span>' if doc["draft"] else ""
-    return (
-        f'<tr class="{"" if doc["draft"] else "done"}"><td>{number}</td>'
-        f"<td>{esc(doc['date'])}</td><td>{esc(doc['memo'])}</td>"
-        f"<td>{dot}{esc(doc['status'])}</td>{num(doc['total'])}</tr>"
-    )
-
-
-def document(view: View, number: int) -> str:
-    doc = answers.document(view.conn, view.company_id, number)
-    head = _head(
-        (
-            (tr("Дебет"), ""),
-            (tr("Кредит"), ""),
-            (tr("Содержание"), ""),
-            (tr("Сумма"), "num"),
-        )
-    )
-    rows = "".join(
-        f"<tr><td>{_side(p['debit'])}</td><td>{_side(p['credit'])}</td>"
-        f"<td>{esc(p['memo'])}</td>{num(p['amount'])}</tr>"
-        for p in doc["postings"]
-    )
-    title = f"{tr('Документ')} №{doc['number']}"
-    subtitle = " · ".join(part for part in (doc["date"], doc["memo"]) if part)
-    return _shell(view, "journal", title, subtitle, _table(head, rows))
-
-
-def _side(side: Mapping) -> str:
-    return esc(" · ".join([side["account"], *side["subconto"]]))
 
 
 def companies(names: list[str]) -> str:

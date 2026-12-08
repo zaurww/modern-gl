@@ -3,23 +3,31 @@ import type { ReactNode } from "react";
 import { companyPath, type Period } from "./address.ts";
 import type { Labels } from "./api.ts";
 
+export type Section = "osv" | "journal";
+
 type Props = {
   company: string;
   many: boolean;
   period: Period;
   labels: Labels;
+  current: Section;
   title: string;
   subtitle: string;
   children: ReactNode;
 };
 
-export function Shell({ company, many, period, labels, title, subtitle, children }: Props) {
+export function Shell({ company, many, period, labels, current, title, subtitle, children }: Props) {
+  const item = (section: Section) => (
+    <a className={section === current ? "item on" : "item"} href={companyPath(company, section, period)}>
+      {labels[section]}
+    </a>
+  );
   return (
     <>
       <nav>
         <a className="company" href="/">{company}</a>
-        <a className="item on" href={companyPath(company, "osv", period)}>{labels.osv}</a>
-        <a className="item" href={companyPath(company, "journal", period)}>{labels.journal}</a>
+        {item("osv")}
+        {item("journal")}
         {many && <a className="item" href="/">{labels.allCompanies}</a>}
       </nav>
       <Main title={title} subtitle={subtitle}>{children}</Main>

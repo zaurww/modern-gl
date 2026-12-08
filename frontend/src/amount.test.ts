@@ -1,4 +1,4 @@
-// node --test: the same cases as tests/test_web.py::test_amount_is_shown_as_in_the_reports
+// node --test (npm test)
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { amount } from "./amount.ts";

@@ -36,6 +36,12 @@ def labels() -> dict[str, str]:
         "memo": tr("Содержание"),
         "corrAccount": tr("Корр. счёт"),
         "balance": tr("Сальдо"),
+        "status": tr("Статус"),
+        "sum": tr("Сумма"),
+        "search": tr("Поиск"),
+        "document": tr("Документ"),
+        "debitFull": tr("Дебет"),
+        "creditFull": tr("Кредит"),
         "leftOut": tr("Ещё {n} строк не показано — выберите период короче", n="{n}"),
     }
 
@@ -74,3 +80,12 @@ def problem(message: str) -> str:
 
 def _json(data: dict[str, Any]) -> str:
     return json.dumps(data, ensure_ascii=False)
+
+
+def journal(view: View) -> str:
+    found = answers.documents(view.conn, view.company_id, view.date_from, view.date_to, view.search)
+    return _page(view, documents=found["documents"], left_out=found["left_out"])
+
+
+def document(view: View, number: int) -> str:
+    return _page(view, document=answers.document(view.conn, view.company_id, number))

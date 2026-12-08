@@ -3,31 +3,44 @@ import { useEffect, useState, type ReactNode } from "react";
 import { companyPath, type Period } from "./address.ts";
 import { load, Problem, type Answer } from "./api.ts";
 import { PeriodBar } from "./PeriodBar.tsx";
-import { Main, Shell } from "./Shell.tsx";
+import { Main, Shell, type Section } from "./Shell.tsx";
 
-function useAddress(): [string, (to: string) => void] {
+/** Goes to an address of the same page: a new step of history, or (`replace`) the same one. */
+export type Go = (to: string, replace?: boolean) => void;
+
+function useAddress(): [string, Go] {
   const [search, setSearch] = useState(location.search);
   useEffect(() => {
     const back = () => setSearch(location.search);
     addEventListener("popstate", back);
     return () => removeEventListener("popstate", back);
   }, []);
-  const go = (to: string) => {
-    history.pushState(null, "", to);
+  const go: Go = (to, replace = false) => {
+    if (replace) history.replaceState(null, "", to);
+    else history.pushState(null, "", to);
     setSearch(location.search);
   };
   return [search, go];
 }
 
+export type Tools = {
+  address: (query: Record<string, string>) => string; // this page, its period and `query`
+  go: Go;
+};
+
 type Props<T extends Answer> = {
   company: string;
   page: string;
-  keep: Record<string, string>; // what the page keeps in its address besides the period
+  current: Section;
+  bar: "period" | "dates" | "none"; // "dates": the period without the book
   title: (data: T) => string;
+  subtitle?: (data: T) => string;
+  barExtra?: (data: T, tools: Tools) => ReactNode;
   children: (data: T) => ReactNode;
 };
 
-export function Report<T extends Answer>({ company, page, keep, title, children }: Props<T>) {
+export function Report<T extends Answer>(props: Props<T>) {
+  const { company, page, current, bar, title } = props;
   const [search, go] = useAddress();
   const [data, setData] = useState<T | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -55,13 +68,24 @@ export function Report<T extends Answer>({ company, page, keep, title, children 
     );
   }
   if (!data) return null; // the first answer comes within a moment; an empty page does not flicker
-  const address = (period: Period) => companyPath(company, page, { ...keep, ...period });
   const { period, labels } = data;
+  const address = (query: Record<string, string>) => {
+    // what the address already keeps (the account, the search), the period, then `query`;
+    // an empty value leaves the address
+    const all = { ...Object.fromEntries(new URLSearchParams(location.search)), ...period, ...query };
+    return companyPath(company, page, Object.fromEntries(Object.entries(all).filter(([, v]) => v)));
+  };
+  const toPeriod = (next: Period) => address(next);
+  const subtitle = props.subtitle?.(data) ?? `${period.from} — ${period.to}`;
   return (
-    <Shell company={data.company} many={data.many} period={period} labels={labels}
-      title={title(data)} subtitle={`${period.from} — ${period.to}`}>
-      <PeriodBar data={data} address={address} onChange={(next) => go(address(next))} />
-      {children(data)}
+    <Shell company={data.company} many={data.many} period={period} labels={labels} current={current}
+      title={title(data)} subtitle={subtitle}>
+      {bar !== "none" && (
+        <PeriodBar data={data} book={bar === "period"} address={toPeriod} onChange={(next) => go(toPeriod(next))}>
+          {props.barExtra?.(data, { address, go })}
+        </PeriodBar>
+      )}
+      {props.children(data)}
     </Shell>
   );
 }

@@ -1,5 +1,5 @@
-"""The page around a report: the sidebar, the header, the table's cells; its CSS and script.
-Everything from a company file goes through `esc` (or `link`, `num`) — a memo is data."""
+"""The look of every page (CSS, also for the React pages) and the few the server draws itself.
+Everything from a company file goes through `esc` (or `link`) — a memo is data."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ from html import escape
 from urllib.parse import quote, urlencode
 
 from modern_gl import i18n
-from modern_gl.i18n import tr
 
 # desktop/theme/palette.py, «calm» (D249); importing it would bring Qt
 # (tests/test_web.py compares)
@@ -82,11 +81,6 @@ tr.total td{font-weight:700;height:28px;border-top:1px solid var(--text)}
 """
 )
 
-SCRIPT = """document.querySelectorAll("form.bar [data-auto]").forEach(function (el) {
-  el.addEventListener("change", function () { el.form.submit(); });
-});
-"""
-
 
 def esc(text: object) -> str:
     return escape(str(text), quote=True)
@@ -103,41 +97,12 @@ def company_path(company: str, page_name: str, **query: object) -> str:
     return f"/c/{quote(company, safe='')}/{page_name}{tail}"
 
 
-def amount(text: str) -> str:
-    """ "1234.50" as a report shows it: «1 234.50», a minus in brackets, a zero empty (D127).
-    Works on the string: the amount stays exact."""
-    negative = text.startswith("-")
-    whole, _, cents = text.removeprefix("-").partition(".")
-    if not whole.strip("0") and not cents.strip("0"):
-        return ""
-    groups = []
-    while len(whole) > 3:
-        groups.insert(0, whole[-3:])
-        whole = whole[:-3]
-    shown = " ".join([whole, *groups]) + (f".{cents}" if cents else "")
-    return f"({shown})" if negative else shown
-
-
-def num(text: str) -> str:
-    return f'<td class="num">{esc(amount(text))}</td>'
-
-
-def page(title: str, subtitle: str, body: str, side: str = "") -> str:
+def page(title: str, subtitle: str, body: str) -> str:
     return (
         f'<!doctype html><html lang="{esc(i18n.language())}"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f'<title>{esc(title)}</title><link rel="stylesheet" href="/style.css"></head><body>'
-        f"{side}<main><h1>{esc(title)}</h1>"
+        f"<main><h1>{esc(title)}</h1>"
         f'<p class="sub">{esc(subtitle)}</p>{body}</main>'
-        '<script src="/app.js"></script></body></html>'
+        "</body></html>"
     )
-
-
-def sidebar(company: str, current: str, many: bool, period: dict[str, str]) -> str:
-    items = [("osv", tr("Оборотно-сальдовая ведомость")), ("journal", tr("Журнал"))]
-    links = "".join(
-        link(company_path(company, name, **period), text, "item on" if name == current else "item")
-        for name, text in items
-    )
-    other = link("/", tr("Все компании"), "item") if many else ""
-    return f"<nav>{link('/', company, 'company')}{links}{other}</nav>"

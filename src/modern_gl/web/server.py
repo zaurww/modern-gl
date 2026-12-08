@@ -27,7 +27,7 @@ from modern_gl.i18n import tr
 from modern_gl.infrastructure.app_settings import read_settings
 from modern_gl.infrastructure.backup import BackupError
 from modern_gl.web import api, bundle, pages
-from modern_gl.web.layout import CSS, SCRIPT, company_path
+from modern_gl.web.layout import CSS, company_path
 
 HTML = "text/html; charset=utf-8"
 JSON = "application/json; charset=utf-8"
@@ -74,8 +74,6 @@ class Site:
     def _route(self, parts: list[str], query: dict[str, str]) -> Reply:
         if parts == ["style.css"]:
             return Reply(HTTPStatus.OK, CSS, "text/css; charset=utf-8")
-        if parts == ["app.js"]:
-            return Reply(HTTPStatus.OK, SCRIPT, "text/javascript; charset=utf-8")
         if len(parts) == 2 and parts[0] == "assets" and (found := bundle.asset(parts[1])):
             return Reply(HTTPStatus.OK, *found)
         names = [f.name for f in self.companies.files()]
@@ -83,32 +81,24 @@ class Site:
             if len(names) == 1:
                 return Reply(HTTPStatus.FOUND, location=company_path(names[0], "osv"))
             return Reply(HTTPStatus.OK, pages.companies(names))
-        if len(parts) == 4 and parts[:2] == ["api", "c"]:  # what the React pages read
-            return Reply(HTTPStatus.OK, self._report(parts[2], parts[3], query, names), JSON)
-        if len(parts) >= 3 and parts[0] == "c":
-            return Reply(HTTPStatus.OK, self._company_page(parts[1], parts[2:], query, names))
+        if len(parts) >= 4 and parts[:2] == ["api", "c"]:  # what the React pages read
+            return Reply(HTTPStatus.OK, self._report(parts[2], parts[3:], query, names), JSON)
+        if len(parts) >= 3 and parts[0] == "c" and _is_page(parts[2:]):
+            self._view(parts[1], query, names)  # no such company: said at once, not by the page
+            return Reply(HTTPStatus.OK, bundle.index())  # React (D-new) asks /api for the figures
         raise NotFoundError(tr("Такой страницы нет"))
 
-    def _company_page(
-        self, name: str, rest: list[str], query: dict[str, str], names: list[str]
-    ) -> str:
+    def _report(self, name: str, rest: list[str], query: dict[str, str], names: list[str]) -> str:
         view = self._view(name, query, names)
         match rest:
-            case ["osv"] | ["card"]:  # React (D-new): the page asks /api for the figures
-                return bundle.index()
-            case ["journal"]:
-                return pages.journal(view)
-            case ["doc", number] if number.isdecimal():
-                return pages.document(view, int(number))
-        raise NotFoundError(tr("Такой страницы нет"))
-
-    def _report(self, name: str, page: str, query: dict[str, str], names: list[str]) -> str:
-        view = self._view(name, query, names)
-        match page:
-            case "osv":
+            case ["osv"]:
                 return api.trial_balance(view)
-            case "card" if query.get("account"):
+            case ["card"] if query.get("account"):
                 return api.account_card(view, query["account"])
+            case ["journal"]:
+                return api.journal(view)
+            case ["doc", number] if number.isdecimal():
+                return api.document(view, int(number))
         raise NotFoundError(tr("Такой страницы нет"))
 
     def _view(self, name: str, query: dict[str, str], names: list[str]) -> pages.View:
@@ -127,6 +117,13 @@ class Site:
             queries.parallel_books(conn, company_id),
             query.get("q", ""),
         )
+
+
+def _is_page(rest: list[str]) -> bool:
+    """The pages of a company; what they show — `Site._report`."""
+    return rest in (["osv"], ["card"], ["journal"]) or (
+        len(rest) == 2 and rest[0] == "doc" and rest[1].isdecimal()
+    )
 
 
 def make_handler(site: Site, reader: ThreadPoolExecutor) -> type[BaseHTTPRequestHandler]:

@@ -1,5 +1,5 @@
 /** "1234.50" as a report shows it: «1 234.50», a minus in brackets, a zero empty (D127).
- * Works on the string, as `web/layout.amount`: the amount stays exact. */
+ * Works on the string: the amount stays exact (no float). */
 export function amount(text: string): string {
   const negative = text.startsWith("-");
   const [whole, cents = ""] = text.replace(/^-/, "").split(".");

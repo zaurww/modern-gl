@@ -21,7 +21,7 @@ from modern_gl.desktop.theme.palette import SYSTEM_PAIR, THEMES, Palette
 from modern_gl.i18n import set_language
 from modern_gl.infrastructure.db import connect
 from modern_gl.web.bundle import STATIC
-from modern_gl.web.layout import COLORS, amount, esc
+from modern_gl.web.layout import COLORS
 from modern_gl.web.server import JSON, Site, make_handler
 from tests.conftest import build_demo
 
@@ -50,13 +50,6 @@ def site(folder):
     companies = Companies(Workspace(folder))
     yield Site(companies)
     companies.close()
-
-
-def test_amount_is_shown_as_in_the_reports():
-    assert amount("1234567.50") == "1 234 567.50"
-    assert amount("-200.00") == "(200.00)"
-    assert amount("0.00") == ""
-    assert amount("999.99") == "999.99"
 
 
 def test_one_company_opens_at_once(site):
@@ -95,7 +88,13 @@ def test_only_files_of_the_build_are_served(site):
 
 
 @pytest.mark.parametrize(
-    "target", ["/api/c/Nobody/osv", "/api/c/Alfa/card?account=000", "/api/c/Alfa/card"]
+    "target",
+    [
+        "/api/c/Nobody/osv",
+        "/api/c/Alfa/card?account=000",
+        "/api/c/Alfa/card",
+        "/api/c/Alfa/doc/99999",
+    ],
 )
 def test_a_problem_of_the_api_is_json(site, target):
     reply = site.answer(target)
@@ -124,39 +123,45 @@ def test_card_shows_the_hand_calculated_balance(site):
     assert site.answer(f"/c/Alfa/doc/{card['lines'][0]['document']}").status == 200
 
 
-def test_card_page_is_the_react_build(site):
-    page = site.answer(f"/c/Alfa/card?account=531&{FEBRUARY}")
+@pytest.mark.parametrize(
+    "target", ["card?account=531", "journal?q=x", "doc/4", "osv?from=abc&to=<x>"]
+)
+def test_every_page_is_the_react_build(site, target):
+    page = site.answer(f"/c/Alfa/{target}")
     assert (page.status, page.body) == (200, site.answer("/c/Alfa/osv").body)
 
 
-def test_journal_finds_nothing_for_an_unknown_word(site):
-    assert "/doc/" in site.answer(f"/c/Alfa/journal?{FEBRUARY}").body
-    assert "/doc/" not in site.answer(f"/c/Alfa/journal?{FEBRUARY}&q=zzzz").body
+def test_journal_lists_the_period_and_finds_by_a_word_or_a_number(site):
+    def found(query=""):
+        reply = site.answer(f"/api/c/Alfa/journal?{FEBRUARY}{query}")
+        return [d["number"] for d in json.loads(reply.body)["documents"]]
+
+    assert 4 in found()  # Ct 531 500.00 of February (the card above)
+    assert found("&q=zzzz") == []
+    assert found("&q=4") == [4]
+
+
+def test_document_shows_its_postings(site):
+    doc = json.loads(site.answer("/api/c/Alfa/doc/4").body)["document"]
+    posting = doc["postings"][0]
+    assert posting["debit"]["account"].startswith("201")
+    assert posting["credit"]["account"].startswith("531")
+    assert posting["amount"] == "500.00"
 
 
 @pytest.mark.parametrize(
-    ("target", "status"),
-    [
-        ("/nothing", 404),
-        ("/c/Alfa/nothing", 404),
-        ("/c/Nobody/osv", 404),
-        ("/c/Alfa/doc/99999", 404),
-    ],
+    "target", ["/nothing", "/c/Alfa/nothing", "/c/Nobody/osv", "/c/Alfa/doc/x"]
 )
-def test_a_wrong_address_is_explained(site, target, status):
+def test_a_wrong_address_is_explained(site, target):
     reply = site.answer(target)
-    assert reply.status == status
+    assert reply.status == 404
     assert "Не удалось показать страницу" in reply.body
 
 
-def test_a_wrong_period_falls_back_to_the_year(site):
-    assert site.answer("/c/Alfa/osv?from=abc&to=<x>").status == 200
-
-
-def test_what_the_address_says_cannot_become_markup(site):
-    body = site.answer("/c/Alfa/journal?q=<script>alert(1)</script>").body
-    assert "<script>alert" not in body
-    assert esc("<script>") in body
+def test_what_the_address_says_does_not_reach_the_page(site):
+    """The page is the build as it is; a memo or a search reaches it only as JSON data,
+    which React shows as text."""
+    assert "alert" not in site.answer("/c/Alfa/journal?q=<script>alert(1)</script>").body
 
 
 def test_the_file_is_not_changed_by_reading(folder, site):
@@ -166,8 +171,9 @@ def test_the_file_is_not_changed_by_reading(folder, site):
         "/",
         "/c/Alfa/osv",
         "/api/c/Alfa/osv",
-        "/c/Alfa/journal",
-        "/c/Alfa/card?account=531",
+        "/api/c/Alfa/journal",
+        "/api/c/Alfa/doc/4",
+        "/api/c/Alfa/card?account=531",
     ):
         site.answer(target)
     assert hashlib.sha256(file.read_bytes()).hexdigest() == before

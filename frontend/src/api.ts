@@ -48,3 +48,21 @@ export async function load(path: string, search: string, signal: AbortSignal): P
   if (!response.ok) throw new Problem(data.error, data.labels ?? {});
   return data as Answer;
 }
+
+export type JournalLine = {
+  number: number;
+  date: string;
+  memo: string;
+  status: string;
+  draft: boolean;
+  total: string;
+};
+
+export type Journal = Answer & { documents: JournalLine[]; left_out: number };
+
+export type Side = { account: string; subconto: string[] };
+export type Posting = { debit: Side; credit: Side; amount: string; memo: string };
+
+export type Document = Answer & {
+  document: { number: number; date: string; memo: string; postings: Posting[] };
+};
