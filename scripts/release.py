@@ -10,10 +10,15 @@ Release (about ten minutes). Without `--push` the command to run is printed.
 The Release comes out as a trial version (GitHub: «pre-release»): only a computer with
 «Пробные версии программы» switched on is offered it. Tried there on a copy of real work,
 it is given to everyone:  uv run python scripts/release.py 0.1.1 --publish  (needs `gh`).
+
+Before the tag the CI of HEAD must be green (`gh run list --commit`): a red or running CI
+stops the script; without `gh` or without a run (HEAD not pushed yet) it only warns — the
+release workflow runs the tests itself before it builds.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import sys
@@ -34,6 +39,31 @@ def check_tree() -> None:
         sys.exit(f"Релиз — только из master (сейчас {branch})")
     if run("git", "status", "--porcelain").strip():
         sys.exit("Есть незакоммиченные изменения — сначала закоммитить или убрать")
+
+
+def check_ci() -> None:
+    """CI (ci.yml) of HEAD is green: red or still running — no tag."""
+    head = run("git", "rev-parse", "HEAD").strip()
+    try:
+        listed = run(
+            "gh", "run", "list", "--commit", head, "--workflow", "ci.yml",
+            "--json", "status,conclusion,url",
+        )  # fmt: skip
+    except FileNotFoundError:
+        print("Внимание: нет gh (GitHub CLI) — зелёный ли CI, не проверено")
+        return
+    except subprocess.CalledProcessError as e:
+        print(f"Внимание: CI не проверен — gh: {e.stderr.strip()}")
+        return
+    runs = json.loads(listed or "[]")
+    if not runs:
+        print(f"Внимание: CI для {head[:7]} нет (коммит не отправлен?) — тесты прогонит сборка")
+        return
+    if any(r["status"] != "completed" for r in runs):
+        sys.exit(f"CI для {head[:7]} ещё идёт — дождаться: {runs[0]['url']}")
+    red = [r for r in runs if r["conclusion"] != "success"]
+    if red:
+        sys.exit(f"CI для {head[:7]} не зелёный — сначала исправить: {red[0]['url']}")
 
 
 def check_changelog(version: str) -> None:
@@ -63,6 +93,7 @@ def main(argv: list[str]) -> None:
         return
     check_tree()
     check_changelog(version)
+    check_ci()
     if run("git", "tag", "--list", f"v{version}").strip():
         sys.exit(f"Тег v{version} уже есть")
     # --no-sync: the lock gets the version, the environment is not rebuilt (a running

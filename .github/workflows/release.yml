@@ -3,19 +3,45 @@ name: Release
 # A tag `v<version>` (scripts/release.py) builds the Windows installer and the zip and
 # publishes them as a GitHub Release. Run by hand (workflow_dispatch) it only builds and
 # keeps the files as the run's artifact: a check of the build before a tag.
+# The tests run first (as in ci.yml): a red suite builds nothing. Third-party actions are
+# pinned to commits; SHA256SUMS goes with the files — the updater checks the installer by it.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
+  check:
+    runs-on: windows-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          enable-cache: true
+      - name: Python
+        run: uv python install
+      - name: Install
+        run: uv sync --locked
+      - name: Lint
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: Types
+        run: uv run pyright
+      - name: Tests
+        run: uv run pytest -q -n auto
+
   windows:
+    needs: check
     runs-on: windows-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
           enable-cache: true
       - name: Python
@@ -44,20 +70,29 @@ jobs:
       - name: Zip
         shell: pwsh
         run: Compress-Archive -Path dist/modern-gl -DestinationPath "dist/modern-gl-${{ steps.version.outputs.version }}-windows.zip"
+      - name: SHA256SUMS
+        shell: pwsh
+        run: |
+          Get-ChildItem dist/modern-gl-*-setup.exe, dist/modern-gl-*-windows.zip | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
+          } | Set-Content -Encoding ascii dist/SHA256SUMS
+          Get-Content dist/SHA256SUMS
       - name: Keep the files
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: modern-gl-${{ steps.version.outputs.version }}
           path: |
             dist/modern-gl-*-setup.exe
             dist/modern-gl-*-windows.zip
+            dist/SHA256SUMS
       - name: GitHub Release
         if: github.ref_type == 'tag'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           files: |
             dist/modern-gl-*-setup.exe
             dist/modern-gl-*-windows.zip
+            dist/SHA256SUMS
           generate_release_notes: false
           # a trial version first: only computers with «Пробные версии программы» are
           # offered it; `scripts/release.py <version> --publish` gives it to everyone

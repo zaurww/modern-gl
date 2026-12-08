@@ -4,7 +4,9 @@ once."""
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -19,21 +21,28 @@ from modern_gl.desktop.updater import Sources, Updater
 from modern_gl.infrastructure import github_releases
 
 SETUP_URL = "https://github.com/zaurww/modern-gl/releases/download/v9.9.9/modern-gl-9.9.9-setup.exe"
+SUMS_URL = "https://github.com/zaurww/modern-gl/releases/download/v9.9.9/SHA256SUMS"
+SETUP = b"s" * 150  # the installer the fakes download: 150 bytes, as GitHub says
+SETUP_SUM = hashlib.sha256(SETUP).hexdigest()
 
 
-def github(version: str = "9.9.9", installer: bool = True) -> bytes:
+def github(
+    version: str = "9.9.9",
+    installer: bool = True,
+    url: str = SETUP_URL,
+    tag: str = "",
+    sums: bool = False,
+) -> bytes:
     assets: list[dict[str, object]] = [
         {"name": "modern-gl-9.9.9-windows.zip", "browser_download_url": "https://x/z.zip"}
     ]
     if installer:
         assets.append(
-            {
-                "name": f"modern-gl-{version}-setup.exe",
-                "browser_download_url": SETUP_URL,
-                "size": 150,
-            }
+            {"name": f"modern-gl-{version}-setup.exe", "browser_download_url": url, "size": 150}
         )
-    return json.dumps({"tag_name": f"v{version}", "assets": assets}).encode()
+    if sums:
+        assets.append({"name": "SHA256SUMS", "browser_download_url": SUMS_URL, "size": 90})
+    return json.dumps({"tag_name": tag or f"v{version}", "assets": assets}).encode()
 
 
 # ---- the meaning of a release --------------------------------------------------------
@@ -42,6 +51,50 @@ def github(version: str = "9.9.9", installer: bool = True) -> bytes:
 def test_the_release_is_its_installer():
     assert updates.parse_release(github()) == Release("9.9.9", SETUP_URL, 150)
     assert updates.parse_release(github(installer=False)) is None
+
+
+def test_a_release_with_sums_points_to_them():
+    assert updates.parse_release(github(sums=True)) == Release(
+        "9.9.9", SETUP_URL, 150, sums_url=SUMS_URL
+    )
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        github(url="http://github.com/zaurww/modern-gl/releases/download/v9.9.9/x-setup.exe"),
+        github(url="https://evil.example/modern-gl-9.9.9-setup.exe"),
+        github(url="https://github.com.evil.example/modern-gl-9.9.9-setup.exe"),
+        github(tag='v9.9.9" & calc & "'),
+        github(tag="v9.9.9-rc1"),
+        github(tag="latest"),
+    ],
+)
+def test_an_odd_release_is_no_update(body):
+    """The installer only from GitHub over https; the tag only digits and dots — it goes
+    into a file name and the installer's cmd line."""
+    assert updates.parse_release(body) is None
+
+
+def test_the_setup_path_takes_only_a_version_number(tmp_path):
+    with pytest.raises(ValueError, match="not a version"):
+        updates.setup_path(Release("1.0 & calc", SETUP_URL, 0), tmp_path)
+
+
+def test_the_downloaded_installer_is_checked(tmp_path):
+    setup = tmp_path / "modern-gl-9.9.9-setup.exe"
+    setup.write_bytes(SETUP)
+    release = Release("9.9.9", SETUP_URL, 150, sums_url=SUMS_URL)
+    sums = f"{'0' * 64}  modern-gl-9.9.9-windows.zip\n{SETUP_SUM}  modern-gl-9.9.9-setup.exe\n"
+    updates.check_setup(setup, release, sums.encode())  # size and hash right
+    updates.check_setup(setup, release, None)  # an old release: the size only
+    updates.check_setup(setup, Release("9.9.9", SETUP_URL, 0), None)  # size unknown
+    with pytest.raises(ValueError, match="expected 151"):
+        updates.check_setup(setup, Release("9.9.9", SETUP_URL, 151), None)
+    with pytest.raises(ValueError, match="SHA-256"):
+        updates.check_setup(setup, release, f"{'0' * 64} *modern-gl-9.9.9-setup.exe".encode())
+    with pytest.raises(ValueError, match="no line"):
+        updates.check_setup(setup, release, b"")
 
 
 @pytest.mark.parametrize(
@@ -110,7 +163,10 @@ class AtOnce:
 
 
 class Fake:
-    def __init__(self, tmp_path: Path, fetch=github, fail_download: bool = False) -> None:
+    def __init__(
+        self, tmp_path: Path, fetch=github, fail_download: bool = False, sums: bytes = b""
+    ) -> None:
+        self.sums = sums
         self.fetches = 0
         self.fetch_body = fetch
         self.fail_download = fail_download
@@ -135,8 +191,12 @@ class Fake:
         for done in (50, 100, 150):
             progress(done, 150)
             self.progress.append((done, 150))
-        target.write_bytes(b"setup")
+        target.write_bytes(SETUP)
         return target
+
+    def fetch_file(self, url: str) -> bytes:
+        assert url == SUMS_URL
+        return self.sums
 
     def run(self, command: str) -> None:
         self.commands.append(command)
@@ -153,6 +213,7 @@ def make(qtbot, tmp_path: Path, fake: Fake, installed: bool = True) -> tuple[QPu
         fetch=fake.fetch,
         fetch_trial=fake.fetch_all,
         download=fake.download,
+        fetch_file=fake.fetch_file,
         run=fake.run,
         installed=installed,
         folder=tmp_path,
@@ -170,10 +231,27 @@ def test_a_newer_version_is_offered_then_installed(qtbot, tmp_path):
     assert not updater.timer.isActive()  # found: no more looks until the click
 
     line.click()
-    assert (tmp_path / "modern-gl-9.9.9-setup.exe").read_bytes() == b"setup"
+    assert (tmp_path / "modern-gl-9.9.9-setup.exe").read_bytes() == SETUP
     assert fake.progress[-1] == (150, 150)
     assert len(fake.commands) == 1 and "modern-gl-9.9.9-setup.exe" in fake.commands[0]
     assert fake.quits == 1
+
+
+def test_the_installer_is_run_only_when_its_sum_matches(qtbot, tmp_path):
+    good = f"{SETUP_SUM}  modern-gl-9.9.9-setup.exe\n".encode()
+    fake = Fake(tmp_path, fetch=lambda: github(sums=True), sums=good)
+    line, updater = make(qtbot, tmp_path, fake)
+    updater.start()
+    line.click()
+    assert len(fake.commands) == 1 and fake.quits == 1
+
+    wrong = f"{hashlib.sha256(b'other').hexdigest()}  modern-gl-9.9.9-setup.exe".encode()
+    bad = Fake(tmp_path, fetch=lambda: github(sums=True), sums=wrong)
+    line, updater = make(qtbot, tmp_path, bad)
+    updater.start()
+    line.click()
+    assert bad.commands == [] and bad.quits == 0 and line.isEnabled()
+    assert not (tmp_path / "modern-gl-9.9.9-setup.exe").exists()  # a wrong file is deleted
 
 
 def test_the_look_is_at_once_and_then_every_hour(qtbot, tmp_path):
@@ -222,6 +300,22 @@ def test_a_release_comes_out_as_a_trial_version_first():
     assert '"--prerelease=false", "--latest"' in script and "--publish" in script
     assert github_releases.LATEST_URL.endswith("/releases/latest")  # never a trial one
     assert "/releases?" in github_releases.RELEASES_URL
+
+
+def test_a_release_is_built_after_the_tests_and_carries_its_sums():
+    """release.yml: the build waits for the tests, SHA256SUMS goes with the files; every
+    third-party action is pinned to a commit, not a tag; release.py looks at CI first."""
+    root = Path(__file__).parent.parent
+    workflows = root / ".github" / "workflows"
+    release = (workflows / "release.yml").read_text(encoding="utf-8")
+    assert "needs: check" in release and "uv run pytest" in release
+    assert release.count("dist/SHA256SUMS") == 4  # made, shown, kept, published
+    assert updates.SUMS_NAME == "SHA256SUMS"
+    for workflow in workflows.glob("*.yml"):
+        text = workflow.read_text(encoding="utf-8")
+        assert not re.findall(r"uses: [\w./-]+@v\d", text), workflow.name
+    script = (root / "scripts" / "release.py").read_text(encoding="utf-8")
+    assert "check_ci()" in script and '"gh", "run", "list", "--commit"' in script
 
 
 def test_nothing_is_shown_when_run_from_the_source(qtbot, tmp_path):

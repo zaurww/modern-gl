@@ -25,6 +25,11 @@ def fetch_latest(url: str = LATEST_URL) -> bytes:
     return _open(url, lambda response: response.read())
 
 
+def fetch_file(url: str) -> bytes:
+    """A small file of a release (its SHA256SUMS) as bytes. OSError without a connection."""
+    return _open(url, lambda response: response.read())
+
+
 def fetch_releases() -> bytes:
     """The JSON list of the last releases, trial ones too — for a computer that tries them."""
     return fetch_latest(RELEASES_URL)

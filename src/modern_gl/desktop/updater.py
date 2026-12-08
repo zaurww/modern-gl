@@ -33,6 +33,7 @@ EVERY = 60 * 60 * 1000  # ms between looks while the program stays open
 Fetch = Callable[[], bytes]
 Download = Callable[[str, Path, Progress], Path]
 Run = Callable[[str], None]
+FetchFile = Callable[[str], bytes]
 
 
 class _Relay(QObject):
@@ -67,6 +68,23 @@ def _temp() -> Path:
     return Path(tempfile.gettempdir())
 
 
+def _load(release: Release, sources: Sources, progress: Progress) -> Path:
+    """Download the installer and check it against the release: its size and SHA-256
+    (SHA256SUMS; a release made before it is checked by its size only). A file that does
+    not match is deleted and never run."""
+    target = updates.setup_path(release, sources.folder)
+    setup = sources.download(release.setup_url, target, progress)
+    sums = sources.fetch_file(release.sums_url) if release.sums_url else None
+    if sums is None:
+        logger.info("update %s: no %s, size checked only", release.version, updates.SUMS_NAME)
+    try:
+        updates.check_setup(setup, release, sums)
+    except ValueError:
+        setup.unlink(missing_ok=True)
+        raise
+    return setup
+
+
 @dataclass
 class Sources:
     """Where the updater reaches out: GitHub, the disk, the installer; tests give fakes."""
@@ -74,6 +92,7 @@ class Sources:
     fetch: Fetch = github_releases.fetch_latest
     fetch_trial: Fetch = github_releases.fetch_releases  # trial versions among them
     download: Download = github_releases.download
+    fetch_file: FetchFile = github_releases.fetch_file  # the release's SHA256SUMS
     run: Run = _start
     installed: bool = field(default_factory=updates.installed_build)
     folder: Path = field(default_factory=_temp)
@@ -135,10 +154,9 @@ class Updater(QObject):
             return
         self.line.setEnabled(False)
         self.line.setText(tr("Скачиваем версию {version}…", version=self.release.version))
-        url = self.release.setup_url
-        target = updates.setup_path(self.release, self.sources.folder)
-        download, progress = self.sources.download, self.load_relay.progress.emit
-        self.pool.start(_Job(lambda: download(url, target, progress), self.load_relay))
+        release, sources = self.release, self.sources
+        progress = self.load_relay.progress.emit
+        self.pool.start(_Job(lambda: _load(release, sources, progress), self.load_relay))
 
     def _found(self, release: object) -> None:
         if not isinstance(release, Release):

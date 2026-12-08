@@ -4,13 +4,21 @@ sidebar and the installer's start are `desktop/updater`."""
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 SETUP_SUFFIX = "-setup.exe"
+SUMS_NAME = "SHA256SUMS"  # «<sha256>  <file>» per line, made by .github/workflows/release.yml
+# a tag goes into a file name and the installer's cmd line: digits and dots only
+VERSION_TAG = re.compile(r"^v?\d+(\.\d+){1,3}$")
+# browser_download_url is on github.com (it redirects to *.githubusercontent.com itself)
+DOWNLOAD_HOSTS = frozenset({"github.com", "objects.githubusercontent.com"})
 
 
 @dataclass(frozen=True)
@@ -21,6 +29,7 @@ class Release:
     # a trial version (GitHub: «pre-release»): built, not yet tried on real work — only
     # the computers that asked for trial versions are offered it (D223)
     trial: bool = False
+    sums_url: str = ""  # the release's SHA256SUMS, "" in releases made before it (0.1.32)
 
 
 def parse_release(body: bytes) -> Release | None:
@@ -33,14 +42,54 @@ def parse_release(body: bytes) -> Release | None:
 
 
 def _release(data: object) -> Release | None:
+    """None for a draft, a tag that is not a version number or an installer that is not on
+    GitHub: an odd answer is no update rather than a file from elsewhere."""
     if not isinstance(data, dict) or data.get("draft"):
         return None
-    version = str(data.get("tag_name", "")).removeprefix("v")
-    for asset in data.get("assets") or []:
-        url = asset.get("browser_download_url")
-        if str(asset.get("name", "")).endswith(SETUP_SUFFIX) and url:
+    tag = str(data.get("tag_name", ""))
+    if not VERSION_TAG.match(tag):
+        return None
+    assets = [a for a in data.get("assets") or [] if isinstance(a, dict)]
+    urls = {str(a.get("name", "")): str(a.get("browser_download_url") or "") for a in assets}
+    sums_url = urls.get(SUMS_NAME, "")
+    for asset in assets:
+        url = str(asset.get("browser_download_url") or "")
+        if str(asset.get("name", "")).endswith(SETUP_SUFFIX) and on_github(url):
             trial = bool(data.get("prerelease"))
-            return Release(version, str(url), int(asset.get("size") or 0), trial)
+            sums = sums_url if on_github(sums_url) else ""
+            return Release(tag.removeprefix("v"), url, int(asset.get("size") or 0), trial, sums)
+    return None
+
+
+def on_github(url: str) -> bool:
+    parts = urlsplit(url)
+    return parts.scheme == "https" and parts.hostname in DOWNLOAD_HOSTS
+
+
+def check_setup(setup: Path, release: Release, sums: bytes | None) -> None:
+    """The downloaded installer is the one GitHub announced: its size and, when the release
+    carries SHA256SUMS, its SHA-256. ValueError otherwise — it must not be run."""
+    if release.size and setup.stat().st_size != release.size:
+        raise ValueError(f"{setup.name}: {setup.stat().st_size} bytes, expected {release.size}")
+    if sums is None:
+        return
+    name = release.setup_url.rsplit("/", 1)[-1]
+    expected = _sum_of(sums, name)
+    if expected is None:
+        raise ValueError(f"{SUMS_NAME} has no line for {name}")
+    digest = hashlib.sha256()
+    with setup.open("rb") as file:
+        while chunk := file.read(1 << 20):
+            digest.update(chunk)
+    if digest.hexdigest() != expected:
+        raise ValueError(f"{name}: SHA-256 does not match {SUMS_NAME}")
+
+
+def _sum_of(sums: bytes, name: str) -> str | None:
+    for line in sums.decode("ascii", errors="replace").splitlines():
+        digest, _, file = line.strip().partition(" ")
+        if file.strip().lstrip("*") == name:
+            return digest.lower()
     return None
 
 
@@ -75,6 +124,8 @@ def installed_build() -> bool:
 
 
 def setup_path(release: Release, folder: Path) -> Path:
+    if not VERSION_TAG.match(release.version):
+        raise ValueError(f"not a version: {release.version!r}")
     return folder / f"modern-gl-{release.version}{SETUP_SUFFIX}"
 
 
