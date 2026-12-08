@@ -246,8 +246,8 @@ def test_no_sql_in_widgets():
     assert not paid, f"долг погашен: уберите {sorted(paid)} из SQL_IN_WIDGETS_ALLOWED"
 
 
-# The database engine is known only to infrastructure (D77): elsewhere the SQL is the common
-# part of SQLite and PostgreSQL, so the move to a server changes one package, not the queries.
+# The database engine is known only to infrastructure (D77). The SQL keeps out what is plainly
+# SQLite-only, so portability does not get worse — not a promise of PostgreSQL (D253).
 SQLITE_ONLY = re.compile(
     r"\b(GROUP_CONCAT|INSERT\s+OR|REPLACE\s+INTO|PRAGMA|sqlite_master|rowid|lastrowid|"
     r"executescript|iif|instr|ifnull|julianday|typeof|total_changes)\b|"

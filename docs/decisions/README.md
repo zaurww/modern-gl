@@ -262,3 +262,4 @@ docs/decisions`. Новое решение в ветке — `D-new-<slug>.md`, 
 | D250 | Реестр модулей: общий код не называет модули | принято (уточняет D71, D101, D123, D175) | [D250-module-registry.md](D250-module-registry.md) |
 | D251 | Партии склада по складам: поздний расход партии находит её товар | принято (уточняет «Расходы по партии»; аудит 2026-12-08) | [D251-batch-queue-by-warehouse.md](D251-batch-queue-by-warehouse.md) |
 | D252 | Поздний расход партии на товар, возвращённый поставщику | принято, ждёт подтверждения пользователя (аудит 2026-12-08) | [D252-landed-cost-returned-goods.md](D252-landed-cost-returned-goods.md) |
+| D253 | PostgreSQL не обещан: переносимость SQL — «не ухудшать» | принято (уточняет D77) | [D253-portability.md](D253-portability.md) |
