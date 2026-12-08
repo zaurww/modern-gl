@@ -39,6 +39,9 @@ class RemovalActions(ReportPage):
     def change_account_selected(self) -> None:
         raise NotImplementedError
 
+    def bulk_items(self) -> list[tuple[str, Callable[[], None]]]:  # BulkActions (D256)
+        raise NotImplementedError
+
     def marked_items(self) -> list[tuple[str, Callable[[], None]] | None]:
         """What is done with the marked lines (without ticks — the line under the cursor):
         the button «Отмечено: N», a right click on a line and «⋯» show the same."""
@@ -47,6 +50,7 @@ class RemovalActions(ReportPage):
             (tr("Вернуть отмеченные в черновики"), self.unpost_selected),
             (tr("Перенести отмеченные на другой счёт…"), self.move_selected),
             (tr("Сменить счёт у отмеченных…"), self.change_account_selected),
+            *self.bulk_items(),
             None,
             (tr("Удалить отмеченные  Del"), self.delete_selected),
             (tr("Удалить как дубли — загружены дважды"), self.delete_duplicates),

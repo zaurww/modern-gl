@@ -32,6 +32,8 @@ KINDS = (
     (OTHER, N_("Прочее")),
 )
 KIND_NAMES = dict(KINDS)
+# the kinds an operation names a counterparty for (taxes, salary, a fee, a transfer — none)
+WITH_COUNTERPARTY = (SUPPLIER, CUSTOMER, OTHER)
 # A line's account when nothing was paid to the counterparty before: the first account
 # of the type (60, 62, 68.1, 70; another bank account for a transfer). A bank fee goes to
 # the account of the settings (role bank_fee).

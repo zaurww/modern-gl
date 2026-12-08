@@ -76,6 +76,7 @@ OTHER_DIALOGS = {
 FORMS = {
     "AccountChangeDialog",
     "AssistantDialog",
+    "BulkChangeDialog",
     "ChangeAccountDialog",
     "CrashDialog",
     "FillBalanceDialog",
@@ -319,6 +320,20 @@ def change_account_form() -> QWidget:
     return ChangeAccountDialog(session, [])
 
 
+def bulk_change_form() -> QWidget:
+    """«Статья, договор у отмеченных» of the bank: the directory, then its element."""
+    from modern_gl.desktop.bank_page.bulk_dialog import BulkChangeDialog
+
+    return BulkChangeDialog(
+        "Статья, договор у отмеченных",
+        "Элемент",
+        [],
+        "Отмечено операций: 2.",
+        directories=[("Статьи затрат", 1), ("Договоры", 2)],
+        items_of=lambda kind: [("Аренда", 10)] if kind == 1 else [("Договор 1", 20)],
+    )
+
+
 def journal_account_form() -> QWidget:
     """«Сменить счёт у отмеченных» of the journal: two accounts of the marked documents."""
     from modern_gl.desktop.change_account_dialog import AccountChangeDialog
@@ -360,6 +375,7 @@ def fill_balance_form() -> QWidget:
 FORM_STEPS = {
     "AccountChangeDialog": journal_account_form,
     "AssistantDialog": assistant_form,
+    "BulkChangeDialog": bulk_change_form,
     "ChangeAccountDialog": change_account_form,
     "FillBalanceDialog": fill_balance_form,
     "CrashDialog": crash_form,

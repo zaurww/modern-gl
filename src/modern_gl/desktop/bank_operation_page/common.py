@@ -9,7 +9,6 @@ from PySide6.QtWidgets import QLabel
 from modern_gl.application.bank import (
     BANK_TYPES,
     CUSTOMER,
-    OTHER,
     SUPPLIER,
     BankPlace,
 )
@@ -28,7 +27,6 @@ TYPE_KINDS = {
     "receivable": CUSTOMER,
     "advance_received": CUSTOMER,
 }
-WITH_COUNTERPARTY = (SUPPLIER, CUSTOMER, OTHER)
 FROM_BANK = "from_bank"  # the ƏDV part from this account to the supplier's deposit
 
 
