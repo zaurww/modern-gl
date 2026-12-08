@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from modern_gl.application.books import COMMON, book_params, legs_cte
+from modern_gl.application.catalog import AccountInfo, Catalog
 from modern_gl.domain.dates import month_days, month_name
 from modern_gl.domain.errors import ValidationError
 from modern_gl.i18n import tr
@@ -201,3 +202,31 @@ def _month_rows(
         opening += dt - ct
         year, month = (year + 1, 1) if month == 12 else (year, month + 1)
     return rows
+
+
+# ---- what a row can be split by ----------------------------------------------------
+
+
+def kinds_of(
+    acc: AccountInfo, steps: tuple[Step, ...], months: int, cat: Catalog
+) -> list[tuple[str, str]]:
+    """(kind, its name) a row may be split by: the subconto positions not used yet, the
+    corr accounts once, the months when the period has more than one."""
+    used = {kind for kind, _ in steps}
+    kinds: list[tuple[str, str]] = []
+    for position, kind_id in zip(SUBCONTO_KINDS, acc.sc_kinds, strict=True):
+        if kind_id is not None and position not in used:
+            kinds.append((position, cat.kinds.get(kind_id, position)))
+    if CORR not in used:
+        kinds.append((CORR, tr("Корсчета")))
+    if MONTH not in used and months > 1:
+        kinds.append((MONTH, tr("По месяцам")))
+    return kinds
+
+
+def natural_kind(
+    acc: AccountInfo, steps: tuple[Step, ...], months: int, cat: Catalog
+) -> str | None:
+    """What → opens a row by: the next subconto, else the corr accounts, else the months."""
+    kinds = kinds_of(acc, steps, months, cat)
+    return kinds[0][0] if kinds else None

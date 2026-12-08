@@ -11,12 +11,9 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from modern_gl.application.catalog import AccountInfo, Catalog
 from modern_gl.desktop.reports_page.table import INDENT
-from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
 from modern_gl.reporting.reports import (
-    CORR,
     MONTH,
     SUBCONTO_KINDS,
     ExpandRow,
@@ -114,34 +111,6 @@ def read_nodes(
         )
         for account in accounts:
             into[(account, steps)] = found[account]
-
-
-# ---- what a row can be split by ----------------------------------------------------
-
-
-def kinds_of(
-    acc: AccountInfo, steps: tuple[Step, ...], months: int, cat: Catalog
-) -> list[tuple[str, str]]:
-    """(kind, its name) a row may be split by: the subconto positions not used yet, the
-    corr accounts once, the months when the period has more than one."""
-    used = {kind for kind, _ in steps}
-    kinds: list[tuple[str, str]] = []
-    for position, kind_id in zip(SUBCONTO_KINDS, acc.sc_kinds, strict=True):
-        if kind_id is not None and position not in used:
-            kinds.append((position, cat.kinds.get(kind_id, position)))
-    if CORR not in used:
-        kinds.append((CORR, tr("Корсчета")))
-    if MONTH not in used and months > 1:
-        kinds.append((MONTH, tr("По месяцам")))
-    return kinds
-
-
-def natural_kind(
-    acc: AccountInfo, steps: tuple[Step, ...], months: int, cat: Catalog
-) -> str | None:
-    """What → opens a row by: the next subconto, else the corr accounts, else the months."""
-    kinds = kinds_of(acc, steps, months, cat)
-    return kinds[0][0] if kinds else None
 
 
 # ---- the rows for the table ---------------------------------------------------------

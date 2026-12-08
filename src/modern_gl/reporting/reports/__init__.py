@@ -30,6 +30,8 @@ from modern_gl.reporting.reports.osv_expand import (
     Step,
     expand_many,
     expand_rows,
+    kinds_of,
+    natural_kind,
 )
 from modern_gl.reporting.reports.reconciliation import (
     ActLine,
@@ -72,6 +74,8 @@ __all__ = [
     "act_partners",
     "expand_many",
     "expand_rows",
+    "kinds_of",
+    "natural_kind",
     "reconciliation_act",
     "subconto_analysis",
     "subconto_balance",
