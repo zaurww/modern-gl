@@ -19,14 +19,19 @@ from collections import defaultdict
 from datetime import date
 
 from modern_gl.application.books import COMMON, FROM, book_params, docs_cte, legs_cte
-from modern_gl.domain.accounts import DEFERRED_OUTPUT_VAT, DEFERRED_TAX_TYPES, OUTPUT_VAT
+from modern_gl.domain.accounts import (
+    DEFERRED_OUTPUT_VAT,
+    DEFERRED_TAX_TYPES,
+    MONEY_TYPES,
+    OUTPUT_VAT,
+)
 from modern_gl.domain.dates import iso_date
 from modern_gl.domain.errors import ValidationError
 from modern_gl.domain.period_input import Period
 from modern_gl.i18n import N_, tr
 from modern_gl.infrastructure.db import Connection, Row
 from modern_gl.reporting.columns import Amounts, total
-from modern_gl.reporting.report_common import _accounts
+from modern_gl.reporting.report_common import read_accounts
 from modern_gl.reporting.statements import (
     ACCOUNTS,
     CLOSING_TYPES,
@@ -36,7 +41,7 @@ from modern_gl.reporting.statements import (
     Line,
     Names,
     Statement,
-    _type_line,
+    type_line,
 )
 
 __all__ = ["ACCOUNTS", "ITEMS", "TYPES", "profit_and_loss"]
@@ -65,7 +70,6 @@ BUYER_TYPES = frozenset(
         "transit",
     }
 )
-MONEY_TYPES = frozenset({"cash", "bank", "transit", "vat_deposit"})
 LOAN_TYPES = frozenset({"short_term_loan", "long_term_loan"})
 INVESTMENT_TYPES = frozenset({"investment", "long_term_investment"})
 PL_CLASSES = ("revenue", "expense")
@@ -198,7 +202,7 @@ class _Lines:
 def _pl_line(key: str, amount: Amounts) -> Line:
     if key in TITLES:
         return Line(TITLES[key], amount, account_type=UNTYPED if key.startswith(":") else key)
-    return _type_line(key, amount)
+    return type_line(key, amount)
 
 
 def _detail(
@@ -254,7 +258,7 @@ def _turnovers(
     params = book_params(
         conn, company_id, min(a for a, _ in periods), max(b for _, b in periods), layers
     )
-    accounts = _accounts(conn, company_id)
+    accounts = read_accounts(conn, company_id)
     places = {
         i: next((n for n in (1, 2, 3) if a[f"sc{n}_kind_id"] == split), None)
         for i, a in accounts.items()

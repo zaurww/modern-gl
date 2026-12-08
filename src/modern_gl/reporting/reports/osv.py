@@ -10,13 +10,13 @@ from modern_gl.application.books import COMMON, book_params, legs_cte
 from modern_gl.domain.accounts import wrong_side
 from modern_gl.infrastructure.db import Connection, Row
 from modern_gl.reporting.report_common import (
-    _DOCS_CTE,
+    DOCS_CTE,
     CurrencyRow,
     Osv,
     OsvRow,
     Turnovers,
-    _accounts,
     fold_chart,
+    read_accounts,
 )
 from modern_gl.reporting.reports.subconto import Key, Sums, add_up, name_subconto
 
@@ -36,7 +36,7 @@ def trial_balance(
     Group rows sum their children's columns.
     """
     params = book_params(conn, company_id, date_from, date_to, layers)
-    accounts = _accounts(conn, company_id)
+    accounts = read_accounts(conn, company_id)
     values, flags, by_value = _account_turnovers(accounts, _moves_by_account(conn, params))
     rows, total = _osv_rows(accounts, values, flags)
     in_currency = _currency_moves(conn, params)
@@ -54,7 +54,7 @@ def _moves_by_account(conn: Connection, params: dict) -> dict[int, list[Row]]:
     """Opening balance and turnovers of each account per its subconto values (sc1…sc3)."""
     raw = conn.execute(
         f"""
-        WITH {_DOCS_CTE}, {legs_cte("doc_date, account_id, sc1, sc2, sc3, dt, ct")}
+        WITH {DOCS_CTE}, {legs_cte("doc_date, account_id, sc1, sc2, sc3, dt, ct")}
         SELECT account_id, sc1, sc2, sc3,
                SUM(CASE WHEN doc_date <  :date_from THEN dt - ct ELSE 0 END) AS opening,
                SUM(CASE WHEN doc_date >= :date_from THEN dt ELSE 0 END)      AS dt,
@@ -147,7 +147,7 @@ def _currency_moves(conn: Connection, params: dict) -> list[Row]:
     sides on a currency account), per the subconto values of the side; by currency code."""
     return conn.execute(
         f"""
-        WITH {_DOCS_CTE},
+        WITH {DOCS_CTE},
         {legs_cte(_CURRENCY_LEGS, " AND p.currency_id IS NOT NULL")}
         SELECT m.account_id, m.currency_id, c.code, m.sc1, m.sc2, m.sc3,
                SUM(CASE WHEN doc_date <  :date_from THEN cur_dt - cur_ct ELSE 0 END) AS opening,

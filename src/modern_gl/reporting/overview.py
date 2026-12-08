@@ -21,7 +21,7 @@ from modern_gl.application.queries import journal_drafts
 from modern_gl.domain.dates import iso_date
 from modern_gl.i18n import sort_key, tr
 from modern_gl.infrastructure.db import Connection
-from modern_gl.reporting.report_common import _DOCS_CTE
+from modern_gl.reporting.report_common import DOCS_CTE
 
 
 def attention(conn: Connection, company_id: int, day: str) -> list[Attention]:
@@ -48,7 +48,7 @@ def _missing_rates(conn: Connection, company_id: int, day: str) -> Attention:
 
 # ---- money -----------------------------------------------------------------------------
 
-MONEY_TYPES = ("cash", "bank")  # free money: the ƏDV deposit pays only ƏDV (D41)
+FREE_MONEY_TYPES = ("cash", "bank")  # free money: the ƏDV deposit pays only ƏDV (D41)
 
 
 @dataclass(frozen=True)
@@ -71,11 +71,11 @@ def money(conn: Connection, company_id: int, day: str) -> list[Money]:
         "company_id": company_id,
         "date_to": iso_date(day),
         "layers": json.dumps(COMMON),
-        "types": json.dumps(MONEY_TYPES),
+        "types": json.dumps(FREE_MONEY_TYPES),
     }
     rows = conn.execute(
         f"""
-        WITH {_DOCS_CTE}, {legs_cte("account_id, sc1, net, currency_id, cur_net")}
+        WITH {DOCS_CTE}, {legs_cte("account_id, sc1, net, currency_id, cur_net")}
         SELECT a.id AS account_id, a.code, a.name AS account_name, m.sc1 AS sc,
                v.name AS value_name,
                SUM(m.net) AS balance, MIN(c.code) AS currency, MAX(c.code) AS other,

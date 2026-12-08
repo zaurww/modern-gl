@@ -17,7 +17,7 @@ from modern_gl.application.books import COMMON, FROM, book_params, docs_cte
 from modern_gl.domain.dates import iso_date
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection, Row
-from modern_gl.reporting.report_common import _accounts
+from modern_gl.reporting.report_common import read_accounts
 
 BASE = "AZN"
 _TYPES = {"asset": "A", "liability": "L", "equity": "E", "revenue": "R", "expense": "X"}
@@ -34,7 +34,7 @@ def hledger_journal(
 ) -> str:
     """Posted documents of the book `layers` up to `date_to` as hledger journal text."""
     params = book_params(conn, company_id, _EARLIEST, date_to, layers)
-    accounts = _accounts(conn, company_id)
+    accounts = read_accounts(conn, company_id)
     names = {a: account_name(accounts, a) for a in accounts}
     values = _subconto_names(conn, company_id)
     out = _header(conn, company_id, params["date_to"], layers, generated)
@@ -48,7 +48,7 @@ def hledger_journal(
                 line = _posting_line(names[account["id"]], sign * p["amount"])
                 tags = _tags(p, side, values)
                 if account["currency"] and p["currency_code"]:
-                    money = f"{_amount(sign * p['currency_amount'])} {p['currency_code']}"
+                    money = f"{plain_amount(sign * p['currency_amount'])} {p['currency_code']}"
                     tags.append((tr("валюта"), money))
                 if tags:
                     line += "  ; " + ", ".join(f"{k}: {v}" for k, v in tags)
@@ -78,7 +78,8 @@ def _clean(text: str, *extra: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-def _amount(minor: int) -> str:
+def plain_amount(minor: int) -> str:
+    """-12345 -> '-123.45': no spaces, for a file a program reads."""
     sign = "-" if minor < 0 else ""
     whole, frac = divmod(abs(minor), 100)
     return f"{sign}{whole}.{frac:02d}"
@@ -167,7 +168,7 @@ def _transaction_line(doc: Row) -> str:
 
 
 def _posting_line(account: str, minor: int) -> str:
-    return f"    {account}  {_amount(minor)} {BASE}"
+    return f"    {account}  {plain_amount(minor)} {BASE}"
 
 
 def _tags(p: Row, side: str, values: dict[int, tuple[str, str]]) -> list[tuple[str, str]]:

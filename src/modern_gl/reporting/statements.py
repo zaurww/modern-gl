@@ -19,7 +19,7 @@ from modern_gl.domain.dates import iso_date
 from modern_gl.i18n import N_
 from modern_gl.infrastructure.db import Connection
 from modern_gl.reporting.columns import Amounts, total
-from modern_gl.reporting.report_common import _accounts
+from modern_gl.reporting.report_common import read_accounts
 
 UNTYPED = ""  # an account without a type: its own line, so it is seen and given one
 # a debit balance of a counterparty on a liability account is an advance paid, a credit
@@ -107,7 +107,7 @@ class Names:
 
     @classmethod
     def read(cls, conn: Connection, company_id: int) -> Names:
-        accounts = _accounts(conn, company_id)
+        accounts = read_accounts(conn, company_id)
         values = {
             r["id"]: r["name"]
             for r in conn.execute(
@@ -193,7 +193,7 @@ def _class(key: str) -> str | None:
     return key.split(":", 1)[1] if key.startswith(":") else TYPE_CLASS.get(key)
 
 
-def _type_line(account_type: str, amount: Amounts) -> Line:
+def type_line(account_type: str, amount: Amounts) -> Line:
     title = dict((t, name) for t, _, name in ACCOUNT_TYPES)[account_type]
     return Line(title, amount, account_type=account_type)
 
@@ -217,7 +217,7 @@ def _section(
             continue
         amount = by_type.get(account_type, Amounts()) * sign
         if amount:
-            lines.append(_type_line(account_type, amount))
+            lines.append(type_line(account_type, amount))
             result += amount
     untyped = by_type.get(f"{UNTYPED}:{cls}", Amounts()) * sign
     if untyped and current is not False:  # untyped assets and debts count as current
@@ -239,7 +239,7 @@ def _balances(
     """Dt − Ct by (type, account) on each day, a column per day; a two-sided account with
     a first subconto is split per counterparty (an advance is not netted against a debt).
     One query per stretch between the days, added up: not a read from the start per day."""
-    accounts = _accounts(conn, company_id)
+    accounts = read_accounts(conn, company_id)
     by_key: dict[tuple[str, int], Amounts] = defaultdict(Amounts)
     running: dict[tuple[int, int | None], int] = defaultdict(int)  # (account, subconto)
     after = ""
@@ -264,9 +264,10 @@ def _moves(conn: Connection, company_id: int, after: str, day: str, layers):
     from the start) up to the day."""
     params = book_params(conn, company_id, day, day, layers)
     params["after"] = after
+    few = bool(after)  # a stretch after a known balance: its documents drive
     return conn.execute(
         f"""
-        WITH {docs_cte(start=AFTER)}, {legs_cte("account_id, sc1, net", few_documents=bool(after))}
+        WITH {docs_cte(start=AFTER)}, {legs_cte("account_id, sc1, net", few_documents=few)}
         SELECT account_id, sc1 AS sc, SUM(net) AS net FROM legs GROUP BY account_id, sc1
         """,
         params,

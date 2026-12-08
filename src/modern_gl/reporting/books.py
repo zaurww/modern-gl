@@ -12,7 +12,7 @@ from datetime import date
 from modern_gl.application.books import docs_cte, legs_cte
 from modern_gl.domain.dates import iso_date
 from modern_gl.infrastructure.db import Connection, Row
-from modern_gl.reporting.report_common import _accounts, fold_chart
+from modern_gl.reporting.report_common import fold_chart, read_accounts
 
 ADJUSTMENTS = ("ifrs_adj", "tax_adj")
 
@@ -52,7 +52,7 @@ def compare_books(
     """Every account with a balance in some book on the day, in the order of the chart;
     `only_differences` — those where IFRS or tax differ from the common book."""
     balances = _balances(conn, company_id, iso_date(day))
-    accounts = _accounts(conn, company_id)
+    accounts = read_accounts(conn, company_id)
 
     def make(acc: Row, depth: int) -> BookRow:
         row = BookRow(acc["id"], acc["code"] or "", acc["name"], depth, bool(acc["is_group"]))

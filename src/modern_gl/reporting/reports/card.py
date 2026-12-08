@@ -20,10 +20,10 @@ from modern_gl.reporting.report_common import (
     AccountCard,
     CardLine,
     CorrRow,
-    _accounts,
-    _find_account,
-    _subtree,
+    find_account,
     name_documents,
+    read_accounts,
+    subtree,
 )
 
 _DOCS_COLUMNS = "d.id, d.doc_date, d.number, d.memo"
@@ -47,21 +47,15 @@ def account_card(
     of that e-qaimə ("" — the lines without one; D110).
     """
     params = book_params(conn, company_id, date_from, date_to, layers)
-    accounts = _accounts(conn, company_id)
-    params["accounts"] = json.dumps(_subtree(accounts, _find_account(accounts, account)["id"]))
+    accounts = read_accounts(conn, company_id)
+    params["accounts"] = json.dumps(subtree(accounts, find_account(accounts, account)["id"]))
     for i, value in enumerate(subconto, 1):
         params[f"sc{i}"] = value
     params["invoice"] = invoice
-    where = " AND {account} IN (SELECT value FROM json_each(:accounts))" + "".join(
-        f" AND {{sc}}{i} = :sc{i}" if value is not None else f" AND {{sc}}{i} IS NULL"
-        for i, value in enumerate(subconto, 1)
-    )
-    if invoice is not None:
-        where += " AND COALESCE(p.invoice, '') = :invoice"
     card = AccountCard(opening=0)
     counted = set(json.loads(params["accounts"])) & counted_accounts(conn, company_id)
     quantity = 0  # how many before the period: run on, kept on a counted account
-    for r in _card_opening(conn, before_period(params), where):
+    for r in _card_opening(conn, before_period(params)):
         card.opening += r["net"]
         quantity += r["q_net"]
         if r["currency"]:
@@ -69,7 +63,7 @@ def account_card(
     if counted:
         card.quantity_opening = quantity
     card.currency_closing = dict(card.currency_opening)
-    for r in _card_rows(conn, params, where):
+    for r in _card_rows(conn, params):
         line = _card_line(r, card.opening, quantity)
         if line.currency:
             net = line.currency_debit - line.currency_credit
@@ -93,9 +87,23 @@ _OWN_CURRENCY = """
         )"""
 
 
-def _card_opening(conn: Connection, params: dict, where: str) -> list[Row]:
+def _card_where(params: dict) -> str:
+    """The legs of the card: on its accounts (:accounts), of one counterparty and its
+    contract if given (:sc1… — None: «не указано»), of one e-qaimə (:invoice)."""
+    where = " AND {account} IN (SELECT value FROM json_each(:accounts))"
+    for i in (1, 2, 3):
+        if f"sc{i}" in params:
+            null = params[f"sc{i}"] is None
+            where += f" AND {{sc}}{i} IS NULL" if null else f" AND {{sc}}{i} = :sc{i}"
+    if params["invoice"] is not None:
+        where += " AND COALESCE(p.invoice, '') = :invoice"
+    return where
+
+
+def _card_opening(conn: Connection, params: dict) -> list[Row]:
     """What the card's lines before the period add up to: in manat, in quantity, and in
     each currency (the rows without one under NULL)."""
+    where = _card_where(params)
     return conn.execute(
         f"""
         WITH {docs_cte(_DOCS_COLUMNS)}, {legs_cte(_CARD_LEGS, where)},{_OWN_CURRENCY}
@@ -109,10 +117,11 @@ def _card_opening(conn: Connection, params: dict, where: str) -> list[Row]:
     ).fetchall()
 
 
-def _card_rows(conn: Connection, params: dict, where: str) -> list[Row]:
+def _card_rows(conn: Connection, params: dict) -> list[Row]:
     """Each posting line of the accounts in the period, either side, with its corr
     account, the subconto of its own side and the balance run from the period's start;
     currency amounts only for currency accounts."""
+    where = _card_where(params)
     return conn.execute(
         f"""
         WITH {docs_cte(_DOCS_COLUMNS, start=FROM)}, {legs_cte(_CARD_LEGS, where)},{_OWN_CURRENCY},
@@ -172,8 +181,8 @@ def account_analysis(
 ) -> list[CorrRow]:
     """Анализ счёта: period turnovers of the account broken down by corresponding account."""
     params = book_params(conn, company_id, date_from, date_to, layers)
-    accounts = _accounts(conn, company_id)
-    params["accounts"] = json.dumps(_subtree(accounts, _find_account(accounts, account)["id"]))
+    accounts = read_accounts(conn, company_id)
+    params["accounts"] = json.dumps(subtree(accounts, find_account(accounts, account)["id"]))
     raw = conn.execute(
         f"""
         WITH {docs_cte(_DOCS_COLUMNS, start=FROM)},

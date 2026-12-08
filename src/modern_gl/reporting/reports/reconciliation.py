@@ -16,7 +16,7 @@ from modern_gl.domain.accounts import SETTLEMENT_TYPES
 from modern_gl.domain.errors import NotFoundError
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection, Row
-from modern_gl.reporting.report_common import _DOCS_CTE, Named, name_documents
+from modern_gl.reporting.report_common import DOCS_CTE, Named, name_documents
 
 
 @dataclass(frozen=True)
@@ -147,7 +147,7 @@ def act_partners(
     params.update(kind=kind_id, types=_types())
     rows = conn.execute(
         f"""
-        WITH {_DOCS_CTE}, {_SETTLEMENT_CTE},
+        WITH {DOCS_CTE}, {_SETTLEMENT_CTE},
         sides AS (
             SELECT CASE s.pos WHEN 1 THEN p.dt_sc1 WHEN 2 THEN p.dt_sc2 ELSE p.dt_sc3 END
                    AS value_id, p.amount AS debit, 0 AS credit
@@ -208,7 +208,7 @@ def _rows(conn: Connection, params: dict) -> list[Row]:
     )
     return conn.execute(
         f"""
-        WITH {_DOCS_CTE}, {_SETTLEMENT_CTE},
+        WITH {DOCS_CTE}, {_SETTLEMENT_CTE},
         lines AS (
             SELECT docs.doc_date, docs.number, docs.id AS document_id, docs.memo,
                    {on.format(sc="dt_sc", side="debit")} AS debit,

@@ -9,16 +9,15 @@ from collections import defaultdict
 from datetime import date
 
 from modern_gl.application.books import COMMON, book_params, docs_cte
-from modern_gl.domain.accounts import ACCOUNT_TYPES
+from modern_gl.domain.accounts import ACCOUNT_TYPES, MONEY_TYPES
 from modern_gl.domain.dates import iso_date
 from modern_gl.domain.period_input import Period
 from modern_gl.i18n import N_
 from modern_gl.infrastructure.db import Connection
 from modern_gl.reporting.columns import Amounts
-from modern_gl.reporting.report_common import _accounts
+from modern_gl.reporting.report_common import read_accounts
 from modern_gl.reporting.statements import TYPES, UNTYPED, Line, Names, Statement
 
-MONEY_TYPES = frozenset({"cash", "bank", "vat_deposit", "transit"})
 # IAS 7 as amended with IFRS 18 (D128): interest and dividends received — investing,
 # interest paid — financing
 INVESTING = frozenset(
@@ -68,7 +67,7 @@ def cash_flow(
     `detail` ACCOUNTS: a line opens into the other accounts (D102). `periods`: a column
     per period (D107), read in one pass."""
     columns = [(iso_date(a), iso_date(b)) for a, b in periods or [(date_from, date_to)]]
-    accounts = _accounts(conn, company_id)
+    accounts = read_accounts(conn, company_id)
     opening, closing, flows, by_account = _read(conn, company_id, columns, layers, accounts)
     names = Names.read(conn, company_id) if detail != TYPES else None
     lines = [Line(N_("Деньги на начало периода"), opening, "subtotal")]

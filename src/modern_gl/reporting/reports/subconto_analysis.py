@@ -15,10 +15,10 @@ from modern_gl.domain.errors import NotFoundError
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection, Row
 from modern_gl.reporting.report_common import (
-    _DOCS_CTE,
+    DOCS_CTE,
     SubcontoAnalysisRow,
     Turnovers,
-    _accounts,
+    read_accounts,
 )
 
 Key = tuple[int | None, int]  # (the element — None: the position left empty, the account)
@@ -49,7 +49,7 @@ def subconto_analysis(
         is None
     ):
         raise NotFoundError(tr("справочник не найден"))
-    accounts = _accounts(conn, company_id)
+    accounts = read_accounts(conn, company_id)
     for i in (1, 2, 3):  # the accounts carrying the directory at each position
         carrying = [a for a, r in accounts.items() if r[f"sc{i}_kind_id"] == kind_id]
         params[f"at{i}"] = json.dumps(carrying)
@@ -58,7 +58,7 @@ def subconto_analysis(
         return []
     for r in conn.execute(
         f"""
-        WITH {_DOCS_CTE},
+        WITH {DOCS_CTE},
         moves AS ({_moves(params, "p.amount AS dt, 0 AS ct", "0, p.amount")})
         SELECT m.value_id, m.account_id,
                SUM(CASE WHEN m.doc_date <  :date_from THEN m.dt - m.ct ELSE 0 END) AS opening,
@@ -156,7 +156,7 @@ def _add_currency(conn: Connection, params: dict, rows: list[SubcontoAnalysisRow
     found: dict[Key, dict[str, int]] = defaultdict(dict)
     for r in conn.execute(
         f"""
-        WITH {_DOCS_CTE},
+        WITH {DOCS_CTE},
         moves AS ({_moves(params, "p.currency_amount AS net, 0 AS ct", "-p.currency_amount, 0")})
         SELECT m.value_id, m.account_id, c.code, SUM(m.net) AS net
         FROM moves m

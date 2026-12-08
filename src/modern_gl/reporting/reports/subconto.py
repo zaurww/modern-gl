@@ -14,13 +14,13 @@ from modern_gl.domain.errors import ValidationError
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection, Row
 from modern_gl.reporting.report_common import (
-    _DOCS_CTE,
+    DOCS_CTE,
     QuantityMoves,
     SubcontoRow,
     Turnovers,
-    _accounts,
-    _find_account,
-    _subtree,
+    find_account,
+    read_accounts,
+    subtree,
 )
 
 # a path of a row (its values from the first subconto on, an e-qaimə number last) -> its
@@ -73,20 +73,20 @@ def subconto_balance(  # noqa: PLR0913 the report's settings, as the other repor
     if levels < 1 or not set(positions) <= {1, 2, 3}:
         raise ValidationError(tr("позиция субконто должна быть 1, 2 или 3"))
     params = book_params(conn, company_id, date_from, date_to, layers)
-    accounts = _accounts(conn, company_id)
-    acc = _find_account(accounts, account)
+    accounts = read_accounts(conn, company_id)
+    acc = find_account(accounts, account)
     for i in positions:
         if acc[f"sc{i}_kind_id"] is None:
             raise ValidationError(
                 tr("у счёта {code} нет субконто {i}", code=acc["code"] or acc["name"], i=i)
             )
-    params["accounts"] = json.dumps(_subtree(accounts, acc["id"]))
+    params["accounts"] = json.dumps(subtree(accounts, acc["id"]))
     params["tag"] = tag_id
     depth = levels + invoices
     keys = ", ".join(f"m.sc{n}" for n in range(depth))
     raw = conn.execute(
         f"""
-        WITH {_DOCS_CTE}, {legs_cte("doc_date, sc1, sc2, sc3, invoice, dt, ct", _OF_ACCOUNTS)},
+        WITH {DOCS_CTE}, {legs_cte("doc_date, sc1, sc2, sc3, invoice, dt, ct", _OF_ACCOUNTS)},
         moves AS (SELECT doc_date, {_sides(positions, invoices)}, dt, ct FROM legs)
         SELECT {keys},
                SUM(CASE WHEN m.doc_date <  :date_from THEN m.dt - m.ct ELSE 0 END) AS opening,
@@ -226,7 +226,7 @@ def _subconto_currency(
     found: dict[Key, dict[str, int]] = defaultdict(dict)
     for r in conn.execute(
         f"""
-        WITH {_DOCS_CTE},
+        WITH {DOCS_CTE},
         {legs_cte(_CURRENCY_LEGS, _OF_ACCOUNTS + " AND p.currency_id IS NOT NULL")},
         moves AS (
             SELECT {_sides(positions, invoices)}, legs.currency_id, legs.cur_net AS net
@@ -256,7 +256,7 @@ def _subconto_quantity(
     found: dict[Key, QuantityMoves] = defaultdict(QuantityMoves)
     for r in conn.execute(
         f"""
-        WITH {_DOCS_CTE},
+        WITH {DOCS_CTE},
         {legs_cte(_QUANTITY_LEGS, _OF_ACCOUNTS + " AND p.quantity IS NOT NULL")},
         moves AS (
             SELECT doc_date, {_sides(positions, invoices)}, q_dt AS q_in, q_ct AS q_out

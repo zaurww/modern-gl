@@ -22,10 +22,10 @@ from modern_gl.domain.errors import ValidationError
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection, Row
 from modern_gl.reporting.report_common import (
-    _DOCS_CTE,
+    DOCS_CTE,
     Turnovers,
-    _accounts,
-    _subtree,
+    read_accounts,
+    subtree,
 )
 from modern_gl.reporting.reports.subconto import value_names
 
@@ -80,8 +80,8 @@ def expand_many(
         raise ValidationError(tr("неизвестный вид разворота: {kind}", kind=by))
     params = book_params(conn, company_id, date_from, date_to, layers)
     _narrow_to_months(params, steps)
-    chart = _accounts(conn, company_id)
-    subtrees = {a: _subtree(chart, a) for a in accounts}
+    chart = read_accounts(conn, company_id)
+    subtrees = {a: subtree(chart, a) for a in accounts}
     params["accounts"] = json.dumps(sorted({a for tree in subtrees.values() for a in tree}))
     raw = _sums(conn, params, steps, by)
     turnovers_only = by == CORR or any(kind == CORR for kind, _ in steps)
@@ -139,7 +139,7 @@ def _sums(conn: Connection, params: dict, steps: Sequence[Step], by: str) -> lis
     key = {CORR: "m.corr_id", MONTH: "substr(m.doc_date, 1, 7)"}.get(by, f"m.{by}")
     return conn.execute(
         f"""
-        WITH {_DOCS_CTE}, {legs_cte(_LEGS, _OF_ACCOUNTS)}
+        WITH {DOCS_CTE}, {legs_cte(_LEGS, _OF_ACCOUNTS)}
         SELECT m.account_id, {key} AS value,
                SUM(CASE WHEN m.doc_date <  :date_from THEN m.dt - m.ct ELSE 0 END) AS opening,
                SUM(CASE WHEN m.doc_date >= :date_from THEN m.dt ELSE 0 END)        AS dt,
