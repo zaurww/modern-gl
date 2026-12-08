@@ -2,7 +2,7 @@
 toast's «Undo» takes a deletion back (D106); a line of the bank stays among the statement's
 «Удалённые» crossed out, and a right click restores it or marks it a duplicate; deleted
 «as duplicates» it is quiet from the start. What can be done with the marked lines — one
-menu: «Отмечено: N», a right click on a line, «⋯» (D-new-bank-marked-menu). The marked posted
+menu: «Отмечено: N», a right click on a line, «⋯» (D255). The marked posted
 lines go back to drafts the same way: «Undo» posts them again. Lines of a file loaded into
 the wrong account go without a trace (D248), «Undo» writes them back."""
 

@@ -2,7 +2,7 @@
 among the statement's «Удалённые» — red, crossed out, restored by a right click — a
 deletion asks nothing and is taken back by «Undo», and the form of a bank's line shows the
 bank's amount. Out of «Удалённые» the deleted lines are not listed, and nothing turns red
-(D-new-bank-marked-menu).
+(D255).
 
 Kapital AZN: 10 000.00 from 01.03; 03.03 — 452.00 to ALFA by the bank (reference R1) and
 30.00 typed by hand. Both posted: 10 000.00 − 452.00 − 30.00 = 9 518.00.
@@ -271,7 +271,7 @@ def test_a_crossed_out_line_goes_by_its_right_click(qtbot, bank_session):
     assert "Удалено строк банка" not in page.reconcile.verdict.text()
 
 
-# ---- the marked lines: one menu, deleted as duplicates (D-new-bank-marked-menu) ------------
+# ---- the marked lines: one menu, deleted as duplicates (D255) ------------
 
 
 def test_the_marked_lines_have_a_menu(qtbot, bank_session):

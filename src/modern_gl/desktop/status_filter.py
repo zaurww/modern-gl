@@ -2,7 +2,7 @@
 button with a menu, the same in every list of documents (the journal, purchases and sales,
 the bank's lines, the warehouse). The choice lives with its page and is not remembered
 between sessions: a list that opens cut by yesterday's choice hides documents. The bank's
-lines have one more: the bank's lines deleted (D-new-bank-marked-menu) — seen only there."""
+lines have one more: the bank's lines deleted (D255) — seen only there."""
 
 from __future__ import annotations
 
