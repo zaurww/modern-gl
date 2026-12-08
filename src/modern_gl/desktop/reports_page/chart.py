@@ -50,8 +50,8 @@ class ChartTable(ReportTable):
         self.fit_columns()
 
     def fit_columns(self) -> None:
-        """Every column as wide as its text (a name at most NAME_MAX), the free room on
-        the right, as in a report. No sideways scrolling: in a narrow window the subconto,
+        """Every column as wide as its text (a name at most NAME_MAX); the free room goes
+        to the name (`as_list`). No sideways scrolling: in a narrow window the subconto,
         the type and the name narrow (their text cut with "…"), and then the subconto
         column goes: it is the least needed, and the account dialog shows it."""
         room = self.viewport().width()
@@ -65,6 +65,8 @@ class ChartTable(ReportTable):
             widths = self._fitted(room, keys, subconto)
         if subconto is not None:
             self.setColumnHidden(subconto, narrow)
+        if self.fill_room and "name" in keys:  # the row as wide as the page (D249)
+            widths[keys.index("name")] += max(0, room - sum(widths.values()))
         for i, width in widths.items():
             self.setColumnWidth(i, width)
 
@@ -92,9 +94,7 @@ class ChartPage(ReportPage):
 
     def __init__(self, session: Session) -> None:
         super().__init__(session, tr("План счетов"))
-        self.table.setObjectName("list")  # a list, not a report: no rules under rows
-        self.table.verticalHeader().setDefaultSectionSize(32)
-        self.model.bands = False
+        self.table.as_list(32)  # a list, not a report: no grid, as wide as the page
         add = self.header.primary(tr("+ Новый счёт"), lambda: self.edit_account(None), "Ins")
         hide_when_viewing(session.read_only, add)
         bind(self, "insert", lambda: self.edit_account(None))

@@ -483,8 +483,9 @@ def test_chart_fits_the_window_without_sideways_scrolling(window):
     QApplication.processEvents()
     table = chart.table
     used = sum(table.columnWidth(i) for i in range(5))
-    assert used < table.viewport().width() - 200  # the free room on the right, not after the name
-    assert table.columnWidth(1) == table.content_width(1)  # the name as wide as its text
+    # a list as wide as the page (D249): the free room goes to the name, none is left over
+    assert used == table.viewport().width()
+    assert table.columnWidth(1) > table.content_width(1) + 200
 
 
 def test_change_type_from_chart_menu(window):

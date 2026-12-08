@@ -43,6 +43,8 @@ class Palette:
     sheet_padding: str = "0"  # a sheet keeps its rows off its rounded edge
     sidebar_hover: str = "#ECEEF2"
     sidebar_border: str = "#E8EAED"  # the line between the sidebar and the pages
+    list_rule: str = "transparent"  # a thin line under each row of a list ("calm")
+    group_band: str = "transparent"  # a group of a list (a tree): a pale band ("calm")
     # the pages on one sheet over the window ("calm"): its border, margin and padding
     pages_border: str = "transparent"
     pages_margin: str = "0"
@@ -85,6 +87,8 @@ THEMES: dict[str, tuple[str, dict[str, str]]] = {
             "pages_border": "#DEE0E3",
             "pages_margin": "8px 8px 8px 0",
             "pages_padding": "4px",
+            "list_rule": "#EEF0F2",
+            "group_band": "#F4F5F7",
             "subtle": "#F6F7F8",
             "hairline": "#E9EBEE",
             "field": "#F3F4F6",

@@ -67,7 +67,8 @@ def test_a_list_table(qtbot):
 
 
 def test_no_page_sets_up_a_list_by_hand():
-    allowed = {"list_table.py", "reports_page/chart.py"}  # chart: a report styled as a list
+    # a report table shown as a list (purchases, sales, the chart): `as_list`, D249
+    allowed = {"list_table.py", "reports_page/report_table.py"}
     bad = [
         p.relative_to(DESKTOP).as_posix()
         for p in DESKTOP.rglob("*.py")
@@ -123,3 +124,19 @@ def test_report_keeps_the_free_room_on_the_right(qtbot):
     table.layout_columns()
     _shown(table, 1300)
     assert sum(table.columnWidth(i) for i in range(3)) < table.viewport().width() - 600
+
+
+def test_a_report_table_as_a_list_fills_the_page(qtbot):
+    """Purchases, sales, the chart (D249): a report table shown as a list — no grid, the
+    memo takes the free room, so the amount stands at the right edge."""
+    model = ReportModel()
+    table = ReportTable(model)
+    table.as_list()
+    qtbot.addWidget(table)
+    model.set(COLUMNS, ROWS)
+    table.layout_columns()
+    _shown(table, 1300)
+    assert table.objectName() == "list" and not any(model.banded)
+    assert sum(table.columnWidth(i) for i in range(3)) == table.viewport().width()
+    assert table.columnWidth(1) > table.columnWidth(0) + table.columnWidth(2)
+    assert table.rowHeight(0) == 34

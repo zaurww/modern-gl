@@ -190,7 +190,7 @@ QTableView {{
     selection-background-color: {P.selection}; selection-color: {P.text};
 }}
 /* lists (journal, chart, directories…): no rule under each row, air and hover instead */
-QTableView#list::item {{ border-bottom: 1px solid transparent; }}
+QTableView#list::item {{ border-bottom: 1px solid {P.list_rule}; }}
 QTableView::item {{ border-bottom: 1px solid {P.hairline}; padding: 0 8px; }}
 QTableView::item:hover {{ background: {P.subtle}; }}
 QTableView::item:selected {{ background: {P.selection}; color: {P.text}; }}
@@ -216,7 +216,8 @@ QTreeView {{
     padding: {P.sheet_padding}; selection-background-color: {P.selection};
     selection-color: {P.text};
 }}
-QTreeView::item {{ min-height: 28px; border: none; }}
+QTreeView::item {{ min-height: 28px; border: none; border-bottom: 1px solid {P.list_rule}; }}
+QTreeView::item:has-children {{ background: {P.group_band}; }}
 QTreeView::item:hover {{ background: {P.subtle}; }}
 QTreeView::item:selected {{ background: {P.selection}; }}
 /* ticks in a list or a table are the check boxes of a form */

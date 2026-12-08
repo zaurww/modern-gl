@@ -140,6 +140,7 @@ class TradePage(ReportPage):
         self.stack.removeWidget(self.empty)
         self.empty = EmptyState("○", tr(self.kind.empty), tr(self.kind.empty_hint))
         self.stack.addWidget(self.empty)
+        self.table.as_list()  # a list of documents, not a report (D133, D249)
         sortable(self.table)  # a caption click: by supplier, amount, status…
         if not session.read_only:
             # documents are marked by a tick, not by the selection: a click on a row is

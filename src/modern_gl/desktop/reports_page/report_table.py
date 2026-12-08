@@ -50,6 +50,7 @@ class ReportTable(QTableView):
         self.verticalHeader().hide()
         self.verticalHeader().setDefaultSectionSize(ROW_HEIGHT)
         self.widths: dict[int, int] = {}
+        self.fill_room = False  # a list (`as_list`): its first name takes the free room
         self.fixed: set[int] = set()  # columns the user gave a width: they keep it
         # what is remembered — asked of the page each time: its key is set after the table
         self.choice_of: Callable[[], ColumnChoice] | None = None
@@ -65,6 +66,15 @@ class ReportTable(QTableView):
             signal.connect(lambda *_: self._measured.clear())
         # a narrow window: amounts give up some width
         self.viewport().installEventFilter(self)
+
+    def as_list(self, row_height: int = 34) -> None:
+        """A list of documents or elements on a report page (D133, D249): no grid and no
+        zebra, rows with air, the row as wide as the page — the first name takes the free
+        room, so the amounts and the status stand at the right edge."""
+        self.setObjectName("list")
+        self.verticalHeader().setDefaultSectionSize(row_height)
+        self.report.bands = False
+        self.fill_room = True
 
     @property
     def choice(self) -> ColumnChoice | None:
@@ -214,6 +224,10 @@ class ReportTable(QTableView):
             i: max(min(width, NAME_MIN), min(width, room)) if i in names else width
             for i, width in widths.items()
         }
+        if self.fill_room:
+            free = self.viewport().width() - sum(fitted.values())
+            fill = names[0] if names else max(fitted)
+            fitted[fill] += max(0, free)
         for i, width in fitted.items():
             self.setColumnWidth(i, width)
 

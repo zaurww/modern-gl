@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QStyledItemDelegate,
     QStyleOptionViewItem,
     QTableView,
+    QWidget,
 )
 
 from modern_gl.desktop.preferences import prefs
@@ -341,7 +342,12 @@ def fit_rows(table: QTableView, model: ReportModel) -> None:
         elif model.total(row):
             table.setRowHeight(r, TOTAL_HEIGHT)
         else:  # a row where another view of the page had a header or a total
-            table.setRowHeight(r, ROW_HEIGHT)
+            table.setRowHeight(r, table.verticalHeader().defaultSectionSize())
+
+
+def lined(table: QWidget | None) -> bool:
+    """The pale grid is on (a setting) and the table is a report: a list has none (D133)."""
+    return grid() and table is not None and table.objectName() != "list"
 
 
 def _grid_lines(painter: QPainter, rect: QRect, first: bool) -> None:
@@ -409,7 +415,7 @@ class GroupHeader(TickHeader):
         painter.restore()
         if box is not None:
             self.paint_tick(painter, rect, box)
-        if grid():
+        if lined(self.parentWidget()):
             # the rule between two groups goes up through their captions, the one
             # between Dt and Kt stops under the caption of the pair
             inner = logicalIndex + 1 < len(columns) and (
@@ -430,7 +436,7 @@ class GroupHeader(TickHeader):
         if not band:
             return
         columns = self._columns()
-        lined = grid()
+        lined_ = lined(self.parentWidget())
         painter = QPainter(self.viewport())
         # the rule under the captions in one piece (the sections' own end short of
         # their right edge: the captions of amounts stand over the digits)
@@ -451,12 +457,12 @@ class GroupHeader(TickHeader):
             while j + 1 < len(columns) and group and columns[j + 1].group == group:
                 j += 1
             if group:
-                left = self.sectionViewportPosition(i) + (0 if lined else GROUP_GAP)
+                left = self.sectionViewportPosition(i) + (0 if lined_ else GROUP_GAP)
                 right = self.sectionViewportPosition(j) + self.sectionSize(j) - 11
                 area = QRect(left, 2, right - left, band - 6)
                 painter.setPen(QColor(P.muted))
                 painter.drawText(area, Qt.AlignmentFlag.AlignCenter, group)
-                if lined:  # the grid's cell of the caption: a rule under the whole pair
+                if lined_:  # the grid's cell of the caption: a rule under the whole pair
                     painter.setPen(QColor(P.hairline))
                     edge = self.sectionViewportPosition(j) + self.sectionSize(j) - 1
                     painter.drawLine(left, band - 1, edge, band - 1)
@@ -504,8 +510,13 @@ class ReportDelegate(QStyledItemDelegate):
             painter.restore()
         else:
             super().paint(painter, option, index)
-        if grid():
+        if lined(self.table):
             _grid_lines(painter, option.rect, index.column() == 0)
+        elif self.table.objectName() == "list" and P.list_rule != "transparent":
+            painter.save()  # the rule under a row of a list, whole under the amounts too
+            painter.setPen(QColor(P.list_rule))
+            painter.drawLine(option.rect.bottomLeft(), option.rect.bottomRight())
+            painter.restore()
         if model.total(row):
             painter.save()
             painter.setPen(QColor(P.text))
