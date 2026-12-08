@@ -9,7 +9,7 @@ from urllib.parse import quote, urlencode
 from modern_gl import i18n
 from modern_gl.i18n import tr
 
-# desktop/theme/palette.py, «calm» (D-new-calm-theme); importing it would bring Qt
+# desktop/theme/palette.py, «calm» (D249); importing it would bring Qt
 # (tests/test_web.py compares)
 COLORS = {
     "window": "#EEF0F2",
