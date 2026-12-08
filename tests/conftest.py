@@ -107,6 +107,9 @@ def no_modal_dialogs(monkeypatch, request):
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: answer))
     for name in ("warning", "information", "critical"):
         monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: None))
+    from modern_gl.desktop.directories_page import same_firm  # its own box: «back»
+
+    monkeypatch.setattr(same_firm, "ask_same_firm", lambda *a, **k: same_firm.BACK)
 
 
 @pytest.fixture(autouse=True)

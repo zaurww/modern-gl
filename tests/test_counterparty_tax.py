@@ -121,21 +121,29 @@ def test_directory_dialog_asks_vöen_or_country(session, qtbot, monkeypatch):
     assert (alfa.tax_id, alfa.nonresident) == ("1234567890", False)
 
 
-def test_same_vöen_twice_is_asked_about(session, qtbot, monkeypatch):
-    page = DirectoriesPage(session)
-    qtbot.addWidget(page)
+@pytest.mark.parametrize(
+    ("answer", "names"),
+    [("same", ["Альфа"]), ("apart", ["Альфа", "Альфа, филиал"]), ("back", ["Альфа"])],
+)
+def test_same_vöen_twice_warns_and_offers_the_one_there(session, qtbot, monkeypatch, answer, names):
+    """D254: one VÖEN — one counterparty. A new element with a VÖEN «Альфа» has: the
+    person is warned; «Взять «Альфа»» — no new element, «Сохранить отдельно» — a second
+    one (the person decides), «Отмена» — nothing."""
+    from modern_gl.desktop.directories_page import same_firm
+    from modern_gl.desktop.directories_page.values import new_value
+
     cid = session.company_id
     cp = session.ledger.subconto_kind_id(cid, "counterparty")
     alfa = session.ledger.add_subconto_value(cid, cp, "Альфа")
     session.ledger.set_subconto_value_tax(cid, alfa, "1234567890")
     session.catalog.reload()
-    asked: list[str] = []
+    asked: list[tuple[str, str, bool]] = []
 
-    def no(_parent, _title, text, *a, **k):
-        asked.append(text)
-        return QMessageBox.StandardButton.No
+    def ask(_parent, other, tax_id, merge):
+        asked.append((other.name, tax_id, merge))
+        return answer
 
-    monkeypatch.setattr(QMessageBox, "question", staticmethod(no))
+    monkeypatch.setattr(same_firm, "ask_same_firm", ask)
 
     def branch(dialog: ValueDialog) -> int:
         assert dialog.tax_id is not None
@@ -144,9 +152,46 @@ def test_same_vöen_twice_is_asked_about(session, qtbot, monkeypatch):
         return QDialog.DialogCode.Accepted
 
     monkeypatch.setattr(ValueDialog, "exec", branch)
-    page.add_value(cp)
-    assert asked and "Альфа" in asked[0]
-    assert all(v.name != "Альфа, филиал" for v in session.catalog.all_values(cp))
+    got = new_value(session, None, cp)  # type: ignore[arg-type]
+    assert asked == [("Альфа", "1234567890", False)]
+    assert sorted(v.name for v in session.catalog.all_values(cp)) == names
+    assert got == {"same": alfa, "back": None}.get(answer, got)
+
+
+def test_vöen_of_another_given_while_editing_merges_into_it(session, qtbot, monkeypatch):
+    """«Alfa MMC» came from the bank without a VÖEN, with a posting Dt 60 Kt 88 300.00;
+    the person types the VÖEN «Альфа» has and chooses «Объединить с «Альфа»…», confirms:
+    «Alfa MMC» is gone, the posting's counterparty is «Альфа» — on 60 its Dt 300.00."""
+    from modern_gl.application.ledger import PostingInput
+    from modern_gl.desktop.directories_page import same_firm
+
+    s, cid = session, session.company_id
+    cp = s.ledger.subconto_kind_id(cid, "counterparty")
+    alfa = s.ledger.add_subconto_value(cid, cp, "Альфа")
+    s.ledger.set_subconto_value_tax(cid, alfa, "1234567890")
+    extra = s.ledger.add_subconto_value(cid, cp, "Alfa MMC")
+    acc = s.catalog.by_code
+    s.ledger.post_new(
+        cid, "2026-03-05", [PostingInput(acc["60"].id, acc["88"].id, "300", (extra,))]
+    )
+    s.catalog.reload()
+    monkeypatch.setattr(same_firm, "ask_same_firm", lambda *a, **k: same_firm.SAME)
+
+    def vöen(dialog: ValueDialog) -> int:
+        assert dialog.tax_id is not None
+        dialog.tax_id.setText("1234567890")
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(ValueDialog, "exec", vöen)
+    page = DirectoriesPage(s)
+    qtbot.addWidget(page)
+    page._edit_detailed(s.catalog.value(extra))
+    assert [v.name for v in s.catalog.all_values(cp)] == ["Альфа"]
+    row = s.conn.execute(
+        "SELECT dt_sc1, amount FROM postings WHERE company_id = ? AND debit_account_id = ?",
+        (cid, acc["60"].id),
+    ).fetchone()
+    assert (row["dt_sc1"], row["amount"]) == (alfa, 30_000)
 
 
 def test_subconto_report_shows_vöen_on_request(session, qtbot):

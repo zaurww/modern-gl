@@ -47,7 +47,18 @@ def merge_value(
     )
     if not ok:
         return
-    keep = others[labels.index(choice)]
+    merge_into(session, parent, value, others[labels.index(choice)], done)
+
+
+def merge_into(
+    session: Session,
+    parent: QWidget,
+    value: SubcontoInfo,
+    keep: SubcontoInfo,
+    done: Callable[[int], None],
+) -> None:
+    """`value` becomes `keep`: what moves is shown, the person confirms (D233)."""
+    cid = session.company_id
     try:
         plan = session.ledger.counterparty_merge_plan(cid, keep.id, value.id)
     except LedgerError as e:

@@ -1037,9 +1037,6 @@ AZ: dict[str, str] = {
     "EIN, VAT ID, TIN… — как в документах": "EIN, VAT ID, TIN… — sənədlərdəki kimi",
     "10 цифр": "10 rəqəm",
     "нерезидент": "qeyri-rezident",
-    "VÖEN {tax_id} уже есть у «{name}». Всё равно сохранить?": (
-        "VÖEN {tax_id} artıq «{name}» üçün var. Yenə də yadda saxlanılsın?"
-    ),
     "строка {n}: после «№» нет номера e-qaimə": "sətir {n}: «№» işarəsindən sonra e-qaimə nömrəsi yoxdur",
     "номер e-qaimə длиннее {n} знаков: {text}": "e-qaimə nömrəsi {n} simvoldan uzundur: {text}",
     "Только неоплаченные": "Yalnız ödənilməmişlər",

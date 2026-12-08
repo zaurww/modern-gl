@@ -30,14 +30,14 @@ from PySide6.QtWidgets import (
 from modern_gl.application.catalog import SubcontoInfo
 from modern_gl.application.inventory import Inventory
 from modern_gl.application.ledger import ValueDetails
+from modern_gl.desktop.directories_page import same_firm
 from modern_gl.desktop.directories_page.form import DirectoriesForm
-from modern_gl.desktop.directories_page.merge import can_merge, merge_value
+from modern_gl.desktop.directories_page.merge import can_merge, merge_into, merge_value
 from modern_gl.desktop.directories_page.tags import TagsDialog
 from modern_gl.desktop.directories_page.values import (
     ValueDialog,
     has_currency,
     new_value,
-    tax_id_taken,
 )
 from modern_gl.desktop.inventory_page import open_item
 from modern_gl.domain.errors import LedgerError
@@ -124,10 +124,21 @@ class DirectoriesPage(DirectoriesForm):
             kind_id in cat.owner_kinds or cat.has_tax_id(kind_id) or has_currency(self.s, kind_id)
         )
 
-    def _tax_id_taken(
-        self, kind_id: int, tax: tuple[str | None, bool, str | None], value_id: int | None = None
-    ) -> bool:
-        return tax_id_taken(self.s, self, kind_id, tax, value_id)
+    def _same_firm(self, value: SubcontoInfo, tax: same_firm.TaxInput) -> bool:
+        """The edited element gets a VÖEN another one has (D254): merge it into that one,
+        save it apart — or go back. True: nothing more to save here."""
+        other = same_firm.taken_by(self.s, value.kind_id, tax, value.id)
+        if other is None:
+            return False
+        answer = same_firm.ask_same_firm(self, other, tax[0] or "", merge=True)
+        if answer == same_firm.SAME:
+
+            def done(kept: int) -> None:
+                self.refresh()
+                self.refresh_values(kept)
+
+            merge_into(self.s, self, value, other, done)
+        return answer != same_firm.APART
 
     def _add_detailed(self, kind_id: int, owner_id: int | None) -> None:
         group = self._group_here() if kind_id == self.kind_id() else None
@@ -158,7 +169,7 @@ class DirectoriesPage(DirectoriesForm):
         name, owner, currency = dlg.name.text().strip(), dlg.owner_id(), dlg.currency_id()
         tax, old_tax = dlg.tax(), (value.tax_id, value.nonresident, value.country)
         if dlg.tax_id is not None and tax != old_tax:
-            if self._tax_id_taken(value.kind_id, tax, value.id):
+            if self._same_firm(value, tax):
                 return
         else:
             tax = old_tax

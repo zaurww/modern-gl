@@ -13,13 +13,13 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QMessageBox,
     QVBoxLayout,
     QWidget,
 )
 
 from modern_gl.application.catalog import SubcontoInfo
 from modern_gl.application.ledger import ValueDetails
+from modern_gl.desktop.directories_page import same_firm
 from modern_gl.desktop.directories_page.tags import TagPicker
 from modern_gl.desktop.new_cell_value import known_by_name
 from modern_gl.desktop.session import Session
@@ -169,26 +169,6 @@ def has_currency(session: Session, kind_id: int) -> bool:
     return any(a.currency for a in session.catalog.accounts_using(kind_id))
 
 
-def tax_id_taken(
-    session: Session,
-    parent: QWidget,
-    kind_id: int,
-    tax: tuple[str | None, bool, str | None],
-    value_id: int | None = None,
-) -> bool:
-    """A VÖEN another counterparty already has: save anyway (a branch) or go back."""
-    tax_id, foreign, _ = tax
-    if tax_id is None or foreign:
-        return False
-    others = session.catalog.same_tax_id(kind_id, tax_id, value_id)
-    if not others:
-        return False
-    question = tr(
-        "VÖEN {tax_id} уже есть у «{name}». Всё равно сохранить?", tax_id=tax_id, name=others[0]
-    )
-    return QMessageBox.question(parent, tr("VÖEN"), question) != QMessageBox.StandardButton.Yes
-
-
 def new_value(
     session: Session,
     parent: QWidget,
@@ -229,8 +209,13 @@ def new_value(
             session.ledger.set_subconto_value_tax(cid, known, *tax)
             cat.reload()
         return known
-    if tax_id_taken(session, parent, kind_id, tax):
-        return None
+    other = same_firm.taken_by(session, kind_id, tax)
+    if other is not None:  # one VÖEN — one counterparty (D254): the one there already
+        answer = same_firm.ask_same_firm(parent, other, tax[0] or "", merge=False)
+        if answer == same_firm.BACK:
+            return None
+        if answer == same_firm.SAME:
+            return other.id
     try:
         details = ValueDetails(owner, currency, tax, tuple(dlg.tags.chosen()))
         value_id = session.ledger.add_detailed_value(cid, kind_id, name, details)

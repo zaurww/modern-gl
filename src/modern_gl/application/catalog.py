@@ -344,11 +344,18 @@ class Catalog:
 
     def same_tax_id(self, kind_id: int, tax_id: str, except_id: int | None = None) -> list[str]:
         """Names of the other elements with this VÖEN (a counterparty entered twice)."""
-        return [
-            v.name
+        return [v.name for v in self.with_tax_id(kind_id, tax_id, except_id)]
+
+    def with_tax_id(
+        self, kind_id: int, tax_id: str, except_id: int | None = None
+    ) -> list[SubcontoInfo]:
+        """The other elements with this VÖEN, the shown ones first (D254: one firm)."""
+        found = [
+            v
             for v in self._by_kind.get(kind_id, [])
-            if v.tax_id == tax_id and v.id != except_id
+            if v.tax_id == tax_id and v.id != except_id and not v.is_group
         ]
+        return sorted(found, key=lambda v: not v.active)
 
     def all_values(self, kind_id: int) -> list[SubcontoInfo]:
         """Every value of a directory, hidden ones included."""
