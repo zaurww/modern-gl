@@ -5,6 +5,7 @@ writing — `ConversionModule`, one object over the ledger's connection
 
 from __future__ import annotations
 
+from modern_gl.application import modules
 from modern_gl.application.conversion.calc import (
     Conversion,
     ConversionCalc,
@@ -50,3 +51,10 @@ __all__ = [
     "official_rate",
     "same_day",
 ]
+
+
+modules.register(
+    modules.Module(
+        "conversion", lambda ledger: ConversionModule(ledger.conn, ledger.actor, ledger=ledger)
+    )
+)

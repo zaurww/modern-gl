@@ -9,26 +9,27 @@ to it: a rebuild of what was just posted changes nothing."""
 from __future__ import annotations
 
 from datetime import date
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
-from modern_gl.application.accountable import AccountableModule
-from modern_gl.application.inventory import Inventory
+from modern_gl.application import modules
 from modern_gl.application.ledger import Ledger
 from modern_gl.infrastructure.db import transaction
 
 
+@runtime_checkable
 class Rebuilder(Protocol):
     def rebuild_postings(self, company_id: int, since: date | str) -> list[int]: ...
 
 
 def module_rebuilders(ledger: Ledger) -> dict[str, Rebuilder]:
-    """Each module that makes GL documents, by its name in `document_owners`."""
-    return {
-        "bank": ledger.bank,
-        "conversion": ledger.conversion,
-        "inventory": Inventory(ledger.conn, ledger.actor, ledger=ledger),
-        "accountable": AccountableModule(ledger.conn, ledger.actor, ledger=ledger),
-    }
+    """Each module that makes GL documents, by its name in `document_owners`: a module
+    whose write object can build its postings again (the registry, `modules.py`)."""
+    found: dict[str, Rebuilder] = {}
+    for module in modules.registered():
+        made = module.make(ledger)
+        if isinstance(made, Rebuilder):
+            found[module.name] = made
+    return found
 
 
 def rebuild_postings(ledger: Ledger, company_id: int, since: date | str) -> list[int]:
