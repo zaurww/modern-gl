@@ -332,9 +332,11 @@ class PostingCommands(MovementCommands, ReturnCommands, LandedCostCommands, Accr
         return sequence_key(doc, names_its_sale)
 
     def _withdraw_after(self, company_id: int, doc: Row) -> list[int]:
-        """Withdraw every posted document that comes after `doc` (latest first)."""
+        """Withdraw the posted documents after `doc` (latest first) that its goods reach:
+        those with an item of its own, then those with an item of these (a document is
+        posted again whole) — the rest of the sequence does not depend on it."""
         key = self._sequence_key(doc)
-        later = sorted(
+        candidates = sorted(
             (
                 row
                 for row in self.conn.execute(
@@ -345,11 +347,30 @@ class PostingCommands(MovementCommands, ReturnCommands, LandedCostCommands, Accr
                 if self._sequence_key(row) > key
             ),
             key=self._sequence_key,
-            reverse=True,
         )
+        items = self._items_by_document(company_id, doc["doc_date"])
+        reached = set(items.get(doc["id"], ()))
+        later = []
+        for row in candidates:
+            mine = items.get(row["id"], set())
+            if mine & reached:
+                later.append(row)
+                reached |= mine
+        later.reverse()
         for row in later:
             self._withdraw(company_id, row)
         return [row["id"] for row in later]
+
+    def _items_by_document(self, company_id: int, since: str) -> dict[int, set[int]]:
+        items: dict[int, set[int]] = {}
+        for row in self.conn.execute(
+            "SELECT l.document_id, l.item_id FROM inventory_lines l "
+            "JOIN inventory_documents d ON d.company_id = l.company_id AND d.id = l.document_id "
+            "WHERE l.company_id = ? AND d.doc_date >= ? AND l.item_id IS NOT NULL",
+            (company_id, since),
+        ):
+            items.setdefault(row["document_id"], set()).add(row["item_id"])
+        return items
 
     def _withdraw(self, company_id: int, doc: Row) -> None:
         """Remove the stock effect of a posted document; it stays a draft that still

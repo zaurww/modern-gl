@@ -240,3 +240,53 @@ def test_a_late_expense_does_not_spread_over_other_warehouses(shop):
     delivery(shop, "2026-01-25", first, "100")
     assert balances(shop) == {shop.main: (10, 20_000), other: (90, 90_000)}
     assert shop.inventory.rebuild_postings(shop.company_id, "2026-01-01") == []
+
+
+# ---- a document dated back recalculates only what its goods reach ------------------------
+
+
+def test_a_document_dated_back_recalculates_the_documents_its_goods_reach(shop):
+    """Printers, paper and ink. After 10.01: a sale of printers and paper (20.01), a sale
+    of paper (25.01), a sale of ink (25.01). A purchase of printers dated 05.01 reaches the
+    first sale, through its paper the second — both posted again; the sale of ink is not
+    touched (its stock rows stay the same). The average of printers: (100.00 + 120.00) /
+    20 = 11.00 — the first sale's 3 printers cost 33.00, not 36.00."""
+    inv, c = shop.inventory, shop.company_id
+    unit, account = shop.ledger.conn.execute(
+        "SELECT unit_id, inventory_account_id FROM inventory_items WHERE id = ?", (shop.item,)
+    ).fetchone()
+    paper = inv.add_item(c, "Kağız", unit, account)
+    ink = inv.add_item(c, "Mürəkkəb", unit, account)
+    for item in (shop.item, paper, ink):
+        inv.post_receipt(
+            c,
+            "2026-01-10",
+            [ReceiptLine(item, shop.main, "10", "120")],
+            shop.acc["60"],
+            shop.supplier,
+        )
+    both = shop.sale(
+        "2026-01-20",
+        [
+            SaleLine(shop.item, shop.main, "3", "60", "10.80"),
+            SaleLine(paper, shop.main, "1", "20", "3.60"),
+        ],
+    )
+    paper_only = shop.sale("2026-01-25", [SaleLine(paper, shop.main, "1", "20", "3.60")])
+    ink_only = shop.sale("2026-01-25", [SaleLine(ink, shop.main, "1", "20", "3.60")])
+
+    def rows(doc: int) -> list[int]:
+        return [
+            r[0]
+            for r in shop.ledger.conn.execute(
+                "SELECT id FROM stock_movements WHERE company_id = ? AND document_id = ?",
+                (c, doc),
+            )
+        ]
+
+    before = {doc: rows(doc) for doc in (both, paper_only, ink_only)}
+    shop.receipt("2026-01-05", "10", "100")
+    assert rows(both) != before[both] and rows(paper_only) != before[paper_only]
+    assert rows(ink_only) == before[ink_only]
+    assert inv.load_document(c, both).lines[0].expense_amount == 3_300
+    assert inv.rebuild_postings(c, "2026-01-01") == []
