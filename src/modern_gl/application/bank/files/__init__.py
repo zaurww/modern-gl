@@ -37,7 +37,6 @@ class FileLine:
     tin: str  # its VÖEN ("" abroad or unknown)
     memo: str  # the purpose of payment
     balance: int  # the account's balance after the line
-    base_amount: int  # the bank's value in manat, signed as `amount`
     fee: bool = False  # the form says it is the bank's fee (a form without the bank's VÖEN)
 
 
