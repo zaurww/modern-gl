@@ -2,12 +2,15 @@
 
 JSON-RPC 2.0, one message per line: initialize, ping, tools/list, tools/call.
 A tool's own failure (a LedgerError, a wrong date) is a result with isError, so the model
-reads the message and can try again; a broken request is a JSON-RPC error.
+reads the message and can try again; a broken request is a JSON-RPC error. Arguments are
+checked against the tool's schema (type, enum) before the tool runs, and no single call —
+an unexpected exception, a locked database — ends the server: it is logged and answered.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import BinaryIO
@@ -16,6 +19,18 @@ from modern_gl.domain.errors import LedgerError
 
 VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")  # newest first
 PARSE_ERROR, INVALID_REQUEST, NO_METHOD, INVALID_PARAMS = -32700, -32600, -32601, -32602
+INTERNAL_ERROR = -32603
+log = logging.getLogger(__name__)
+# JSON Schema type → the Python values json.loads gives for it (a bool is not a number)
+JSON_TYPES: dict[str, tuple[type, ...]] = {
+    "string": (str,),
+    "integer": (int,),
+    "number": (int, float),
+    "boolean": (bool,),
+    "array": (list,),
+    "object": (dict,),
+    "null": (type(None),),
+}
 
 
 @dataclass(frozen=True)
@@ -95,20 +110,31 @@ class Server:
         if "method" not in message:
             return None  # an answer from the client: we never ask, so nothing to match
         request_id = message.get("id")
+        method, params = message["method"], message.get("params") or {}
         try:
-            result = self._dispatch(message["method"], message.get("params") or {})
+            if not isinstance(method, str):
+                raise RequestError(INVALID_REQUEST, "method is a string")
+            if not isinstance(params, dict):
+                raise RequestError(INVALID_PARAMS, "params is an object")
+            result = self._dispatch(method, params)
         except RequestError as e:
             return None if request_id is None else _error(request_id, e.code, str(e))
+        except Exception as e:  # one broken call must not end the server
+            log.exception("MCP request %r failed", method)
+            return None if request_id is None else _error(request_id, INTERNAL_ERROR, repr(e))
         if request_id is None:
             return None
         return {"jsonrpc": "2.0", "id": request_id, "result": result}
 
     def _dispatch(self, method: str, params: dict) -> dict:
         if method == "initialize":
-            self.session.client = str((params.get("clientInfo") or {}).get("name") or "")
+            client = params.get("clientInfo")
+            self.session.client = str(client.get("name") or "") if isinstance(client, dict) else ""
             asked = params.get("protocolVersion")
             return {
-                "protocolVersion": asked if asked in VERSIONS else VERSIONS[0],
+                "protocolVersion": asked
+                if isinstance(asked, str) and asked in VERSIONS
+                else VERSIONS[0],
                 "capabilities": {"tools": {"listChanged": False}},
                 "serverInfo": self.info,
                 "instructions": self.about,
@@ -122,22 +148,49 @@ class Server:
         raise RequestError(NO_METHOD, f"unknown method: {method}")
 
     def _call(self, params: dict) -> dict:
-        tool = self.tools.get(params.get("name", ""))
+        name = params.get("name", "")
+        tool = self.tools.get(name) if isinstance(name, str) else None
         if tool is None:
-            raise RequestError(INVALID_PARAMS, f"unknown tool: {params.get('name')}")
+            raise RequestError(INVALID_PARAMS, f"unknown tool: {name}")
         arguments = params.get("arguments") or {}
-        unknown = set(arguments) - set(tool.properties)
-        missing = set(tool.required) - set(arguments)
-        if unknown or missing:
-            raise RequestError(
-                INVALID_PARAMS, f"unknown {sorted(unknown)}, missing {sorted(missing)}"
-            )
+        if not isinstance(arguments, dict):
+            raise RequestError(INVALID_PARAMS, "arguments is an object")
+        _check_arguments(tool, arguments)
         try:
             result = tool.run(**arguments)
         except (LedgerError, LookupError, ValueError) as e:
-            return {"content": [{"type": "text", "text": str(e)}], "isError": True}
+            return _tool_error(str(e))
+        except Exception as e:  # a locked database, a bug: the model is told, the server lives
+            log.exception("MCP tool %s failed", tool.name)
+            return _tool_error(f"internal error: {e!r}")
         text = json.dumps(result, ensure_ascii=False)
         return {"content": [{"type": "text", "text": text}], "structuredContent": result}
+
+
+def _check_arguments(tool: Tool, arguments: dict) -> None:
+    """Names, then each value's JSON type and enum, as the tool's inputSchema says."""
+    unknown = set(arguments) - set(tool.properties)
+    missing = set(tool.required) - set(arguments)
+    if unknown or missing:
+        raise RequestError(INVALID_PARAMS, f"unknown {sorted(unknown)}, missing {sorted(missing)}")
+    for key, value in arguments.items():
+        schema = tool.properties[key]
+        kind = schema.get("type")
+        kinds = kind if isinstance(kind, list) else [kind] if kind else []
+        if kinds and not any(_is_type(value, k) for k in kinds):
+            raise RequestError(INVALID_PARAMS, f"{key}: expected {'/'.join(kinds)}")
+        if "enum" in schema and value not in schema["enum"]:
+            raise RequestError(INVALID_PARAMS, f"{key}: one of {schema['enum']}")
+
+
+def _is_type(value: object, kind: str) -> bool:
+    if isinstance(value, bool) and kind != "boolean":
+        return False  # True is an int in Python, not in JSON
+    return isinstance(value, JSON_TYPES.get(kind, (object,)))
+
+
+def _tool_error(text: str) -> dict:
+    return {"content": [{"type": "text", "text": text}], "isError": True}
 
 
 def _error(request_id: object, code: int, message: str) -> dict:
