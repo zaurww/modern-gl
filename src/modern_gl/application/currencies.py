@@ -154,7 +154,8 @@ def latest_rates(conn: Connection, company_id: int) -> dict[int, Rate]:
             """
             SELECT r.* FROM currency_rates r
             WHERE r.company_id = ? AND r.rate_date = (
-                SELECT MAX(rate_date) FROM currency_rates x WHERE x.currency_id = r.currency_id)
+                SELECT MAX(rate_date) FROM currency_rates x
+                WHERE x.company_id = r.company_id AND x.currency_id = r.currency_id)
             """,
             (company_id,),
         )
