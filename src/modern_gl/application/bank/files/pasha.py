@@ -246,4 +246,4 @@ def _where(file_name: str, n: int, error: str) -> str:
     return tr("{file}, строка {n}: {error}", file=file_name, n=n, error=error)
 
 
-FORMAT = BankFormat(BANK, recognises, read)
+FORMAT = BankFormat(BANK, recognises, read, BANK_CODE)

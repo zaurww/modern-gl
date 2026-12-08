@@ -168,4 +168,4 @@ def _iso(day: Sequence[str]) -> str:
     return f"{y}-{int(m):02d}-{int(d):02d}"
 
 
-FORMAT = BankFormat(BANK, recognises, read)
+FORMAT = BankFormat(BANK, recognises, read, BANK_CODE)

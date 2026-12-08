@@ -66,12 +66,19 @@ class BankFormat:
     bank: str
     recognises: Callable[[Sequence[Sequence[str]]], bool]
     read: Callable[[Sequence[Sequence[str]], str], BankFile]
+    code: str = ""  # the bank's code in an IBAN: AZ85PAHA4009… — «PAHA»
 
 
 def _formats() -> tuple[BankFormat, ...]:
     from modern_gl.application.bank.files import kapital, pasha, yapikredi
 
     return (kapital.FORMAT, yapikredi.FORMAT, pasha.FORMAT)
+
+
+def bank_of_iban(iban: str) -> str:
+    """The bank an IBAN is in, of the banks whose statements are read ("" — another)."""
+    code = "".join(iban.split()).upper()[4:8]
+    return next((f.bank for f in _formats() if f.code and f.code == code), "")
 
 
 def read_bank_file(path: str | Path) -> BankFile:

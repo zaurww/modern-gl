@@ -125,8 +125,8 @@ def test_the_kind_of_an_account_is_fixed_from_its_row(qtbot, bank, monkeypatch):
     def fix(session, account, parent=None) -> bool:  # the window, without its exec()
         dialog = BankAccountDialog(session, account, parent)
         qtbot.addWidget(dialog)
-        assert dialog.name.text() == "Kapital AZN" and dialog.kind.currentData() == "currency"
-        dialog.kind.setCurrentIndex(dialog.kind.findData("current"))
+        assert dialog.name.text() == "Kapital AZN" and dialog.kind() == "currency"
+        dialog.set_kind("current")
         dialog.save()
         return True
 

@@ -1,4 +1,4 @@
-"""The company's own accounts a statement file brings (D-new-bank-accounts-from-files).
+"""The company's own accounts a statement file brings (D245).
 
 A new user loads the whole bank at once, before any bank account is entered: every file
 says in its head whose account it is — the IBAN, the currency, the card account. The

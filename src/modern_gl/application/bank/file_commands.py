@@ -66,7 +66,7 @@ class FileImported:
     skipped: int = 0  # lines of the files left out of the books (why — in the rows)
     differ: int = 0  # in the books with another amount than the bank's (which — in the rows)
     accounts: dict[str, BankPlace] = field(default_factory=dict)  # IBAN -> the file's account
-    made: int = 0  # bank accounts made for files (D-new-bank-accounts-from-files)
+    made: int = 0  # bank accounts made for files (D245)
     rows: list[ImportRow] = field(default_factory=list)  # in the order of the files
 
     def count(self, rows: list[ImportRow]) -> None:

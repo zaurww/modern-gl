@@ -13,4 +13,16 @@ AZ: dict[str, str] = {
     ),
     "+ новый счёт: {name}": "+ yeni hesab: {name}",
     "новых счетов: {n}": "yeni hesablar: {n}",
+    # the form of a new bank account: what it is first
+    "Расчётный счёт": "Hesablaşma hesabı",
+    "Валютный счёт": "Valyuta hesabı",
+    "Бизнес-карта": "Biznes kart",
+    "Счёт фирмы в банке в манатах.": "Şirkətin bankda manatla hesabı.",
+    "Счёт фирмы в банке в долларах, евро… — суммы и в валюте.": (
+        "Şirkətin bankda dollar, avro… ilə hesabı — məbləğlər valyutada da."
+    ),
+    "Карта фирмы: последние 4 цифры и у кого она.": "Şirkətin kartı: son 4 rəqəm və kimdədir.",
+    "Депозитный счёт ƏDV на портале e-taxes — операции загружаются с портала.": (
+        "e-taxes portalında ƏDV depozit hesabı — əməliyyatlar portaldan yüklənir."
+    ),
 }

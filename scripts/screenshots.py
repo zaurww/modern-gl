@@ -844,7 +844,7 @@ def main() -> None:
 
     card_dialog = BankAccountDialog(session, None, win)
     card_dialog.name.setText("Kapital Mastercard")
-    card_dialog.kind.setCurrentIndex(card_dialog.kind.findData("card"))
+    card_dialog.set_kind("card")
     card_dialog.digits.setText("0921")
     card_dialog.show()
     loop = QEventLoop()

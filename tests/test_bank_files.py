@@ -1141,7 +1141,7 @@ def test_no_fee_in_the_file_no_question(qtbot, firm, session, tmp_path):
 
 def test_a_file_of_an_account_not_known_is_offered_a_new_one(qtbot, ledger, session, tmp_path):
     """Every manat account has an IBAN of its own: the file's is another account — a new
-    one is chosen (D-new-bank-accounts-from-files); «— выберите счёт —» still waits."""
+    one is chosen (D245); «— выберите счёт —» still waits."""
     from modern_gl.application.bank.file_accounts import NewFileAccount
     from modern_gl.desktop.bank_page.file_dialog import BankFileDialog
 

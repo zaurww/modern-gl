@@ -254,3 +254,4 @@ docs/decisions`. Новое решение в ветке — `D-new-<slug>.md`, 
 | D242 | Пустой день — не выписка | принято (уточняет D78) | [D242-empty-day-not-statement.md](D242-empty-day-not-statement.md) |
 | D243 | Что сказал банк — факт: сумма строки и её удаление | принято (уточняет D78, D146, D187; удаление — по D106) | [D243-bank-facts.md](D243-bank-facts.md) |
 | D244 | Расход партии идёт за суммой услуги, взятой целиком | принято (уточняет D211) | [D244-charge-follows-line.md](D244-charge-follows-line.md) |
+| D245 | Свои счета приходят из выписок; новый счёт — сначала «что это» | принято (дополняет D146, D241) | [D245-bank-accounts-from-files.md](D245-bank-accounts-from-files.md) |
