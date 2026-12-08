@@ -15,7 +15,7 @@ import pytest
 from modern_gl.application.ledger import Ledger
 from modern_gl.application.workspace import Workspace
 from modern_gl.assistant.companies import Companies
-from modern_gl.desktop.theme.palette import Palette
+from modern_gl.desktop.theme.palette import SYSTEM_PAIR, THEMES, Palette
 from modern_gl.i18n import set_language
 from modern_gl.infrastructure.db import connect
 from modern_gl.web.layout import COLORS, amount, esc
@@ -121,7 +121,10 @@ def test_the_file_is_not_changed_by_reading(folder, site):
 
 
 def test_colors_follow_the_palette():
+    """The browser shows the light theme of «as the system»: «calm»."""
     palette = Palette()
+    for name, value in THEMES[SYSTEM_PAIR[0]][1].items():
+        setattr(palette, name, value)
     assert {name: getattr(palette, name) for name in COLORS} == COLORS
 
 

@@ -13,10 +13,12 @@ from PySide6.QtCore import QSettings, Qt, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QApplication,
+    QFrame,
     QHBoxLayout,
     QInputDialog,
     QMainWindow,
     QStackedWidget,
+    QVBoxLayout,
     QWidget,
 )
 
@@ -61,7 +63,12 @@ class MainWindow(QMainWindow):
         self.sidebar = Sidebar()
         lay.addWidget(self.sidebar)
         self.stack = QStackedWidget()
-        lay.addWidget(self.stack, 1)
+        pages = QFrame()  # one sheet under the pages (the theme draws its edge)
+        pages.setObjectName("pages")
+        sheet = QVBoxLayout(pages)
+        sheet.setContentsMargins(0, 0, 0, 0)
+        sheet.addWidget(self.stack)
+        lay.addWidget(pages, 1)
         self.setCentralWidget(central)
         self.toast = Toast(self)
         self.page_stack = PageStack(self.sidebar, self.stack, self)

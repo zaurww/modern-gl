@@ -965,7 +965,7 @@ def test_theme_switches_at_once_and_keeps_the_company(window):
         assert current_page(window).model.rowCount() == 13
     finally:
         theme.set_theme(theme.DEFAULT_THEME)
-    assert theme.P.canvas == theme.THEMES["calm"][1]["canvas"]
+    assert theme.P.window == theme.THEMES["calm"][1]["window"]
 
 
 def test_system_theme_follows_the_system_light_or_dark(window, monkeypatch):

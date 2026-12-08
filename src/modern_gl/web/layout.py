@@ -9,21 +9,24 @@ from urllib.parse import quote, urlencode
 from modern_gl import i18n
 from modern_gl.i18n import tr
 
-# desktop/theme/palette.py, «things»; importing it would bring Qt (tests/test_web.py compares)
+# desktop/theme/palette.py, «calm» (D-new-calm-theme); importing it would bring Qt
+# (tests/test_web.py compares)
 COLORS = {
-    "window": "#FFFFFF",
-    "sidebar": "#F5F6F8",
-    "sidebar_selection": "#E2E6ED",
-    "hairline": "#E8EAED",
-    "text": "#1D2025",
-    "muted": "#535965",
-    "secondary": "#6B7280",
-    "accent": "#2D6BE4",
-    "green": "#2E9E62",
+    "window": "#EEF0F2",
+    "canvas": "#FFFFFF",
+    "pages_border": "#DEE0E3",
+    "sidebar": "#EEF0F2",
+    "sidebar_selection": "#E2E5E9",
+    "hairline": "#E9EBEE",
+    "text": "#17191C",
+    "muted": "#4F555C",
+    "secondary": "#62686F",
+    "accent": "#047857",
+    "green": "#15803D",
     "amber": "#C98A1B",
-    "red": "#DC4446",
-    "field": "#F1F3F5",
-    "header_text": "#8A919B",
+    "red": "#BD2F2A",
+    "field": "#F3F4F6",
+    "header_text": "#868C93",
 }
 
 CSS = (
@@ -35,19 +38,19 @@ body{margin:0;background:var(--window);color:var(--text);font:14px/1.45 Inter,"S
   system-ui,sans-serif;display:flex;min-height:100vh}
 a{color:inherit;text-decoration:none}
 a:hover{color:var(--accent)}
-nav{width:220px;flex:none;background:var(--sidebar);border-right:1px solid var(--hairline);
-  padding:18px 10px}
+nav{width:220px;flex:none;background:var(--sidebar);padding:18px 10px}
 nav .company{display:block;font-weight:600;padding:6px 10px 16px}
 nav .item{display:block;padding:6px 10px;border-radius:7px;margin:1px 0}
 nav .item.on{background:var(--sidebar-selection)}
 nav .item:hover{color:var(--text);background:var(--sidebar-selection)}
-main{flex:1;min-width:0;padding:28px 36px 48px}
+main{flex:1;min-width:0;padding:28px 36px 48px;margin:8px 8px 8px 0;background:var(--canvas);
+  border:1px solid var(--pages-border);border-radius:10px}
 h1{font-size:24px;line-height:1.25;font-weight:700;margin:0}
 .sub{color:var(--secondary);margin:4px 0 18px}
 form.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
 .bar input,.bar select{font:inherit;color:var(--text);background:var(--field);
   border:1px solid transparent;border-radius:7px;padding:5px 9px}
-.bar input:focus,.bar select:focus{outline:none;background:var(--window);
+.bar input:focus,.bar select:focus{outline:none;background:var(--canvas);
   border-color:var(--accent)}
 .bar .step{padding:5px 11px;border-radius:7px;background:var(--field)}
 .bar .search{min-width:220px}
@@ -73,7 +76,8 @@ tr.total td{font-weight:700;height:28px;border-top:1px solid var(--text)}
 .note{color:var(--secondary);margin-top:12px}
 @media(max-width:720px){body{display:block}nav{width:auto;border-right:0;
   border-bottom:1px solid var(--hairline);padding:10px}nav .item{display:inline-block}
-  nav .company{padding-bottom:6px}main{padding:18px 16px 32px}}
+  nav .company{padding-bottom:6px}main{padding:18px 16px 32px;margin:0;border:0;
+  border-radius:0}}
 """
 )
 

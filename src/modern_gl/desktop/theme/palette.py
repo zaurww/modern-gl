@@ -42,6 +42,11 @@ class Palette:
     sheet_border: str = "transparent"
     sheet_padding: str = "0"  # a sheet keeps its rows off its rounded edge
     sidebar_hover: str = "#ECEEF2"
+    sidebar_border: str = "#E8EAED"  # the line between the sidebar and the pages
+    # the pages on one sheet over the window ("calm"): its border, margin and padding
+    pages_border: str = "transparent"
+    pages_margin: str = "0"
+    pages_padding: str = "0"
     scrollbar: str = "#D5D9DF"
     scrollbar_hover: str = "#BCC2CA"
     on_accent: str = "#FFFFFF"  # text on accent, red buttons and icon squares
@@ -73,16 +78,17 @@ THEMES: dict[str, tuple[str, dict[str, str]]] = {
         N_("Тихая — серый фон, белый лист, зелёный"),
         {
             "window": "#EEF0F2",
-            "canvas": "#EEF0F2",
             "sidebar": "#EEF0F2",
             "sidebar_hover": "#E7E9EC",
             "sidebar_selection": "#E2E5E9",
-            "sheet_border": "#DEE0E3",
-            "sheet_padding": "0 6px",
+            "sidebar_border": "#EEF0F2",
+            "pages_border": "#DEE0E3",
+            "pages_margin": "8px 8px 8px 0",
+            "pages_padding": "4px",
             "subtle": "#F6F7F8",
             "hairline": "#E9EBEE",
-            "field": "#FFFFFF",
-            "field_hover": "#FFFFFF",
+            "field": "#F3F4F6",
+            "field_hover": "#ECEEF1",
             "text": "#17191C",
             "muted": "#4F555C",
             "secondary": "#62686F",

@@ -69,14 +69,19 @@ def _window_css() -> str:
     """The window, tooltips and the sidebar."""
     return f"""
 * {{ outline: 0; }}
-QMainWindow, QWidget#page {{ background: {P.canvas}; }}
+QMainWindow {{ background: {P.window}; }}
+QWidget#page {{ background: {P.canvas}; }}
+QFrame#pages {{
+    background: {P.canvas}; border: 1px solid {P.pages_border}; border-radius: 10px;
+    margin: {P.pages_margin}; padding: {P.pages_padding};
+}}
 QToolTip {{
     background: {P.tooltip}; color: {P.tooltip_text}; border: none; padding: 5px 8px;
     border-radius: 6px;
 }}
 
 /* Sidebar */
-QWidget#sidebar {{ background: {P.sidebar}; border-right: 1px solid {P.hairline}; }}
+QWidget#sidebar {{ background: {P.sidebar}; border-right: 1px solid {P.sidebar_border}; }}
 QListWidget#nav {{ background: transparent; border: none; }}
 QListWidget#nav::item {{
     color: {P.text}; padding: 6px 8px; margin: 1px 10px; border-radius: 7px;
