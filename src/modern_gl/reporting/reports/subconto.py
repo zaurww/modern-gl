@@ -29,16 +29,26 @@ Key = tuple[int | str | None, ...]
 Sums = dict[Key, list[int]]
 
 
-def _name_subconto(
-    conn: Connection, company_id: int, by_value: dict[int, Sums]
+def name_subconto(
+    conn: Connection,
+    company_id: int,
+    by_value: dict[int, Sums],
+    accounts: dict[int, Row],
+    in_currency: dict[int, dict[Key, dict[str, int]]],
 ) -> dict[int, list[SubcontoRow]]:
-    """The subconto rows of each account in tree order (a counterparty, its contracts)."""
+    """The subconto rows of each account in tree order (a counterparty, its contracts), as
+    ОСВ по субконто has them: the closing in each currency, a balance on the wrong side
+    flagged."""
     ids = {v for sums in by_value.values() for path in sums for v in path}
-    names = _value_names(conn, company_id, ids)
-    return {
-        account_id: _subconto_tree(sums, {}, names, max(map(len, sums), default=0))
-        for account_id, sums in by_value.items()
-    }
+    names = value_names(conn, company_id, ids)
+    result = {}
+    for account_id, sums in by_value.items():
+        rows = _subconto_tree(
+            sums, in_currency.get(account_id, {}), names, max(map(len, sums), default=0)
+        )
+        _flag_sides(rows, accounts[account_id])
+        result[account_id] = rows
+    return result
 
 
 def subconto_balance(  # noqa: PLR0913 the report's settings, as the other reports take them
@@ -103,7 +113,7 @@ def subconto_balance(  # noqa: PLR0913 the report's settings, as the other repor
     ).fetchall()
     sums: Sums = defaultdict(lambda: [0, 0, 0])
     for r in raw:
-        _add_up(sums, tuple(r[f"sc{n}"] for n in range(depth)), r)
+        add_up(sums, tuple(r[f"sc{n}"] for n in range(depth)), r)
     in_currency = _subconto_currency(conn, params, positions, invoices)
     counted = sorted(set(json.loads(params["accounts"])) & counted_accounts(conn, company_id))
     quantities = (
@@ -113,7 +123,7 @@ def subconto_balance(  # noqa: PLR0913 the report's settings, as the other repor
     )
     for path in quantities:
         sums[path]  # a row that has only a quantity left is shown too
-    names = _value_names(conn, company_id, {v for path in sums for v in path})
+    names = value_names(conn, company_id, {v for path in sums for v in path})
     rows = _subconto_tree(sums, in_currency, names, depth, quantities)
     if counted:
         for row in rows:
@@ -131,7 +141,7 @@ def _flag_sides(rows: list[SubcontoRow], acc: Row) -> None:
         row.closing_wrong = wrong_side(*check, row.closing_dt - row.closing_ct)
 
 
-def _add_up(sums: Sums, path: Key, r: Row) -> None:
+def add_up(sums: Sums, path: Key, r: Row) -> None:
     for k in range(1, len(path) + 1):  # the row itself and every row above it
         total = sums[path[:k]]
         total[0] += r["opening"]
@@ -148,7 +158,7 @@ def _sides(side: str, positions: tuple[int, ...], invoices: bool = False) -> str
     return ", ".join(columns)
 
 
-def _value_names(
+def value_names(
     conn: Connection, company_id: int, ids: set[int | str | None]
 ) -> dict[int | None, str]:
     return {

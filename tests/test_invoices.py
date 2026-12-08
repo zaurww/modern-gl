@@ -15,7 +15,7 @@ from modern_gl.domain.currency import parse_rate
 from modern_gl.domain.errors import ValidationError
 from modern_gl.domain.invoice import normalize_invoice
 from modern_gl.reporting.invoices import invoice_report
-from modern_gl.reporting.reports import account_card, subconto_balance
+from modern_gl.reporting.reports import account_card, subconto_balance, trial_balance
 from tests.helpers.qt import running_app
 
 
@@ -198,6 +198,12 @@ def test_subconto_balance_in_each_currency(firm):
     (row,) = [r for r in subconto_balance(conn, cid, "60", "2026-03-01", "2026-03-31")]
     assert row.closing_ct == 270_000
     assert row.currency_closing == {"USD": -100_000, "EUR": -50_000}
+    # the ОСВ «развернуть по субконто» (D110): Acme and its contract «Общий» the same
+    osv = trial_balance(conn, cid, "2026-03-01", "2026-03-31")
+    assert [(r.name, r.currency_closing) for r in osv.subconto[acc["60"]]] == [
+        ("Acme", {"USD": -100_000, "EUR": -50_000}),
+        ("Общий", {"USD": -100_000, "EUR": -50_000}),
+    ]
 
 
 def test_grid_column_only_on_settlement_and_vat_lines(firm, qtbot):

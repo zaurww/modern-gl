@@ -27,7 +27,7 @@ from modern_gl.reporting.report_common import (
     _accounts,
     _subtree,
 )
-from modern_gl.reporting.reports.subconto import _value_names
+from modern_gl.reporting.reports.subconto import value_names
 
 # a kind of a split: a subconto position, the corresponding accounts, the months
 SUBCONTO_KINDS = ("sc1", "sc2", "sc3")
@@ -174,7 +174,7 @@ def _names(
         }
     if by == MONTH:
         return {}
-    values = _value_names(conn, company_id, {r["value"] for r in raw})
+    values = value_names(conn, company_id, {r["value"] for r in raw})
     return {v: ("", name) for v, name in values.items()}
 
 
