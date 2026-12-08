@@ -139,3 +139,31 @@ def test_the_page_shows_what_the_month_owes(invoice_firm, qtbot):
     page.period.set_period(date(2026, 2, 1), date(2026, 2, 28))
     page.refresh()
     assert model.rows == [] and page.stack.currentWidget() is page.empty
+
+
+def test_two_elements_of_one_firm_are_one_buyer(invoice_firm):
+    """«Бета» and «Бета (2)» have one VÖEN: one firm. 10.03: an advance of 100 from «Бета»
+    — 18% of it, 18 owed. 12.03: the 100 goes back to «Бета (2)» — the firm's advance is 0,
+    owed 0: −18. Together nothing is owed (not 18 on one element and 0 on the other)."""
+    conn, ledger, cid, acc, v = invoice_firm
+    kind = ledger.subconto_kind_id(cid, "counterparty")
+    second = ledger.add_subconto_value(cid, kind, "Бета (2)")
+    ledger.set_subconto_value_tax(cid, v["Бета"], "9900000001")
+    ledger.set_subconto_value_tax(cid, second, "9900000001")
+    bank = (v["Kapital"],)
+    post(
+        ledger,
+        cid,
+        "2026-03-10",
+        PostingInput(acc["51"], acc["62"], "100", bank, (v["Бета"], v["Общий"])),
+    )
+    post(
+        ledger,
+        cid,
+        "2026-03-12",
+        PostingInput(acc["62"], acc["51"], "100", (second, v["Общий"]), bank),
+    )
+    advances = [f for f in sale_facts(conn, cid, "2026-03-31") if f.invoice is None]
+    assert len(advances) == 1
+    events = [(e.day, e.amount) for e in liability_events(advances[0])]
+    assert events == [("2026-03-10", 1_800), ("2026-03-12", -1_800)]

@@ -17,6 +17,7 @@ from datetime import date
 
 from modern_gl.application.book_invoices import book_invoices
 from modern_gl.application.books import COMMON
+from modern_gl.application.invoices import firm_of
 from modern_gl.application.vat.facts import InvoiceFacts, Payment, numbered_facts
 from modern_gl.application.vat.sales import party_money
 from modern_gl.domain.dates import iso_date
@@ -53,13 +54,18 @@ def _lay_out(
     `date_to`, oldest first: the value fills what is left of the value, the ƏDV what is
     left of the ƏDV; what is left over waits for the next e-qaimə."""
     money = party_money(conn, company_id, date_to, outgoing=False, layers=layers)
-    free = {m.counterparty_id: m.receipts for m in money if m.invoice is None}
+    firms = firm_of(conn, company_id)  # one firm, however many elements of its VÖEN
+    free = {
+        firms.get(m.counterparty_id, m.counterparty_id) if m.counterparty_id else None: m.receipts
+        for m in money
+        if m.invoice is None
+    }
     if not free:
         return
     named = {m.invoice: m.receipts for m in money if m.invoice is not None}
     dues: dict[int | None, list[_Due]] = defaultdict(list)
     for number, invoice in book_invoices(conn, company_id, outgoing=False, layers=layers).items():
-        who = invoice.parties[0] if invoice.parties else None
+        who = firms.get(invoice.parties[0], invoice.parties[0]) if invoice.parties else None
         if who not in free or invoice.doc_date > iso_date(date_to):
             continue
         facts = found.get(("", number))

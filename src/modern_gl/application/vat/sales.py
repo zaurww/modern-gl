@@ -15,6 +15,7 @@ from datetime import date
 from modern_gl.application.book_invoices import book_invoices
 from modern_gl.application.books import COMMON, book_params, docs_cte
 from modern_gl.application.invoice_rules import InvoiceAccount, invoice_accounts
+from modern_gl.application.invoices import firm_of
 from modern_gl.application.vat.facts import Payment
 from modern_gl.domain.accounts import ADVANCE_PAID, ADVANCE_RECEIVED
 from modern_gl.domain.dates import iso_date
@@ -73,6 +74,7 @@ def party_money(
     if not money:
         return []
     found: dict[tuple, SaleFacts] = {}
+    firms = firm_of(conn, company_id)  # money without a number: by firm, as the bank sees it
     # only money against the counterparty's account, no customs declaration (`_count`)
     marks = ", ".join(str(i) for i in parties)
     cash = ", ".join(str(i) for i in money)
@@ -91,7 +93,7 @@ def party_money(
         """,
         params,
     ):
-        _count(found, p, accounts, types, 1 if outgoing else -1)
+        _count(found, p, accounts, types, 1 if outgoing else -1, firms)
     return list(found.values())
 
 
@@ -101,6 +103,7 @@ def _count(
     accounts: dict[int, InvoiceAccount],
     types: frozenset[str],
     way: int,
+    firms: dict[int, int],
 ) -> None:
     """Money against the counterparty's account: received from a buyer (`way` 1) or paid
     to a supplier (-1); the other way — a refund."""
@@ -115,7 +118,7 @@ def _count(
         return
     who = p[f"{prefix}_sc{buyer.partner_at}"] if buyer.partner_at else None
     number = p["invoice"]
-    key = (who if number is None else None, number)
+    key = (firms.get(who, who) if number is None and who is not None else None, number)
     facts = found.setdefault(key, SaleFacts(who, number))
     if facts.counterparty_id is None:
         facts.counterparty_id = who

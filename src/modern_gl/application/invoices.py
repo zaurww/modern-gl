@@ -292,6 +292,22 @@ def same_firm(conn: Connection, company_id: int, counterparty_id: int) -> tuple[
     return {counterparty_id, *(r["id"] for r in same)}, row["tin"]
 
 
+def firm_of(conn: Connection, company_id: int) -> dict[int, int]:
+    """Counterparty -> the first element with its VÖEN: one firm, however many elements
+    (`same_firm` for all at once). A counterparty without a VÖEN is not in it."""
+    first: dict[str, int] = {}
+    found: dict[int, int] = {}
+    for r in conn.execute(
+        "SELECT v.id, v.tax_id FROM subconto_values v "
+        "JOIN subconto_kinds k ON k.company_id = v.company_id AND k.id = v.kind_id "
+        "AND k.code = 'counterparty' "
+        "WHERE v.company_id = ? AND v.tax_id IS NOT NULL AND v.tax_id <> '' ORDER BY v.id",
+        (company_id,),
+    ):
+        found[r["id"]] = first.setdefault(r["tax_id"], r["id"])
+    return found
+
+
 def _trade_drafts(
     conn: Connection, company_id: int, on_date: str, payable: bool, parties: set[int]
 ) -> list[tuple[str, str, int, int, bool, str]]:

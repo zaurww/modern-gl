@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from modern_gl.application.book_invoices import BookInvoice, book_invoices
+from modern_gl.application.invoices import firm_of
 from modern_gl.application.vat import (
     SaleFacts,
     liability_events,
@@ -107,7 +108,8 @@ class VatReceipts:
 
 
 class Parties(dict[int | None, PartyRow]):
-    """The rows by counterparty, named from the company's subconto."""
+    """The rows by counterparty, named from the company's subconto; the elements of one
+    VÖEN are one firm — one row, as the bank and the ƏDV credit see them."""
 
     def __init__(self, conn: Connection, company_id: int) -> None:
         super().__init__()
@@ -117,8 +119,10 @@ class Parties(dict[int | None, PartyRow]):
                 "SELECT id, name FROM subconto_values WHERE company_id = ?", (company_id,)
             )
         }
+        self.firms = firm_of(conn, company_id)
 
     def of(self, who: int | None) -> PartyRow:
+        who = self.firms.get(who, who) if who is not None else None
         if who not in self:
             self[who] = PartyRow(counterparty_id=who, name=self.names.get(who or 0, ""))
         return self[who]

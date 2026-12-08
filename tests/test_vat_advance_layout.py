@@ -80,3 +80,25 @@ def test_money_back_is_no_payment(invoice_firm):
     free(ledger, cid, acc, v, "2026-06-03", "-100")
     buy(ledger, cid, acc, v, "2026-06-10", "100", "18", "MR")
     assert events(conn, cid, "MR") == []
+
+
+def test_two_elements_of_one_firm_are_one_supplier(invoice_firm):
+    """The directory has Альфа twice — «Альфа» and «Альфа (2)», one VÖEN 1234567890: one
+    firm, as the bank and the unpaid list see it. 10.03: 100 from the bank and 18 from the
+    deposit to «Альфа», no number. 20.03: MT01 100 + 18 on «Альфа (2)» — the money pays
+    it: the 18 is credited on 20.03."""
+    conn, ledger, cid, acc, v = invoice_firm
+    kind = ledger.subconto_kind_id(cid, "counterparty")
+    second = ledger.add_subconto_value(cid, kind, "Альфа (2)")
+    ledger.set_subconto_value_tax(cid, second, "1234567890")
+    free(ledger, cid, acc, v, "2026-03-10", "100")
+    free(ledger, cid, acc, v, "2026-03-10", "18", source="54")
+    them = (second, v["Общий"])
+    post(
+        ledger,
+        cid,
+        "2026-03-20",
+        PostingInput(acc["26"], acc["60"], "100", (v["Аренда"],), them, invoice="MT01"),
+        PostingInput(acc["19"], acc["60"], "18", (second,), them, invoice="MT01"),
+    )
+    assert events(conn, cid, "MT01") == [("2026-03-20", 1_800)]

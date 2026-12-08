@@ -20,6 +20,7 @@ from modern_gl.application.invoices import (
     UNPAID,
     InvoiceRow,
     OpenInvoice,
+    firm_of,
     gathered_invoices,
     open_invoices,
     same_firm,
@@ -118,20 +119,6 @@ def free_money(
     return max(way * row["money"], 0), max(way * row["vat"], 0)
 
 
-def _firms(conn: Connection, company_id: int) -> dict[int, int]:
-    """Counterparty -> the first element with its VÖEN: one firm, however many elements."""
-    first: dict[str, int] = {}
-    found: dict[int, int] = {}
-    for r in conn.execute(
-        "SELECT v.id, v.tax_id FROM subconto_values v "
-        "JOIN subconto_kinds k ON k.id = v.kind_id AND k.code = 'counterparty' "
-        "WHERE v.company_id = ? AND v.tax_id IS NOT NULL ORDER BY v.id",
-        (company_id,),
-    ):
-        found[r["id"]] = first.setdefault(r["tax_id"], r["id"])
-    return found
-
-
 def _free_by_firm(
     conn: Connection, company_id: int, payable: bool, params: dict, firms: dict[int, int]
 ) -> dict[int, int]:
@@ -168,7 +155,7 @@ def mark_free_money(
     ]
     if not unpaid:
         return
-    firms = _firms(conn, company_id)
+    firms = firm_of(conn, company_id)
     free = {way: _free_by_firm(conn, company_id, way, params, firms) for way in (True, False)}
     taken: dict[str, int] = {}
     for row in sorted(unpaid, key=lambda r: (r.doc_date, r.invoice)):
