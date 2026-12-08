@@ -4,20 +4,25 @@ e-qaimə that came later, oldest first — Dt 60.1 [e-qaimə] / Ct 60.2 (a suppl
 
 from __future__ import annotations
 
+from datetime import date
+
 from PySide6.QtWidgets import QDialog, QFormLayout, QHBoxLayout, QLabel, QVBoxLayout
 
 from modern_gl.application.bank import AdvanceOffset
 from modern_gl.desktop.bank_operation_page.common import counterparty_kind
+from modern_gl.desktop.date_field import date_edit, edited_date
 from modern_gl.desktop.pick import PickBox
 from modern_gl.desktop.session import Session
 from modern_gl.desktop.theme import fonts
-from modern_gl.desktop.widgets import button, ru_date
+from modern_gl.desktop.widgets import button
 from modern_gl.domain.errors import LedgerError
 from modern_gl.domain.money import format_minor
 from modern_gl.i18n import tr
 
 
 class AdvanceOffsetDialog(QDialog):
+    """The day comes from the open statement (or the working date) and can be changed."""
+
     def __init__(self, session: Session, day: str, parent=None) -> None:
         super().__init__(parent)
         self.s, self.day = session, day
@@ -27,16 +32,20 @@ class AdvanceOffsetDialog(QDialog):
         root = QVBoxLayout(self)
         root.setContentsMargins(28, 24, 28, 20)
         root.setSpacing(14)
-        title = QLabel(tr("Зачесть авансы на {day}", day=ru_date(day)))
+        title = QLabel(tr("Зачесть авансы"))
         title.setFont(fonts().heading)
         root.addWidget(title)
         form = QFormLayout()
+        self.date = date_edit(date.fromisoformat(day))
+        self.date.dateChanged.connect(lambda _: self._date_changed())
+        form.addRow(tr("Дата"), self.date)
         self.counterparty = PickBox(tr("Название или VÖEN"))
         kind = counterparty_kind(session)
         for v in session.catalog.values(kind) if kind is not None else []:
             self.counterparty.addItem(v.label, v.id, v.name)
         self.counterparty.activated.connect(lambda _: self.plan())
         form.addRow(tr("Контрагент"), self.counterparty)
+        self.counterparty.setFocus()  # the date is usually right as it came
         root.addLayout(form)
         self.summary = QLabel()
         self.summary.setWordWrap(True)
@@ -50,6 +59,10 @@ class AdvanceOffsetDialog(QDialog):
         row.addWidget(cancel)
         row.addWidget(self.ok)
         root.addLayout(row)
+
+    def _date_changed(self) -> None:
+        self.day = edited_date(self.date).isoformat()
+        self.plan()
 
     def plan(self) -> None:
         """Each advance of the counterparty against its unpaid e-qaimə, oldest first."""
@@ -76,6 +89,7 @@ class AdvanceOffsetDialog(QDialog):
         return "\n".join([head, *rows])
 
     def offset(self) -> None:
+        self.day = edited_date(self.date).isoformat()  # typed without Enter counts too
         try:
             self.s.ledger.bank.offset_all_advances(
                 self.s.company_id, self.day, self.counterparty.currentData()

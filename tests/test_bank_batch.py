@@ -190,3 +190,36 @@ def test_one_ticked_draft_is_posted_alone(qtbot, bank, drafts):
     assert page.model.ticked == set() and page.post_button.isHidden()
     page.go(ACCOUNTS)
     assert page.model.tick_key is None
+
+
+def test_the_marked_posted_lines_go_back_to_drafts_and_undo(qtbot, bank, drafts):
+    """«Вернуть отмеченные в черновики»: A and B posted, then all the lines ticked — the
+    three posted bank operations (the earlier 50.00, A, B) are drafts again, the opening
+    document is not a bank operation and stays: 10 000.00 on the account. «Undo» posts
+    them again: 10 000.00 − 50.00 − 100.00 − 250.00 = 9 600.00."""
+    _before, a, b, _c = drafts
+    bank.ledger.bank.post_bank_operations(bank.company_id, [a, b])
+    told: list[str] = []
+    undo = []
+    bank.notify = told.append
+    bank.notify_undo = lambda text, back: (told.append(text), undo.append(back))
+    page = lines_page(qtbot, bank)
+    assert statuses(page) == ["posted"] * 4 + ["draft"]
+    assert tr("Вернуть отмеченные в черновики") in [i[0] for i in page.more_items() if i]
+    page.model.tick_all(True)
+    page.unpost_selected()
+    assert told == [tr("Возвращено в черновики: {n}", n=3)]
+    assert statuses(page) == ["posted"] + ["draft"] * 4
+    assert balance(bank) == 1_000_000
+    assert page.model.ticked == set()
+    undo[0]()
+    assert statuses(page) == ["posted"] * 4 + ["draft"]
+    assert balance(bank) == 960_000
+
+
+def test_nothing_posted_marked_says_so(qtbot, bank, drafts):
+    told: list[str] = []
+    bank.notify = told.append
+    page = lines_page(qtbot, bank)
+    page.unpost_selected()
+    assert told == [tr("Отметьте проведённые банковские операции галочкой")]

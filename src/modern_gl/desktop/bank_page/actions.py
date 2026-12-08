@@ -31,7 +31,7 @@ from modern_gl.desktop.bank_page.entry import ONE, TWO
 from modern_gl.desktop.bank_page.file_dialog import BankFileDialog
 from modern_gl.desktop.bank_page.offset_dialog import AdvanceOffsetDialog
 from modern_gl.desktop.bank_page.portal import DepositDialog
-from modern_gl.desktop.bank_page.removal_actions import RemovalActions
+from modern_gl.desktop.bank_page.removal_actions import RemovalActions, reasons
 from modern_gl.desktop.bank_page.settings import BankSettingsDialog
 from modern_gl.desktop.cbar_rates import MAX_DAYS, days_to_load, load_rates
 from modern_gl.desktop.preferences import BANK_AMOUNTS, prefs
@@ -50,11 +50,6 @@ def next_workday(day: str) -> str:
     while d.weekday() >= 5:
         d += timedelta(days=1)
     return d.isoformat()
-
-
-def reasons(result: BulkPosted) -> str:
-    """«№163: строка 1: не указан счёт» — a line for each operation left as it was."""
-    return "\n".join(f"№{number}: {why}" for number, why in result.failed)
 
 
 def edit_bank_account(session: Session, account: BankAccount, parent: QWidget) -> bool:
@@ -132,6 +127,7 @@ class BankActions(RemovalActions):
             items.append((tr("Выписка за период…"), self.new_period))
         if self.lines_shown():
             items.append((tr("Провести отмеченные"), self.post_selected))
+            items.append((tr("Вернуть отмеченные в черновики"), self.unpost_selected))
             items.append((tr("Перенести отмеченные на другой счёт…"), self.move_selected))
             items.append((tr("Сменить счёт у отмеченных…"), self.change_account_selected))
             items.append((tr("Удалить отмеченные  Del"), self.delete_selected))

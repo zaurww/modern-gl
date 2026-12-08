@@ -30,7 +30,6 @@ AZ: dict[str, str] = {
     "Бизнес-карты": "Biznes kartlar",
     "{account}: аванс {amount}": "{account}: avans {amount}",
     "Зачесть авансы": "Avansları əvəzləşdir",
-    "Зачесть авансы на {day}": "{day} tarixinə avansların əvəzləşdirilməsi",
     "Зачесть": "Əvəzləşdir",
     "Авансов к зачёту нет.": "Əvəzləşdiriləcək avans yoxdur.",
     "неоплаченных e-qaimə нет": "ödənilməmiş e-qaimə yoxdur",
