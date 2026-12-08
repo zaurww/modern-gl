@@ -106,6 +106,30 @@ def test_purchases_and_sales_are_separate_pages(shop, conn, qtbot):
     assert new.args == [SALE]
 
 
+def test_trade_page_search_filters_what_was_read(shop, conn, qtbot, monkeypatch):
+    """Typed into the search (or the status chosen), the list read once is filtered: the
+    file is not read again per key."""
+    from modern_gl.desktop import trade_page
+
+    _purchase, sale, draft = fill(shop)
+    session = Session(conn, shop.ledger, shop.company_id, "Mağaza", Catalog(conn, shop.company_id))
+    sales = TradePage(session, SALE)
+    qtbot.addWidget(sales)
+    reads: list[int] = []
+    real = trade_page.trade_documents
+    monkeypatch.setattr(
+        trade_page, "trade_documents", lambda *a, **k: reads.append(1) or real(*a, **k)
+    )
+    for text in ("M", "MT", "MT26", "MT2601001"):
+        sales.search.setText(text)
+    assert [r.id for r in sales.model.rows] == [sale]
+    sales.search.setText("")
+    assert [r.id for r in sales.model.rows] == [sale, draft]
+    assert reads == []
+    sales.refresh()  # read again when asked
+    assert reads == [1]
+
+
 def test_trade_page_keeps_the_cursor_on_refresh(shop, conn, qtbot):
     """Checked one by one: back from a document the list is read again — the cursor stays
     on it, so Down goes to the next one."""

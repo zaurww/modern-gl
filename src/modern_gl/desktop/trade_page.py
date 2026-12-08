@@ -4,6 +4,7 @@ an item still move stock."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 
@@ -39,6 +40,7 @@ from modern_gl.domain.dates import ru_date
 from modern_gl.domain.errors import LedgerError
 from modern_gl.domain.money import format_minor
 from modern_gl.i18n import N_, tr, word_filter
+from modern_gl.infrastructure.db import Connection
 from modern_gl.reporting.trade import (
     PURCHASE,
     RETURNS_OF,
@@ -91,6 +93,7 @@ KINDS = {
 
 class TradePage(ReportPage):
     has_book = False  # documents of the module, not of a book
+    _read: list[TradeDocument] | None = None  # the period's documents, before the filters
     open_inventory_document = Signal(int)
     new_inventory_document = Signal(str)
     imported = Signal()  # drafts created from the portal or posted: the other section too
@@ -111,10 +114,10 @@ class TradePage(ReportPage):
         self.search.setToolTip(
             tr("Несколько слов — строки со всеми сразу; «-AA» — без строк с «AA». Esc очищает")
         )
-        self.search.textChanged.connect(lambda _text: self.refresh())
+        self.search.textChanged.connect(lambda _text: self._filter())
         self.header.add_action(self.search)
         self.status_filter = StatusFilter()
-        self.status_filter.changed.connect(self.refresh)
+        self.status_filter.changed.connect(self._filter)
         self.header.add_action(self.status_filter)
         # drafts of one supplier are booked alike: filter them, post them at once (D73)
         self.post_button = button("", "flat")
@@ -175,10 +178,28 @@ class TradePage(ReportPage):
     def title(self) -> str:
         return tr(self.kind.title)
 
-    def build(self) -> None:
+    def job(self) -> Callable[[Connection], list[TradeDocument]]:
         period = (self.params.date_from.isoformat(), self.params.date_to.isoformat())
-        rows = trade_documents(self.s.conn, self.s.company_id, self.kind.doc_type, period=period)
-        rows = [r for r in rows if self.status_filter.keeps(r.status)]
+        cid, doc_type = self.s.company_id, self.kind.doc_type
+        return lambda conn: trade_documents(conn, cid, doc_type, period=period)
+
+    def fetch(self, conn: Connection) -> list[TradeDocument]:
+        return self.job()(conn)
+
+    def _filter(self) -> None:
+        """The search or the status changed: what was read is filtered, not read again
+        (a key typed must not wait for the file)."""
+        if self._read is None:
+            self.refresh()
+            return
+        self.present(self._read)
+        filtering = self.search.text().strip() or self.status_filter.wanted
+        self.stack.setCurrentWidget(self.table if self.model.rows or filtering else self.empty)
+        self.table.layout_columns()
+
+    def present(self, data: list[TradeDocument]) -> None:
+        self._read = data
+        rows = [r for r in data if self.status_filter.keeps(r.status)]
         if self.search.text().strip():  # «qaralama» / «черновик» — the drafts only
             keep = word_filter(self.search.text())
             rows = [
