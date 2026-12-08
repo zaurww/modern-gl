@@ -8,9 +8,15 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
-from modern_gl.application.attention import POST_DRAFTS, Attention, attention_sources
+from modern_gl.application.attention import LOAD_RATES, POST_DRAFTS, Attention, attention_sources
 from modern_gl.application.books import COMMON
-from modern_gl.application.currencies import Rate, latest_rates, list_currencies, rate_on
+from modern_gl.application.currencies import (
+    Rate,
+    days_needing_rates,
+    latest_rates,
+    list_currencies,
+    rate_on,
+)
 from modern_gl.application.queries import journal_drafts
 from modern_gl.domain.dates import iso_date
 from modern_gl.i18n import sort_key, tr
@@ -19,10 +25,10 @@ from modern_gl.reporting.report_common import _DOCS_CTE
 
 
 def attention(conn: Connection, company_id: int, day: str) -> list[Attention]:
-    """What waits on the day: the journal's drafts, then each module's rows; only rows
-    with something in them."""
+    """What waits on the day: the journal's drafts, the rates missing, then each
+    module's rows; only rows with something in them."""
     day = iso_date(day)
-    rows = [_journal_drafts(conn, company_id, day)]
+    rows = [_journal_drafts(conn, company_id, day), _missing_rates(conn, company_id, day)]
     for source in attention_sources():
         rows += source(conn, company_id, day)
     return [r for r in rows if r.count]
@@ -31,6 +37,13 @@ def attention(conn: Connection, company_id: int, day: str) -> list[Attention]:
 def _journal_drafts(conn: Connection, company_id: int, day: str) -> Attention:
     count = len(journal_drafts(conn, company_id, day))
     return Attention(tr("Черновики в журнале"), count, ("journal",), action=POST_DRAFTS)
+
+
+def _missing_rates(conn: Connection, company_id: int, day: str) -> Attention:
+    """Days of operations in a currency without the Central Bank's rate of the day."""
+    count = len(days_needing_rates(conn, company_id, day))
+    text = tr("Нет курса ЦБА на дни операций в валюте")
+    return Attention(text, count, ("currencies",), action=LOAD_RATES)
 
 
 # ---- money -----------------------------------------------------------------------------

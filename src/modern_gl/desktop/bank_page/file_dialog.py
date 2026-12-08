@@ -22,6 +22,7 @@ from modern_gl.application.bank.imported import DRAFT, KNOWN, POSTED, SKIPPED, I
 from modern_gl.application.bank.statement import place_balance
 from modern_gl.application.invoices import eqaime_known
 from modern_gl.desktop.bank_page.fee_account import FeeAccountChoice
+from modern_gl.desktop.bank_page.file_openings import FileOpeningsOffer
 from modern_gl.desktop.bank_page.file_rates import FileRates
 from modern_gl.desktop.bank_page.import_rows import ImportRows
 from modern_gl.desktop.import_window import ImportWindow, say
@@ -81,6 +82,10 @@ class BankFileDialog(ImportWindow):
         self.balances = QLabel()
         self.balances.setWordWrap(True)
         self.root.addWidget(self.balances)
+        self.openings_note = QLabel()
+        self.openings_note.setWordWrap(True)
+        self.openings_note.hide()
+        self.root.addWidget(self.openings_note)
         self.rates = FileRates(
             session,
             self.files,
@@ -93,6 +98,12 @@ class BankFileDialog(ImportWindow):
             tr("Создать черновики"), lambda: self.write(post=False), right=True
         )
         self.post_button = self.primary(tr("Провести"), lambda: self.write(post=True))
+        self.openings = FileOpeningsOffer(
+            session,
+            self.openings_note,
+            self.quiet(tr("Взять начальные остатки"), lambda: None),
+            self._show_balances,
+        )
         self.add_footer()
         self.preview()
 
@@ -218,6 +229,7 @@ class BankFileDialog(ImportWindow):
         self.drafts_button.setVisible(False)
         self.close_button.setText(tr("Готово"))
         self._show_balances()
+        self.openings.show(self.files, done.accounts)  # a start of the books to take
 
     def _show_balances(self) -> None:
         """Each account: the bank's balance at the file's end beside the books' — before

@@ -4,15 +4,22 @@ end by the bank. Neither changes a posting: lines are read from postings."""
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from modern_gl.application.bank.accounts import CHOSEN_KINDS
+from modern_gl.application.bank.file_openings import FileOpening, FileOpenings, posting_input
 from modern_gl.application.bank.places import BankPlace, bank_places
+from modern_gl.application.currencies import no_rate_text, rate_on
 from modern_gl.application.ledger.base import account_label
+from modern_gl.application.ledger.inputs import PostingInput
 from modern_gl.application.ledger.module import ModuleBase
-from modern_gl.domain.dates import iso_date
+from modern_gl.application.ledger.opening import opening_posting
+from modern_gl.application.queries import load_document, opening_document
+from modern_gl.domain.currency import to_base
+from modern_gl.domain.dates import iso_date, ru_date
 from modern_gl.domain.errors import ValidationError
-from modern_gl.i18n import tr
+from modern_gl.i18n import tr, trd
 from modern_gl.infrastructure.db import insert, transaction
 
 if TYPE_CHECKING:
@@ -76,6 +83,54 @@ class BankStatementCommands(ModuleBase):
             )
         key = (new.account_id, value_id)
         return next(p for p in bank_places(self.conn, company_id) if p.key == key)
+
+    def take_file_openings(self, company_id: int, openings: FileOpenings) -> int:
+        """The statements' balances into the opening balances (D247): each
+        account's line «Дт account / Кт 00» (a debt the other way) replaces the one it had;
+        a currency at the rate of the day before the start. A new document is posted — the
+        bank's balances are facts; a draft stays a draft. -> the document."""
+        day = openings.day_before
+        with transaction(self.conn):
+            control = self.ledger.opening_account(company_id)
+            marker = opening_document(self.conn, company_id)
+            taken = {line.place.key for line in openings.lines}
+            kept: list[PostingInput] = []
+            if marker is not None:
+                for p in load_document(self.conn, company_id, marker.document_id).postings:
+                    own = p.credit_subconto if p.debit_account_id == control else p.debit_subconto
+                    side = (
+                        p.credit_account_id if p.debit_account_id == control else p.debit_account_id
+                    )
+                    if (side, own[0]) not in taken:
+                        kept.append(posting_input(p))
+            lines = [self._opening_line(company_id, line, control, day) for line in openings.lines]
+            return self.ledger.save_opening_balances(
+                company_id,
+                openings.start,
+                kept + lines,
+                post=marker is None or marker.status == "posted",
+                memo=trd("Начальные остатки на {date}", date=ru_date(openings.start)),
+            )
+
+    def _opening_line(
+        self, company_id: int, line: FileOpening, control: int, day: str
+    ) -> PostingInput:
+        place, amount = line.place, abs(line.amount)
+        manat, currency_amount = amount, None
+        if place.currency_id is not None:
+            rate = rate_on(self.conn, company_id, place.currency_id, day)
+            if rate is None or rate.rate_date != day:
+                raise ValidationError(no_rate_text(place.currency, day))
+            manat, currency_amount = to_base(amount, rate.per_unit), Decimal(amount).scaleb(-2)
+        typed = PostingInput(
+            place.account_id,
+            control,
+            Decimal(manat).scaleb(-2),
+            place.subconto,
+            currency_id=place.currency_id,
+            currency_amount=currency_amount,
+        )
+        return opening_posting(typed, on_credit=line.amount < 0)
 
     def set_bank_account(  # noqa: PLR0913 the bank account form's fields, keyword-only
         self,
