@@ -25,6 +25,13 @@ from modern_gl.infrastructure.db import close, latest_version, schema_version
 FIXTURES = Path(__file__).parent / "fixtures" / "upgrade"
 SCRIPT = Path(__file__).parent.parent / "scripts" / "upgrade_fixture.py"
 
+# A module whose rule of posting was corrected at a schema: its documents in an older file
+# may be built anew differently (D101: the books follow the documents), but a second
+# build changes nothing. Module → first schema of the corrected rule.
+RULE_CORRECTED = {
+    "inventory": 75,  # late landed costs follow the batch on its warehouse (D-new-batch-queue-by-warehouse)
+}
+
 
 def _fixture_script():
     spec = importlib.util.spec_from_file_location("upgrade_fixture", SCRIPT)
@@ -79,11 +86,13 @@ def test_the_numbers_are_those_of_the_older_program(updated):
 def test_every_module_builds_the_postings_it_holds(updated):
     """The documents of the modules survived the update: built anew from the first day,
     they give exactly the postings in the file."""
-    _ws, _path, conn, company_id, _stored = updated
+    _ws, _path, conn, company_id, stored = updated
     ledger = Ledger(conn)
     ledger.set_closed_through(company_id, None)
     # the interface is Russian, the file's texts Azerbaijani: written in its language (D152;
     # set on opening — again here, as each test starts without it)
     assert open_in(conn, company_id, write=False) == "az"
     for name, module in module_rebuilders(ledger).items():
+        if stored["schema"] < RULE_CORRECTED.get(name, 0):
+            module.rebuild_postings(company_id, "2026-01-01")
         assert module.rebuild_postings(company_id, "2026-01-01") == [], name
