@@ -1139,24 +1139,42 @@ def test_no_fee_in_the_file_no_question(qtbot, firm, session, tmp_path):
     assert dialog.fee_account.isHidden()
 
 
-def test_a_file_of_an_account_not_known_is_offered_a_new_one(qtbot, ledger, session, tmp_path):
-    """Every manat account has an IBAN of its own: the file's is another account — a new
-    one is chosen (D245); «— выберите счёт —» still waits."""
-    from modern_gl.application.bank.file_accounts import NewFileAccount
+def test_a_file_of_an_account_not_known_waits_for_the_choice(
+    qtbot, ledger, firm, session, tmp_path
+):
+    """Offered are the accounts without an IBAN (Kapital AZN has another one) and a new
+    one (D245); a free account there — nothing chosen by itself."""
     from modern_gl.desktop.bank_page.file_dialog import BankFileDialog
 
     s, _messages = session
+    ledger.bank.add_bank_account(firm["cid"], "Новый счёт", firm["acc"]["51"], "current")
     other = "AZ55AIIB40040000000000000077"
     path = kapital_file(tmp_path / "x.xlsx", other, "AZN", "0", [])
     dialog = BankFileDialog(s, [path, tmp_path / "missing.xlsx"])
     qtbot.addWidget(dialog)
     box = dialog.accounts[other]
-    assert isinstance(box.currentData(), NewFileAccount)
-    assert "missing.xlsx" in dialog.errors.text()  # a file not read is said
-    box.setCurrentIndex(0)
+    assert box.currentData() is None
+    assert box.itemText(1) == "51  Новый счёт"
+    assert box.itemText(2).startswith(tr("+ новый счёт: {name}", name=""))
+    assert box.count() == 3
     assert dialog.status.text().startswith(tr("Выберите счёт для: {files}.", files="x.xlsx"))
-    box.setCurrentIndex(1)  # Kapital AZN: the only manat account
+    assert "missing.xlsx" in dialog.errors.text()  # a file not read is said
+    box.setCurrentIndex(1)
     assert not dialog.status.text().startswith(tr("Выберите счёт"))
+
+
+def test_a_file_no_account_fits_says_so(qtbot, firm, session, tmp_path):
+    from modern_gl.application.bank.file_accounts import NewFileAccount
+    from modern_gl.desktop.bank_page.file_dialog import BankFileDialog
+
+    s, _messages = session
+    other = "AZ55AIIB40040000000000000077"
+    dialog = BankFileDialog(s, [kapital_file(tmp_path / "x.xlsx", other, "AZN", "0", [])])
+    qtbot.addWidget(dialog)
+    box = dialog.accounts[other]  # Kapital AZN has another IBAN: only a new one (D245)
+    assert box.itemText(0) == tr("— нет счёта с IBAN {iban} —", iban=other)
+    assert isinstance(box.currentData(), NewFileAccount)
+    assert box.count() == 2
 
 
 def test_the_bank_page_loads_files_from_its_menu(qtbot, firm, session, monkeypatch, tmp_path):

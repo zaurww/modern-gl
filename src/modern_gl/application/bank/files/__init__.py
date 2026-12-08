@@ -75,6 +75,11 @@ def _formats() -> tuple[BankFormat, ...]:
     return (kapital.FORMAT, yapikredi.FORMAT, pasha.FORMAT)
 
 
+def bank_names() -> tuple[str, ...]:
+    """The banks whose forms are known: «Kapital Bank», «PAŞA Bank»…"""
+    return tuple(f.bank for f in _formats())
+
+
 def bank_of_iban(iban: str) -> str:
     """The bank an IBAN is in, of the banks whose statements are read ("" — another)."""
     code = "".join(iban.split()).upper()[4:8]
@@ -137,4 +142,12 @@ def check_balances(found: BankFile) -> None:
         )
 
 
-__all__ = ["BankFile", "BankFileError", "BankFormat", "FileLine", "read_bank_file"]
+__all__ = [
+    "BankFile",
+    "BankFileError",
+    "BankFormat",
+    "FileLine",
+    "bank_names",
+    "bank_of_iban",
+    "read_bank_file",
+]
