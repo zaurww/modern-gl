@@ -44,7 +44,8 @@ def vat_payments(
     # number: (credited in the period, by its end; the value paid naming it)
     credits: dict[str, tuple[int, int, int]] = {}
     since = payer_from(conn, company_id)  # bought before it — no credit, nothing to warn
-    for facts in purchase_facts(conn, company_id, date_to):
+    money = party_money(conn, company_id, date_to, outgoing=False)  # read once, used twice
+    for facts in purchase_facts(conn, company_id, date_to, money=money, bought=bought):
         if not facts.kind and facts.doc_date >= since:
             events = credit_events(facts, rule)
             credits[facts.invoice] = (
@@ -54,7 +55,7 @@ def vat_payments(
             )
     parties = Parties(conn, company_id)
     numbers = set()
-    for facts in party_money(conn, company_id, date_to, outgoing=False):
+    for facts in money:
         numbers.add(facts.invoice)
         row = parties.of(facts.counterparty_id)
         invoice = bought.get(facts.invoice) if facts.invoice is not None else None

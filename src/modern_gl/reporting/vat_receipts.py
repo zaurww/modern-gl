@@ -145,7 +145,7 @@ def vat_receipts(
     parties = Parties(conn, company_id)
     since = payer_from(conn, company_id)
     numbers = set()
-    for facts in sale_facts(conn, company_id, date_to):
+    for facts in sale_facts(conn, company_id, date_to, sales=sales):
         numbers.add(facts.invoice)
         row = parties.of(facts.counterparty_id)
         sale = sales.get(facts.invoice) if facts.invoice is not None else None
