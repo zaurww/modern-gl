@@ -180,6 +180,7 @@ def test_the_window_offers_the_balances_once_loaded(qtbot, ledger, tmp_path):
     dialog.post_button.click()
     assert not button.isHidden() and "1 000.00" in dialog.openings_note.text()
     button.click()
+    qtbot.waitUntil(button.isHidden)  # cbar.az is asked off the window's thread
     assert asked == [date(2026, 8, 31)]
     assert button.isHidden() and opening(ledger, cid).status == "posted"
     assert ("52", "00", 850000, 500000) in lines(ledger, cid)

@@ -364,8 +364,9 @@ class BankOperationPage(LinesPart, FoldedPart, CounterpartyPart, BankAccountPart
         self.rate_note.setVisible(bool(text))
 
     def load_rates(self) -> None:
-        if load_day_rates(self.s, edited_date(self.date), self.show_error):
-            self._update()
+        load_day_rates(
+            self.s, self.btn_rates, edited_date(self.date), self.show_error, self._update
+        )
 
     def save(self, post: bool) -> bool:
         if self.read_only:

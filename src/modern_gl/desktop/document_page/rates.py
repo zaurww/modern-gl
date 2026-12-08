@@ -29,11 +29,13 @@ class RatesPart(DocumentForm):
 
     def load_rates(self) -> None:
         """Official rates of the document date from cbar.az; the lines take them."""
-        if not load_day_rates(self.s, edited_date(self.date), self.show_error):
-            return
-        self.error.hide()
-        self.model.refresh_rates()
-        self._update_rate_note()
+
+        def loaded() -> None:
+            self.error.hide()
+            self.model.refresh_rates()
+            self._update_rate_note()
+
+        load_day_rates(self.s, self.btn_rates, edited_date(self.date), self.show_error, loaded)
 
     def _date_changed(self, *_) -> None:
         if not self.model.read_only:
