@@ -70,6 +70,11 @@ def _formats() -> tuple[BankFormat, ...]:
     return (kapital.FORMAT, yapikredi.FORMAT, pasha.FORMAT)
 
 
+def bank_names() -> tuple[str, ...]:
+    """The banks whose forms are known: «Kapital Bank», «PAŞA Bank»…"""
+    return tuple(f.bank for f in _formats())
+
+
 def read_bank_file(path: str | Path) -> BankFile:
     """The statement in the file, by the first form that recognises it; checked."""
     path = Path(path)
@@ -118,4 +123,4 @@ def check_balances(found: BankFile) -> None:
         )
 
 
-__all__ = ["BankFile", "BankFileError", "BankFormat", "FileLine", "read_bank_file"]
+__all__ = ["BankFile", "BankFileError", "BankFormat", "FileLine", "bank_names", "read_bank_file"]

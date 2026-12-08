@@ -13,6 +13,7 @@ from pathlib import Path
 from PySide6.QtWidgets import QComboBox, QGridLayout, QLabel, QWidget
 
 from modern_gl.application.bank import BankPlace
+from modern_gl.application.bank.file_accounts import file_choices
 from modern_gl.application.bank.file_commands import FileImported
 from modern_gl.application.bank.file_import import FileOperation, account_choices, iban_places
 from modern_gl.application.bank.files import BankFile, read_bank_file
@@ -105,8 +106,16 @@ class BankFileDialog(ImportWindow):
             about = caption(f"{file.file_name}\n{text}")
             grid.addWidget(about, n, 0)
             box = QComboBox()
-            box.addItem(tr("— выберите счёт —"), None)
-            choices = account_choices(self.s.conn, self.s.company_id, file.currency)
+            choices = file_choices(
+                self.s.conn,
+                self.s.company_id,
+                file,
+                account_choices(self.s.conn, self.s.company_id, file.currency),
+            )
+            if choices:
+                box.addItem(tr("— выберите счёт —"), None)
+            else:  # an account of another IBAN or bank is not offered: add one, or its IBAN
+                box.addItem(tr("— нет счёта с IBAN {iban} —", iban=file.iban), None)
             for choice in choices:
                 box.addItem(f"{choice.account_code}  {choice.name}", choice)
             fits = known.get(file.iban)

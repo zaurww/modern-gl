@@ -11,6 +11,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 from modern_gl.application.bank.deposit_import import previous_lines
+from modern_gl.application.bank.file_accounts import check_files_fit
 from modern_gl.application.bank.file_import import (
     CONVERSION,
     FileOperation,
@@ -147,10 +148,8 @@ class BankFileCommands(FileLinkCommands):
         take: Collection[str] | None,
         post: bool,
     ) -> FileImported:
+        self._bind_files(company_id, files, places)
         own_tin = self._own_tin(company_id, files)
-        for file in files:
-            if file.iban in places:
-                self._remember_iban(company_id, places[file.iban], file.iban)
         # every account known by its IBAN: the other side of a transfer or a conversion
         # is found when one file is loaded alone
         ops = file_operations(files, places, own_tin, iban_places(self.conn, company_id))
@@ -284,6 +283,16 @@ class BankFileCommands(FileLinkCommands):
                     )
                 )
         return mine or next((f.owner_tin for f in files if f.owner_tin), "")
+
+    def _bind_files(
+        self, company_id: int, files: Sequence[BankFile], places: Mapping[str, BankPlace]
+    ) -> None:
+        """Each file only to its own account (else nothing is loaded); the account keeps
+        the file's IBAN."""
+        check_files_fit(self.conn, company_id, files, places)
+        for file in files:
+            if file.iban in places:
+                self._remember_iban(company_id, places[file.iban], file.iban)
 
     def _remember_iban(self, company_id: int, place: BankPlace, iban: str) -> None:
         """The account chosen for a file keeps its IBAN: the next file finds it itself."""
