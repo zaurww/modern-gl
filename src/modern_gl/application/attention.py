@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from modern_gl.infrastructure.db import Connection
 
 POST_DRAFTS = "post_drafts"  # the row's button: post them all
+LOAD_RATES = "load_rates"  # the row's button: the Central Bank's rates of the days
 
 
 @dataclass(frozen=True)
@@ -22,7 +23,7 @@ class Attention:
     count: int
     place: tuple[str, ...]
     amount: int | None = None  # in kopecks, when a sum tells more than the count
-    action: str = ""  # POST_DRAFTS: a button on the row
+    action: str = ""  # POST_DRAFTS, LOAD_RATES: a button on the row
 
 
 AttentionSource = Callable[[Connection, int, str], list[Attention]]

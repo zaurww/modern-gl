@@ -99,6 +99,22 @@ def missing_rates_text(
     return tr("На {date} курс не загружен: {what}", date=ru_date(day), what=what)
 
 
+def days_needing_rates(conn: Connection, company_id: int, day: str) -> list[str]:
+    """The days up to `day` a posting in a currency is dated (a draft too) and its
+    currency has no rate set for (D-new-start-balances): an operation of such a day is
+    counted at an older rate, or waits. Earliest first."""
+    rows = conn.execute(
+        "SELECT DISTINCT d.doc_date FROM postings p "
+        "JOIN documents d ON d.company_id = p.company_id AND d.id = p.document_id "
+        "WHERE p.company_id = ? AND p.currency_id IS NOT NULL AND d.doc_date <= ? "
+        "AND NOT EXISTS (SELECT 1 FROM currency_rates r WHERE r.company_id = p.company_id "
+        "AND r.currency_id = p.currency_id AND r.rate_date = d.doc_date) "
+        "ORDER BY d.doc_date",
+        (company_id, iso_date(day)),
+    )
+    return [r["doc_date"] for r in rows]
+
+
 def days_without_rate(
     conn: Connection, company_id: int, needs: Iterable[tuple[str, str]]
 ) -> dict[str, list[str]]:

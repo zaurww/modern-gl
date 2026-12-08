@@ -9,9 +9,12 @@ from dataclasses import dataclass
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget
 
-from modern_gl.application.attention import POST_DRAFTS, Attention
+from modern_gl.application.attention import LOAD_RATES, POST_DRAFTS, Attention
+from modern_gl.application.currencies import days_needing_rates
+from modern_gl.desktop.cbar_rates import load_rates
 from modern_gl.desktop.home_page.rows import Line, Section
 from modern_gl.desktop.page import PageWidget
+from modern_gl.desktop.portal_worker import PortalRun
 from modern_gl.desktop.session import Session
 from modern_gl.desktop.widgets import PageHeader, button, hide_when_viewing, money, ru_date
 from modern_gl.domain.currency import format_rate
@@ -52,6 +55,7 @@ class HomePage(PageWidget):
         """`places` — the sidebar's places of this company: a row opens only one of them."""
         super().__init__()
         self.places = places
+        self.rates_run: PortalRun | None = None  # the missing rates being loaded
         self.setObjectName("page")
         self.s = session
         outer = QVBoxLayout(self)
@@ -147,6 +151,11 @@ class HomePage(PageWidget):
                 post.clicked.connect(lambda _=False: self.post_drafts())
                 hide_when_viewing(self.s.read_only, post)
                 line.add_action(post)
+            elif row.action == LOAD_RATES:
+                load = button(tr("Загрузить"), "flat", tr("Курсы ЦБА на эти дни"))
+                load.clicked.connect(lambda _=False: self.load_missing_rates())
+                hide_when_viewing(self.s.read_only, load)
+                line.add_action(load)
         if not rows:
             section.empty(tr("Всё сделано"))
         return section
@@ -226,6 +235,26 @@ class HomePage(PageWidget):
         for doc_id in posted:
             self.s.ledger.unpost(self.s.company_id, doc_id)
         self.refresh()
+
+    def load_missing_rates(self) -> None:
+        """The rates of the days with operations in a currency, in the background."""
+        if self.rates_run is not None:
+            return
+        days = days_needing_rates(self.s.conn, self.s.company_id, iso_date(self.s.working_date))
+        if not days:
+            return
+
+        def done(n: int) -> None:
+            self.rates_run = None
+            self.s.catalog.reload()
+            self.refresh()
+            self.s.notify(tr("Загружены курсы ЦБА за {n} дн.", n=n))
+
+        def failed(message: str) -> None:
+            self.rates_run = None
+            self.s.notify(message)
+
+        self.rates_run = load_rates(self.s, self, days, lambda _text: None, done, failed)
 
     def load_rates(self) -> None:
         """CBAR rates of the working date (the currencies page loads a period)."""

@@ -8,4 +8,6 @@ AZ: dict[str, str] = {
     "Начальные остатки на {date} взяты из выписок — документ №{n}.": (
         "{date} tarixinə ilkin qalıqlar çıxarışlardan götürüldü — sənəd №{n}."
     ),
+    "Нет курса ЦБА на дни операций в валюте": "Valyuta əməliyyatları günlərinə AMB məzənnəsi yoxdur",
+    "Курсы ЦБА на эти дни": "Bu günlərə AMB məzənnələri",
 }

@@ -152,3 +152,59 @@ def test_viewing_and_stock_only(window):
     page = home(window)
     # what waits, the rates and the backup (D97): no books, no money list
     assert len(page.sections) == 3
+
+
+def usd_draft(s) -> None:
+    """A draft of 10.02 in dollars (100.00 USD = 170.00 ₼): the demo has no rates."""
+    led, c = s.ledger, s.company_id
+    usd = led.currency_id(c, "USD")
+    line = PostingInput(
+        led.account_id(c, "52"),
+        led.account_id(c, "80"),
+        "170",
+        currency_id=usd,
+        currency_amount="100",
+    )
+    led.create_draft(c, "2026-02-10", [line], "Доллары")
+
+
+def test_days_of_currency_operations_without_a_rate(ledger):
+    """The draft of 10.02 in USD: no rate of that day — one day; the rate set — none;
+    before 10.02 nothing is said."""
+    from modern_gl.application.attention import LOAD_RATES
+    from modern_gl.application.currencies import days_needing_rates
+    from modern_gl.domain.currency import parse_rate
+
+    c = cid(ledger)
+    usd = ledger.currency_id(c, "USD")
+    line = PostingInput(
+        ledger.account_id(c, "52"),
+        ledger.account_id(c, "80"),
+        "170",
+        currency_id=usd,
+        currency_amount="100",
+    )
+    ledger.create_draft(c, "2026-02-10", [line], "Доллары")
+    assert days_needing_rates(ledger.conn, c, "2026-02-28") == ["2026-02-10"]
+    assert days_needing_rates(ledger.conn, c, "2026-02-09") == []
+    rows = {r.text: r for r in attention(ledger.conn, c, "2026-02-28")}
+    row = rows["Нет курса ЦБА на дни операций в валюте"]
+    assert (row.count, row.place, row.action) == (1, ("currencies",), LOAD_RATES)
+    ledger.set_rate(c, "USD", "2026-02-10", parse_rate("1.7"))
+    assert days_needing_rates(ledger.conn, c, "2026-02-28") == []
+
+
+def test_the_missing_rates_are_loaded_from_bu_gun(window, qtbot):
+    s = window.session
+    usd_draft(s)
+    asked: list[date] = []
+    s.fetch_rates = lambda day: asked.append(day) or {"USD": (1_700_000, 1)}
+    page = home(window)
+    page.refresh()
+    texts = [ln.text.text() for ln in page.sections[0].lines]
+    assert "Нет курса ЦБА на дни операций в валюте" in texts
+    page.load_missing_rates()
+    qtbot.waitUntil(lambda: page.rates_run is None, timeout=5000)
+    assert asked == [date(2026, 2, 10)]
+    texts = [ln.text.text() for ln in home(window).sections[0].lines]
+    assert "Нет курса ЦБА на дни операций в валюте" not in texts
