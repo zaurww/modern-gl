@@ -2,7 +2,7 @@
 toast's «Undo» takes a deletion back (D106); a line of the bank stays in the statement
 crossed out, and a right click restores it or marks it a duplicate. The marked posted
 lines go back to drafts the same way: «Undo» posts them again. Lines of a file loaded into
-the wrong account go without a trace (D-new), «Undo» writes them back."""
+the wrong account go without a trace (D248), «Undo» writes them back."""
 
 from __future__ import annotations
 

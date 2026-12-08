@@ -1,4 +1,4 @@
-"""Lines loaded into the wrong bank account go without a trace (D-new): the user's client
+"""Lines loaded into the wrong bank account go without a trace (D248): the user's client
 loaded a PAŞA statement into the Kapital account.
 
 Hand-calculated. «Əsas hesab» (51, no IBAN): 5 000.00 from the owner on 01.08, and 30.00

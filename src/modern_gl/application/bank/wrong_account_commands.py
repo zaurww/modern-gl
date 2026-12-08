@@ -1,4 +1,4 @@
-"""Lines loaded into the wrong bank account (D-new): «səhvən paşabank çıxarışını kapitalbank
+"""Lines loaded into the wrong bank account (D248): «səhvən paşabank çıxarışını kapitalbank
 hesabına yüklədim». They were never this account's money: they go without the red trace of
 a deleted line of the bank (D243) — the operations, the removed lines already crossed out,
 the bank's balance their file wrote on a day nothing else of a file is left on, and the

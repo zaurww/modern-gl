@@ -227,7 +227,7 @@ def test_deleting_in_the_form_is_undone_from_the_toast(qtbot, bank_session):
     assert s.conn.execute(count).fetchone()[0] == 1
 
 
-# ---- loaded into the wrong account (D-new) --------------------------------------------------
+# ---- loaded into the wrong account (D248) --------------------------------------------------
 
 
 def test_lines_not_of_this_account_go_with_no_trace(qtbot, bank_session):
