@@ -72,7 +72,7 @@ def test_trial_balance_shows_the_hand_calculated_figures(site):
 
 
 def test_trial_balance_page_is_the_react_build_and_its_script_is_served(site):
-    """D-new: the page is the bundle; the script it names is served."""
+    """D258: the page is the bundle; the script it names is served."""
     page = site.answer(f"/c/Alfa/osv?{FEBRUARY}")
     assert page.status == 200
     script = page.body.split('src="')[1].split('"')[0]

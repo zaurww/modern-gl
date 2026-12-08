@@ -1,5 +1,5 @@
 """What the server still draws itself: the list of companies and a problem; and the request
-to a company (`View`) the React pages read through `api` (D-new)."""
+to a company (`View`) the React pages read through `api` (D258)."""
 
 from __future__ import annotations
 

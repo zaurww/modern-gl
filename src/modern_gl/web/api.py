@@ -1,4 +1,4 @@
-"""What the React pages read (D-new): `reporting.answers` and the page around, as JSON.
+"""What the React pages read (D258): `reporting.answers` and the page around, as JSON.
 Words come translated (`tr`): the browser has no dictionary of its own."""
 
 from __future__ import annotations

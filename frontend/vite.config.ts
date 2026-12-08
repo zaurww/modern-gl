@@ -1,4 +1,4 @@
-// The bundle goes into the Python package: the program runs it without Node (D-new).
+// The bundle goes into the Python package: the program runs it without Node (D258).
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 

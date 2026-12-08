@@ -30,7 +30,7 @@ jobs:
         run: uv sync --locked
       - name: Lint
         run: uv run ruff check . && uv run ruff format --check .
-      - name: Frontend (React, D-new)
+      - name: Frontend (React, D258)
         if: runner.os == 'Linux'
         working-directory: frontend
         run: npm ci && npx tsc --noEmit && npm test

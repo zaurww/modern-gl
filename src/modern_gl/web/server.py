@@ -85,7 +85,7 @@ class Site:
             return Reply(HTTPStatus.OK, self._report(parts[2], parts[3:], query, names), JSON)
         if len(parts) >= 3 and parts[0] == "c" and _is_page(parts[2:]):
             self._view(parts[1], query, names)  # no such company: said at once, not by the page
-            return Reply(HTTPStatus.OK, bundle.index())  # React (D-new) asks /api for the figures
+            return Reply(HTTPStatus.OK, bundle.index())  # React (D258) asks /api for the figures
         raise NotFoundError(tr("Такой страницы нет"))
 
     def _report(self, name: str, rest: list[str], query: dict[str, str], names: list[str]) -> str:

@@ -1,4 +1,4 @@
-/** The pages of a company in React (D-new): the server answers their figures at `/api`. */
+/** The pages of a company in React (D258): the server answers their figures at `/api`. */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { AccountCardTable } from "./AccountCard.tsx";
