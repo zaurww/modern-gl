@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import shutil
 from datetime import date
+from pathlib import Path
 
 import pytest
 from PySide6.QtWidgets import QMenu, QMessageBox, QPushButton
@@ -25,7 +27,7 @@ from modern_gl.desktop.main_window import MainWindow
 from modern_gl.desktop.reports_page import ReportParams
 from modern_gl.desktop.session import Session
 from modern_gl.domain.currency import CURRENCY_OPTIONAL
-from modern_gl.i18n import tr
+from modern_gl.i18n import set_document_language, set_language, tr
 from modern_gl.infrastructure.db import connect
 from modern_gl.reporting.inventory import (
     inventory_document_kinds,
@@ -172,16 +174,27 @@ def test_an_unposted_expense_document_is_not_counted(declaration):
     assert d.expenses == {"Доставка": 5100}
 
 
+@pytest.fixture(scope="module")
+def year_file(tmp_path_factory) -> Path:
+    """The year demo built once for the module (~20 s); each test opens a copy."""
+    set_language("ru")
+    set_document_language(None)
+    path = tmp_path_factory.mktemp("year") / "Year.gl"
+    conn = connect(path)
+    create_year_demo(Ledger(conn))
+    conn.close()
+    return path
+
+
 @pytest.fixture
-def year_window(qtbot, tmp_path, monkeypatch):
+def year_window(qtbot, tmp_path, monkeypatch, year_file):
     """The year demo open for viewing (D80): the report is read-only anyway."""
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: None))
     monkeypatch.setattr(QMessageBox, "warning", staticmethod(lambda *a, **k: None))
     ws = Workspace(tmp_path / "data")
     path = ws.new_path("Year")
-    conn = connect(path)
-    create_year_demo(Ledger(conn))
-    conn.close()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(year_file, path)
     theme.apply(running_app())
     win = MainWindow(ws)
     qtbot.addWidget(win)
