@@ -115,3 +115,24 @@ def test_the_company_menu_chooses_the_language(qtbot, tmp_path):
     assert stored(win.session.conn, win.session.company_id) == "ru"
     assert trd("Комиссия банка") == "Комиссия банка"
     win.shutdown()
+
+
+def test_storno_and_books_are_written_in_the_language_of_documents(ledger, conn):
+    """A Russian interface, Azerbaijani documents: the storno of №1 is «Sənəd №1
+    stornosu», not «Сторно документа №1»; the books of a new company are named so too."""
+    from modern_gl.application.ledger import PostingInput
+
+    set_language("ru")
+    set_document_language("az")
+    cid = ledger.create_company("Firma")
+    a = ledger.add_account(cid, "50", "Kassa", account_class="asset")
+    b = ledger.add_account(cid, "80", "Kapital", account_class="equity")
+    doc = ledger.post_new(cid, "2026-03-01", [PostingInput(a, b, "100")])
+    storno = ledger.reverse(cid, doc, "2026-03-02")
+    memo = conn.execute("SELECT memo FROM documents WHERE id = ?", (storno,)).fetchone()[0]
+    assert memo == "Sənəd №1 stornosu"
+    from modern_gl.application.ledger.inputs import DEFAULT_LAYERS
+
+    rows = conn.execute("SELECT code, name FROM layers WHERE company_id = ?", (cid,))
+    assert dict(rows.fetchall()) == {code: trd(title) for code, title in DEFAULT_LAYERS}
+    assert trd("Общий учёт") != "Общий учёт"  # it has an Azerbaijani name

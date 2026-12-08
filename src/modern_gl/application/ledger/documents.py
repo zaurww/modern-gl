@@ -16,7 +16,7 @@ from modern_gl.domain.errors import (
     NotFoundError,
     ValidationError,
 )
-from modern_gl.i18n import tr
+from modern_gl.i18n import tr, trd
 from modern_gl.infrastructure.db import IntegrityError, Row, insert, transaction
 
 # What a module tells the user when the journal refuses one of its GL documents:
@@ -370,7 +370,7 @@ class DocumentCommands(PostingChecks):
             new_id = self._insert_document(
                 company_id,
                 doc_date,
-                memo if memo is not None else tr("Сторно документа №{n}", n=orig["number"]),
+                memo if memo is not None else trd("Сторно документа №{n}", n=orig["number"]),
                 orig["layer"],
                 reversal_of=doc_id,
             )

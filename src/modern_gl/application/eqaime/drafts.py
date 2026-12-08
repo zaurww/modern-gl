@@ -23,7 +23,7 @@ from modern_gl.application.inventory import (
 from modern_gl.application.queries import remembered_sale_subconto
 from modern_gl.domain.errors import NotFoundError
 from modern_gl.domain.money import from_minor
-from modern_gl.i18n import tr
+from modern_gl.i18n import tr, trd
 from modern_gl.infrastructure.db import Connection, transaction
 
 
@@ -84,7 +84,7 @@ def import_drafts(
                         ],
                         account,
                         subconto,
-                        tr("Продажа по e-qaimə {n}", n=invoice.number),
+                        trd("Продажа по e-qaimə {n}", n=invoice.number),
                         vat_rate=vat_rate,
                         invoice=invoice.number,
                     )
@@ -97,7 +97,7 @@ def import_drafts(
                         [_receipt_line(conn, p, warehouse, plan.expense_date) for p in plan.lines],
                         account,
                         subconto,
-                        tr("Покупка по e-qaimə {n}", n=invoice.number),
+                        trd("Покупка по e-qaimə {n}", n=invoice.number),
                         vat_rate=vat_rate,
                         invoice=invoice.number,
                     )
@@ -131,7 +131,7 @@ def _return_draft(
         ],
         account,
         _place(conn, company_id, account, kind, plan.counterparty_id),
-        tr("Возврат по e-qaimə {n}", n=invoice.number),
+        trd("Возврат по e-qaimə {n}", n=invoice.number),
         vat_rate=STANDARD_VAT_RATE if invoice.vat else None,
         invoice=invoice.number,
     )
