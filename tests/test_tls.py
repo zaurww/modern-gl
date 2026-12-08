@@ -29,7 +29,8 @@ def test_the_context_checks_the_name_and_the_chain():
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the stores of Windows")
 def test_intermediates_of_the_ca_store_are_not_anchors():
-    loaded = {ssl.DER_cert_to_PEM_cert(d) for d in tls.roots(ssl.enum_certificates("ROOT"))}
-    middle = [d for d, enc, _ in ssl.enum_certificates("CA") if enc == "x509_asn"]
+    stores = ssl.enum_certificates  # type: ignore[attr-defined]  Windows only
+    loaded = {ssl.DER_cert_to_PEM_cert(d) for d in tls.roots(stores("ROOT"))}
+    middle = [d for d, enc, _ in stores("CA") if enc == "x509_asn"]
     anchors = tls.context().get_ca_certs(binary_form=True)
     assert not {ssl.DER_cert_to_PEM_cert(d) for d in middle if d in anchors} - loaded
