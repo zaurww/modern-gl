@@ -67,7 +67,7 @@ from modern_gl.application.bank.places import (
     bank_places,
     transfer_targets,
 )
-from modern_gl.application.bank.removal_commands import BankRemovalCommands, Removed
+from modern_gl.application.bank.removal_commands import Removed
 from modern_gl.application.bank.statement import (
     Statement,
     StatementLine,
@@ -81,6 +81,10 @@ from modern_gl.application.bank.statements import (
     BankStatement,
     bank_statements,
 )
+from modern_gl.application.bank.wrong_account_commands import (
+    BankWrongAccountCommands,
+    NotThisAccount,
+)
 
 
 class BankModule(
@@ -88,7 +92,7 @@ class BankModule(
     BankFileCommands,
     BankCheckCommands,
     BankBatchCommands,
-    BankRemovalCommands,
+    BankWrongAccountCommands,
 ):
     """The bank's write scenarios (D47, D78, D112, D146): one object per ledger,
     `ledger.bank`."""
@@ -131,6 +135,7 @@ __all__ = [
     "BankStatement",
     "BulkPosted",
     "CustomsPayment",
+    "NotThisAccount",
     "Removed",
     "Statement",
     "StatementLine",

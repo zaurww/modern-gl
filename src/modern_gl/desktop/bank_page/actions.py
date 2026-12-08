@@ -131,6 +131,7 @@ class BankActions(RemovalActions):
             items.append((tr("Перенести отмеченные на другой счёт…"), self.move_selected))
             items.append((tr("Сменить счёт у отмеченных…"), self.change_account_selected))
             items.append((tr("Удалить отмеченные  Del"), self.delete_selected))
+            items.append((tr("Не этот счёт — убрать отмеченные"), self.not_this_marked))
         if self.level == STATEMENT:
             one = self.amount_mode() == ONE
             items.append(

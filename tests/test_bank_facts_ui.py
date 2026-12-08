@@ -132,7 +132,7 @@ def test_a_right_click_restores_a_removed_line(qtbot, bank_session):
     page.delete_selected()
     (row,) = removed_rows(page)
     names = [a[0] for a in page.menu_actions(row) if a is not None]
-    assert names == ["Восстановить", "Это дубль — не нужна"]
+    assert names == ["Восстановить", "Это дубль — не нужна", "Не этот счёт — убрать"]
     restore = next(a[1] for a in page.menu_actions(row) if a is not None)
     assert callable(restore)
     restore()
@@ -155,7 +155,11 @@ def test_a_duplicate_is_quiet(qtbot, bank_session):
     assert cell(page, row, Qt.ItemDataRole.ForegroundRole) == QColor(P.secondary)
     assert "Удалено строк банка" not in page.reconcile.verdict.text()
     names = [a[0] for a in page.menu_actions(row) if a is not None]
-    assert names == ["Восстановить", "Не дубль: вернуть в недостающие"]
+    assert names == [
+        "Восстановить",
+        "Не дубль: вернуть в недостающие",
+        "Не этот счёт — убрать",
+    ]
 
 
 def test_a_removed_line_opens_no_document(qtbot, bank_session):
@@ -221,3 +225,38 @@ def test_deleting_in_the_form_is_undone_from_the_toast(qtbot, bank_session):
     assert "строк банка 1 — остались в выписке" in text
     back()
     assert s.conn.execute(count).fetchone()[0] == 1
+
+
+# ---- loaded into the wrong account (D-new) --------------------------------------------------
+
+
+def test_lines_not_of_this_account_go_with_no_trace(qtbot, bank_session):
+    """«⋯ → Не этот счёт»: the bank's line is gone, nothing crossed out; «Undo» brings it."""
+    s = bank_session
+    pay(s, 45200, bank=True)
+    page = statement_page(qtbot, s)
+    titles = [item[0] for item in page.more_items() if item]
+    assert "Не этот счёт — убрать отмеченные" in titles
+    tick_all(page)
+    page.not_this_account()
+    assert page.model.rows == []
+    assert balance(s, page) == 1000000
+    text, back = s.undone[-1]
+    assert text.startswith("Убрано строк банка: 1")
+    back()
+    assert [r.status for r in page.model.rows] == ["posted"]
+    assert balance(s, page) == 954800
+
+
+def test_a_crossed_out_line_goes_by_its_right_click(qtbot, bank_session):
+    s = bank_session
+    pay(s, 45200, bank=True)
+    page = statement_page(qtbot, s)
+    tick_all(page)
+    page.delete_selected()
+    (row,) = removed_rows(page)
+    action = next(a for a in page.menu_actions(row) if a and a[0] == "Не этот счёт — убрать")
+    assert callable(action[1])
+    action[1]()
+    assert removed_rows(page) == []
+    assert page.reconcile.verdict.objectName() != "error"
