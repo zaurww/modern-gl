@@ -12,7 +12,7 @@ from modern_gl.domain.currency import DEFAULT_CURRENCIES, currency_name
 from modern_gl.domain.dates import iso_date
 from modern_gl.domain.errors import ValidationError
 from modern_gl.domain.tax_id import resident_tax_id
-from modern_gl.i18n import LANGUAGES, tr
+from modern_gl.i18n import LANGUAGES, tr, trd
 from modern_gl.infrastructure.company_file import Holder
 from modern_gl.infrastructure.db import insert, transaction
 
@@ -33,7 +33,7 @@ class CompanyCommands(LedgerBase):
             )
             self.conn.executemany(
                 "INSERT INTO layers (company_id, code, name) VALUES (?, ?, ?)",
-                [(company_id, code, tr(title)) for code, title in DEFAULT_LAYERS],
+                [(company_id, code, trd(title)) for code, title in DEFAULT_LAYERS],
             )
             self.conn.executemany(
                 "INSERT INTO currencies (company_id, code, name) VALUES (?, ?, ?)",

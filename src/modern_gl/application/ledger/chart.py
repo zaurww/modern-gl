@@ -181,7 +181,7 @@ class ChartCommands(AccountTypeCommands):
             sc = current_sc if subconto is None else pad_subconto(subconto)
             if not name:
                 raise ValidationError(tr("название счёта не может быть пустым"))
-            used = self._has_postings(acc["id"])
+            used = self._has_postings(company_id, acc["id"])
             if group != bool(acc["is_group"]):
                 self._check_group_change(company_id, acc, label, group, used)
             if group:
@@ -392,14 +392,14 @@ class ChartCommands(AccountTypeCommands):
         Dt 52 / Ct 51): those would start counting in currency here, so it keeps them out."""
 
         def any_posting(in_currency: bool) -> bool:
-            return (
-                self.conn.execute(
-                    "SELECT 1 FROM postings WHERE (debit_account_id = ? OR credit_account_id = ?) "
-                    "AND (currency_id IS NOT NULL) = ? LIMIT 1",
-                    (account["id"], account["id"], int(in_currency)),
-                ).fetchone()
-                is not None
+            # two EXISTS, not OR: each side is found by its index (company_id, *_account_id)
+            found = " OR ".join(
+                f"EXISTS (SELECT 1 FROM postings WHERE company_id = ? AND {side} = ? "
+                "AND (currency_id IS NOT NULL) = ?)"
+                for side in ("debit_account_id", "credit_account_id")
             )
+            key = (account["company_id"], account["id"], int(in_currency))
+            return bool(self.conn.execute(f"SELECT {found}", key * 2).fetchone()[0])
 
         if account["currency"] == NO_CURRENCY and any_posting(in_currency=True):
             raise ValidationError(
@@ -471,12 +471,14 @@ class ChartCommands(AccountTypeCommands):
         ).fetchall()
         return typed[0]["id"] if len(typed) == 1 else None
 
-    def _has_postings(self, account_id: int) -> bool:
-        return (
+    def _has_postings(self, company_id: int, account_id: int) -> bool:
+        # two EXISTS, not OR: each side is found by its index (company_id, *_account_id)
+        return bool(
             self.conn.execute(
-                "SELECT 1 FROM postings "
-                "WHERE debit_account_id = ? OR credit_account_id = ? LIMIT 1",
-                (account_id, account_id),
-            ).fetchone()
-            is not None
+                "SELECT EXISTS (SELECT 1 FROM postings "
+                "WHERE company_id = ? AND debit_account_id = ?) "
+                "OR EXISTS (SELECT 1 FROM postings "
+                "WHERE company_id = ? AND credit_account_id = ?)",
+                (company_id, account_id, company_id, account_id),
+            ).fetchone()[0]
         )

@@ -121,7 +121,9 @@ def typed_posting(
         tuple(line.credit_sc),
         line.memo.strip(),
         line.currency_id if in_currency else None,
-        from_minor(line.currency_amount or 0) if in_currency else None,
+        None
+        if not in_currency or line.currency_amount is None
+        else from_minor(line.currency_amount),
         number,
         invoice_kind if number else "",
         pays_vat,

@@ -16,8 +16,14 @@ from modern_gl.domain.errors import (
     NotFoundError,
     ValidationError,
 )
-from modern_gl.i18n import tr
-from modern_gl.infrastructure.db import IntegrityError, Row, insert, transaction
+from modern_gl.i18n import tr, trd
+from modern_gl.infrastructure.db import (
+    IntegrityError,
+    Row,
+    insert,
+    is_reference_error,
+    transaction,
+)
 
 # What a module tells the user when the journal refuses one of its GL documents:
 # (role, the GL document's number, the module document's number or None) -> text. A module
@@ -78,9 +84,11 @@ class DocumentCommands(PostingChecks):
         layer: str = "common",
     ) -> None:
         """Replace a draft's date, memo, layer and postings. ValidationError for a posted
-        document. Audited."""
+        document or one a module made. Audited."""
         with transaction(self.conn):
-            self._require_draft(self._document(company_id, doc_id))
+            doc = self._document(company_id, doc_id)
+            self._require_not_module_document(company_id, doc)
+            self._require_draft(doc)
             self.conn.execute(
                 "UPDATE documents SET doc_date = ?, memo = ?, layer_id = ? "
                 "WHERE company_id = ? AND id = ?",
@@ -118,11 +126,7 @@ class DocumentCommands(PostingChecks):
                 )
             self._require_changeable(company_id, doc)
             snapshot = self._snapshot(doc)
-            self.conn.execute(
-                "UPDATE documents SET status = 'draft', posted_at = NULL "
-                "WHERE company_id = ? AND id = ?",
-                (company_id, doc_id),
-            )
+            self._to_draft(company_id, doc_id)
             self._audit(company_id, "document", doc_id, "unpost", with_reason(snapshot, reason))
 
     def repost(
@@ -181,16 +185,19 @@ class DocumentCommands(PostingChecks):
     ) -> bool:
         if doc["doc_date"] != iso_date(doc_date) or doc["memo"] != memo:
             return False
-        stored = [PostingRecord.from_row(p) for p in self._posting_rows(doc["id"])]
+        stored = [
+            PostingRecord.from_row(p) for p in self._posting_rows(doc["company_id"], doc["id"])
+        ]
         try:
             wanted = [PostingRecord.from_input(p, n) for n, p in enumerate(postings, start=1)]
         except (TypeError, ValueError, ValidationError):
             return False
         return stored == wanted
 
-    def _posting_rows(self, doc_id: int) -> list[Row]:
+    def _posting_rows(self, company_id: int, doc_id: int) -> list[Row]:
         return self.conn.execute(
-            "SELECT * FROM postings WHERE document_id = ? ORDER BY line_no", (doc_id,)
+            "SELECT * FROM postings WHERE company_id = ? AND document_id = ? ORDER BY line_no",
+            (company_id, doc_id),
         ).fetchall()
 
     def _rewrite(
@@ -203,11 +210,7 @@ class DocumentCommands(PostingChecks):
         layer: str,
     ) -> None:
         # immutability triggers let a posted document change only by becoming a draft first
-        self.conn.execute(
-            "UPDATE documents SET status = 'draft', posted_at = NULL "
-            "WHERE company_id = ? AND id = ?",
-            (company_id, doc_id),
-        )
+        self._to_draft(company_id, doc_id)
         self.conn.execute(
             "UPDATE documents SET doc_date = ?, memo = ?, layer_id = ? "
             "WHERE company_id = ? AND id = ?",
@@ -232,11 +235,7 @@ class DocumentCommands(PostingChecks):
                 self._require_changeable(company_id, doc)
             snapshot = self._snapshot(doc)
             if doc["status"] == "posted":  # immutability triggers allow only this path
-                self.conn.execute(
-                    "UPDATE documents SET status = 'draft', posted_at = NULL "
-                    "WHERE company_id = ? AND id = ?",
-                    (company_id, doc_id),
-                )
+                self._to_draft(company_id, doc_id)
             self.conn.execute(
                 "DELETE FROM documents WHERE company_id = ? AND id = ?", (company_id, doc_id)
             )
@@ -258,7 +257,8 @@ class DocumentCommands(PostingChecks):
         if user is not None:
             raise ValidationError(_owner_text("uses", doc["number"], user))
         storno = self.conn.execute(
-            "SELECT number FROM documents WHERE reversal_of = ?", (doc["id"],)
+            "SELECT number FROM documents WHERE company_id = ? AND reversal_of = ?",
+            (company_id, doc["id"]),
         ).fetchone()
         if storno is not None:
             raise ValidationError(
@@ -279,7 +279,7 @@ class DocumentCommands(PostingChecks):
         """Everything needed to see later what a removed / unposted document contained."""
         postings = [
             {"line_no": p["line_no"], **PostingRecord.from_row(p).as_dict()}
-            for p in self._posting_rows(doc["id"])
+            for p in self._posting_rows(doc["company_id"], doc["id"])
         ]
         header = {
             k: doc[k]
@@ -289,8 +289,10 @@ class DocumentCommands(PostingChecks):
 
     def post(self, company_id: int, doc_id: int) -> None:
         """Post a draft: its postings are checked (balanced accounts, subconto, currency) and
-        the period must be open — ValidationError / PeriodClosedError otherwise. Audited."""
+        the period must be open — ValidationError / PeriodClosedError otherwise; a draft
+        a module made is posted there. Audited."""
         with transaction(self.conn):
+            self._require_not_module_document(company_id, self._document(company_id, doc_id))
             self._post(company_id, doc_id)
 
     def update_and_post(
@@ -364,20 +366,24 @@ class DocumentCommands(PostingChecks):
             if orig["reversal_of"] is not None:
                 raise ValidationError(tr("документ №{n} сам является сторно", n=orig["number"]))
             if self.conn.execute(
-                "SELECT 1 FROM documents WHERE reversal_of = ?", (doc_id,)
+                "SELECT 1 FROM documents WHERE company_id = ? AND reversal_of = ?",
+                (company_id, doc_id),
             ).fetchone():
                 raise ValidationError(tr("документ №{n} уже сторнирован", n=orig["number"]))
             new_id = self._insert_document(
                 company_id,
                 doc_date,
-                memo if memo is not None else tr("Сторно документа №{n}", n=orig["number"]),
+                memo if memo is not None else trd("Сторно документа №{n}", n=orig["number"]),
                 orig["layer"],
                 reversal_of=doc_id,
             )
             self._insert_records(
                 company_id,
                 new_id,
-                [PostingRecord.from_row(p).negated() for p in self._posting_rows(doc_id)],
+                [
+                    PostingRecord.from_row(p).negated()
+                    for p in self._posting_rows(company_id, doc_id)
+                ],
             )
             self._post(company_id, new_id)
         return new_id
@@ -433,6 +439,8 @@ class DocumentCommands(PostingChecks):
                 ],
             )
         except IntegrityError as e:
+            if not is_reference_error(e):  # a check or a trigger says what it is itself
+                raise
             raise ValidationError(
                 tr("счёт, субконто или валюта не существует или принадлежит другой компании")
             ) from e

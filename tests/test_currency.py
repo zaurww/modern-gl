@@ -98,6 +98,27 @@ def test_currency_account_needs_the_currency(ledger, books):
         )
 
 
+def test_currency_posting_without_currency_amount_is_refused(ledger, conn, books):
+    """Dt 52 [USD] / Kt 51 1 700.00 with the currency but no amount in it: refused —
+    stored as 0 USD it would make revaluation write off the whole 1 700.00 (Dt 80 / Kt 52).
+    An explicit 0 stays legal (revaluation posts it on purpose)."""
+    cid, acc, usd, bank, _ = books
+    for blank in (None, "", "  "):
+        with pytest.raises(ValidationError, match="строка 1: укажите сумму в валюте"):
+            ledger.post_new(
+                cid,
+                "2026-03-05",
+                [PostingInput(acc["52"], acc["51"], "1700.00", (bank,), (), "", usd, blank)],
+            )
+    assert (
+        conn.execute("SELECT COUNT(*) FROM postings WHERE company_id = ?", (cid,)).fetchone()[0]
+        == 0
+    )
+    ledger.post_new(
+        cid, "2026-03-05", [PostingInput(acc["52"], acc["51"], "17.00", (bank,), (), "", usd, "0")]
+    )
+
+
 def test_element_with_a_currency_accepts_only_it(ledger, books):
     cid, acc, usd, bank, _ = books
     eur = ledger.currency_id(cid, "EUR")

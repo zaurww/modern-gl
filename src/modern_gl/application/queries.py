@@ -77,12 +77,16 @@ class DocumentData:
     inventory_number: int | None = None
     conversion_id: int | None = None  # made by a currency conversion: corrected there
     bank_operation_id: int | None = None  # made by a bank operation: corrected there
+    made_by: str | None = None  # the module that made it (any of them): changed only there
     used: bool = False  # a module takes it in (a batch's expense): released there first
     postings: list[PostingData] = field(default_factory=list)
 
     @property
     def editable(self) -> bool:
-        """Whether the document can be changed in place (a posted one: as in 1C)."""
+        """Whether the document can be changed in place (a posted one: as in 1C); one a
+        module made — a draft too — only in that module."""
+        if self.made_by is not None:
+            return False
         if self.status != "posted":
             return True
         return (
@@ -279,6 +283,7 @@ def load_document(conn: Connection, company_id: int, doc_id: int) -> DocumentDat
                CASE WHEN m.module = 'inventory' THEN m.owner_number END AS inventory_number,
                CASE WHEN m.module = 'conversion' THEN m.owner_id END AS conversion_id,
                CASE WHEN m.module = 'bank' THEN m.owner_id END AS bank_operation_id,
+               m.module AS made_by,
                EXISTS (SELECT 1 FROM document_owners o
                        WHERE o.company_id = d.company_id AND o.document_id = d.id
                          AND o.role = 'uses') AS used

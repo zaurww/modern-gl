@@ -60,3 +60,9 @@ def test_what_is_missing_is_named_with_its_line(changes, message):
     line = PostingRow(**{"debit": 11, "credit": 22, "amount": 500, **changes})
     with pytest.raises(ValidationError, match=f"^{message}$"):
         typed_posting(3, line)
+
+
+def test_a_currency_line_without_the_amount_in_it_passes_none():
+    """Not typed is not 0: the ledger refuses it (a stored 0 USD would be revalued away)."""
+    line = PostingRow(debit=11, credit=22, amount=170_000, currency_id=2)
+    assert typed_posting(1, line).currency_amount is None

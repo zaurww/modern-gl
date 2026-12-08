@@ -27,7 +27,7 @@ class InvoiceChangeCommands(AccountChangeCommands):
         with transaction(self.conn):
             doc = self._document(company_id, doc_id)
             self._require_not_module_document(company_id, doc)
-            records = [PostingRecord.from_row(p) for p in self._posting_rows(doc_id)]
+            records = [PostingRecord.from_row(p) for p in self._posting_rows(company_id, doc_id)]
             found = [r for r in records if r.invoice == was]
             require_lines(doc["number"], was, now, len(found))
             changed = [

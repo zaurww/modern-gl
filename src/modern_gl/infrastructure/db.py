@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from itertools import count
 from pathlib import Path
+from urllib.parse import quote
 
 from modern_gl.domain.errors import LedgerError, ReadOnlyError
 from modern_gl.i18n import fold, tr
@@ -29,6 +30,13 @@ Row = sqlite3.Row
 Error = sqlite3.Error
 DatabaseError = sqlite3.DatabaseError
 IntegrityError = sqlite3.IntegrityError
+
+
+def file_uri(path: str | Path, mode: str = "mode=ro") -> str:
+    """The SQLite URI of a file: its path percent-encoded — # ? % in a company's name are
+    signs of a URI and would cut the name short (`Firma #1` read as `Firma `); `/` and
+    the `:` of a drive letter stay as they are."""
+    return "file:" + quote(Path(path).as_posix(), safe="/:") + "?" + mode
 
 
 class NewerFileError(LedgerError):
@@ -154,7 +162,7 @@ def close(conn: sqlite3.Connection) -> None:
 def connect_reader(path: str | Path) -> sqlite3.Connection:
     """A second connection to an open company's file, for reading in a worker thread
     (desktop.background): read-only, no migration; WAL lets it read beside the writer."""
-    conn = sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True, timeout=BUSY_TIMEOUT)
+    conn = sqlite3.connect(file_uri(path), uri=True, timeout=BUSY_TIMEOUT)
     conn.row_factory = sqlite3.Row
     _add_functions(conn)
     return conn
@@ -174,7 +182,7 @@ def open_snapshot(path: str | Path) -> sqlite3.Connection:
     in_use = path.with_name(path.name + "-wal").exists()
     in_use = in_use or (lock_path(path).exists() and not _in_wal_mode(path))
     mode = "mode=ro" if in_use else "immutable=1"
-    source = sqlite3.connect(f"file:{path.as_posix()}?{mode}", uri=True)
+    source = sqlite3.connect(file_uri(path, mode), uri=True)
     conn = sqlite3.connect(":memory:", isolation_level=None)
     _add_functions(conn)
     try:
@@ -327,6 +335,12 @@ def table_names(conn: sqlite3.Connection) -> list[str]:
 def column_names(conn: sqlite3.Connection, table: str) -> set[str]:
     """The columns of a table (`table` — a name from the schema, not from the user)."""
     return {r["name"] for r in conn.execute(f'PRAGMA table_info("{table}")')}
+
+
+def is_reference_error(error: IntegrityError) -> bool:
+    """The refusal of a reference to what is not there (a foreign key), not of a check,
+    a unique key or a trigger."""
+    return "FOREIGN KEY" in str(error)
 
 
 def foreign_key_columns(conn: sqlite3.Connection, table: str) -> list[ForeignKeyColumn]:

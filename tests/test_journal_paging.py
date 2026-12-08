@@ -94,6 +94,7 @@ def test_the_search_finds_what_the_other_columns_show(demo):
         return [d.id for d in documents_before(conn, f, None).docs]
 
     assert found("1 200,00") == [demo.docs[1]]  # the sum as it is typed
+    assert found("1" * 20) == [] and found("1" * 31) == []  # a long pasted number
     assert found("1200.00") == [demo.docs[1]]
     assert found("150") == [two_lines]  # the total the journal shows
     assert found("50,00") == [two_lines]  # one line of it

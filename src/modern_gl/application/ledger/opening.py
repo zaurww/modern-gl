@@ -14,7 +14,7 @@ from modern_gl.domain.accounts import OPENING_BALANCE
 from modern_gl.domain.dates import iso_date
 from modern_gl.domain.errors import NotFoundError, ValidationError
 from modern_gl.domain.money import to_minor
-from modern_gl.i18n import tr
+from modern_gl.i18n import tr, trd
 from modern_gl.infrastructure.db import transaction
 
 OPENING_CODE = "00"
@@ -57,20 +57,33 @@ class OpeningBalanceCommands(ChartCommands, DocumentCommands):
             if self._account(company_id, existing)["code"] is None and not taken:
                 # made hidden and without a code before the difference was allowed
                 self.update_account(
-                    company_id, existing, new_code=OPENING_CODE, name=tr("Ввод начальных остатков")
+                    company_id, existing, new_code=OPENING_CODE, name=trd("Ввод начальных остатков")
                 )
             return existing
         with transaction(self.conn):
             account_id = self.add_account(
                 company_id,
                 None if taken else OPENING_CODE,
-                tr("Ввод начальных остатков"),
+                trd("Ввод начальных остатков"),
                 account_class="equity",
                 account_type="other_equity",
                 two_sided=True,
             )
             self.set_account_role(company_id, OPENING_BALANCE, account_id)
         return account_id
+
+    @staticmethod
+    def _check_opening_lines(postings: Sequence[PostingInput], control: int) -> None:
+        """Every line has the counter-account `control` on exactly one side, a sum > 0."""
+        if not postings:
+            raise ValidationError(tr("не введены начальные остатки"))
+        for line, item in enumerate(postings, start=1):
+            if (item.debit_account_id == control) == (item.credit_account_id == control):
+                raise ValidationError(
+                    tr("строка {line}: неверная строка начальных остатков", line=line)
+                )
+            if to_minor(item.amount) <= 0:
+                raise ValidationError(tr("строка {line}: сумма должна быть больше нуля", line=line))
 
     def save_opening_balances(
         self,
@@ -89,20 +102,10 @@ class OpeningBalanceCommands(ChartCommands, DocumentCommands):
         document is dated the day before `effective_date`, so a report that starts on that
         day shows the balances as its opening.
         """
-        control = self.opening_account(company_id)
-        if not postings:
-            raise ValidationError(tr("не введены начальные остатки"))
-        for line, item in enumerate(postings, start=1):
-            if (item.debit_account_id == control) == (item.credit_account_id == control):
-                raise ValidationError(
-                    tr("строка {line}: неверная строка начальных остатков", line=line)
-                )
-            if to_minor(item.amount) <= 0:
-                raise ValidationError(tr("строка {line}: сумма должна быть больше нуля", line=line))
-
         effective = date.fromisoformat(iso_date(effective_date))
         document_date = effective - timedelta(days=1)
-        with transaction(self.conn):
+        with transaction(self.conn):  # a refused line takes back the 00 made for it
+            self._check_opening_lines(postings, self.opening_account(company_id))
             current = opening_document(self.conn, company_id)
             if current is None:
                 doc_id = self.create_draft(company_id, document_date, postings, memo)

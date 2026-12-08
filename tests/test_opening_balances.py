@@ -101,3 +101,36 @@ def test_control_account_only_in_opening_balances(ledger):
     # a storno would leave the opening document with nothing to correct: edit it instead
     with pytest.raises(ValidationError, match="счёт ввода начальных остатков"):
         ledger.reverse(cid, doc_id, "2026-01-05")
+
+
+def test_refused_opening_balances_leave_no_account_00(ledger, conn):
+    """A wrong first line (Дт 50 / Кт 85 — no 00 on either side) is refused, and the
+    account 00 made for it is rolled back with it: one scenario, one transaction."""
+    cid = ledger.create_company("Новая фирма")
+    cash = ledger.add_account(cid, "50", "Касса", account_class="asset")
+    capital = ledger.add_account(cid, "85", "Капитал", account_class="equity")
+    with pytest.raises(ValidationError, match="строка 1: неверная строка начальных остатков"):
+        ledger.save_opening_balances(
+            cid, "2026-01-01", [PostingInput(cash, capital, "1000")], post=True, memo=""
+        )
+    assert ledger.account_role(cid, OPENING_BALANCE) is None
+    assert (
+        conn.execute(
+            "SELECT COUNT(*) FROM accounts WHERE company_id = ? AND code = '00'", (cid,)
+        ).fetchone()[0]
+        == 0
+    )
+
+
+def test_account_00_is_named_in_the_language_of_documents(ledger, conn):
+    """D152: the chart is the company's, not the interface's — 00 in Azerbaijani."""
+    from modern_gl.i18n import set_document_language, set_language
+
+    set_language("ru")
+    set_document_language("az")
+    cid = ledger.create_company("Firma")
+    control = ledger.opening_account(cid)
+    name = conn.execute(
+        "SELECT name FROM accounts WHERE company_id = ? AND id = ?", (cid, control)
+    ).fetchone()[0]
+    assert name == "Açılış balansı"

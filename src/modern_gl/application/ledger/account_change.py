@@ -29,7 +29,9 @@ class AccountChangeCommands(DocumentCommands):
         with transaction(self.conn):
             for doc_id in doc_ids:
                 doc = self._document(company_id, doc_id)
-                records = [PostingRecord.from_row(p) for p in self._posting_rows(doc_id)]
+                records = [
+                    PostingRecord.from_row(p) for p in self._posting_rows(company_id, doc_id)
+                ]
                 moved = [_moved(r, old, new) for r in records]
                 if moved == records:
                     continue
@@ -49,11 +51,8 @@ class AccountChangeCommands(DocumentCommands):
                     tr("сторно №{n} нельзя изменить, его можно только удалить", n=doc["number"])
                 )
             self._require_changeable(company_id, doc)
-            self.conn.execute(  # a posted document changes only by becoming a draft first
-                "UPDATE documents SET status = 'draft', posted_at = NULL "
-                "WHERE company_id = ? AND id = ?",
-                (company_id, doc["id"]),
-            )
+            # a posted document changes only by becoming a draft first
+            self._to_draft(company_id, doc["id"])
         self.conn.execute(
             "DELETE FROM postings WHERE company_id = ? AND document_id = ?",
             (company_id, doc["id"]),

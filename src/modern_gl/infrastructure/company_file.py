@@ -19,12 +19,18 @@ from pathlib import Path
 
 from modern_gl.domain.errors import LedgerError
 from modern_gl.i18n import tr
-from modern_gl.infrastructure.db import Connection, DatabaseError, connect, when_closed
+from modern_gl.infrastructure.db import (
+    Connection,
+    DatabaseError,
+    connect,
+    file_uri,
+    when_closed,
+)
 
 
 def read_only(path: Path) -> Connection:
     """The file as it is: not migrated, not locked."""
-    return sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+    return sqlite3.connect(file_uri(path), uri=True)
 
 
 def company_name(path: Path) -> str:
