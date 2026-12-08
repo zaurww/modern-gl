@@ -6,6 +6,7 @@ read the books through here."""
 from __future__ import annotations
 
 import json
+from datetime import date, timedelta
 
 from modern_gl.domain.dates import iso_date
 from modern_gl.domain.errors import NotFoundError, ValidationError
@@ -51,6 +52,7 @@ docs AS (
 # the columns of a leg, (its debit side, its credit side); any other name is a column of
 # `docs` (doc_date, number, layer…)
 _LEG = {
+    "document_id": ("docs.id", "docs.id"),
     "account_id": ("p.debit_account_id", "p.credit_account_id"),
     "corr_id": ("p.credit_account_id", "p.debit_account_id"),  # the account on the other side
     "side": ("0", "1"),  # 0 the debit leg, 1 the credit leg
@@ -105,6 +107,13 @@ def legs_cte(columns: str, where: str = "", *, few_documents: bool = False) -> s
     debit = side(0, "p.debit_account_id", "p.dt_sc")
     credit = side(1, "p.credit_account_id", "p.ct_sc")
     return f"legs AS ({debit}\n    UNION ALL{credit}\n)"
+
+
+def before_period(params: dict) -> dict:
+    """The parameters of `book_params` for what lies before its period: up to the day
+    before :date_from — the opening balance of a card, read as one sum."""
+    day = date.fromisoformat(params["date_from"]) - timedelta(days=1)
+    return {**params, "date_to": day.isoformat()}
 
 
 def book_params(conn: Connection, company_id: int, date_from, date_to, layers) -> dict:
