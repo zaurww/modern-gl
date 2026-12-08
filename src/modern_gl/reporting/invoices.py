@@ -38,7 +38,8 @@ def invoice_report(
     params = book_params(conn, company_id, date_from, date_to, layers)
     only = UNPAID if open_only else IN_PERIOD
     rows = list(gathered_invoices(conn, company_id, params, only=only).values())
-    mark_free_money(conn, company_id, rows, date_to, layers)
+    # the unpaid ones are the rows themselves: not read a second time
+    mark_free_money(conn, company_id, rows, date_to, layers, rows if open_only else None)
     return rows
 
 

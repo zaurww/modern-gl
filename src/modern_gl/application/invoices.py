@@ -266,7 +266,7 @@ def open_invoices(
     payable: bool,
     on_date: date | str,
     layers: Sequence[str] = COMMON,
-    known: PartyNumbers | None = None,
+    numbers_of: PartyNumbers | None = None,
 ) -> list[OpenInvoice]:
     """E-qaimə of the counterparty not yet settled on the day, oldest first: what is owed
     to it (`payable`, a purchase: Kt balance) or what it owes (a sale: Dt balance).
@@ -275,7 +275,7 @@ def open_invoices(
     from a draft (journal, purchase or sale — an imported one not posted yet), else from
     what the portal showed (an e-qaimə not entered at all). The posted payments on its
     number are taken off. The counterparty is known by its VÖEN as well: a second element
-    of the directory with the same VÖEN is the same firm. `known` — the numbers of the
+    of the directory with the same VÖEN is the same firm. `numbers_of` — the numbers of the
     counterparties read once for many (`PartyNumbers`)."""
     params = book_params(conn, company_id, on_date, on_date, layers)
     parties, tin = same_firm(conn, company_id, counterparty_id)
@@ -290,7 +290,10 @@ def open_invoices(
     # its drafts', the portal's for its VÖEN — each number whole, whoever else it names
     trade = _trade_drafts(conn, company_id, params["date_to"], payable, parties)
     portal = _portal(conn, company_id, params["date_to"], payable, tin)
-    numbers = known.of(parties) if known else party_invoices(conn, company_id, parties)
+    if numbers_of is not None:
+        numbers = numbers_of.of(parties)
+    else:
+        numbers = party_invoices(conn, company_id, parties)
     numbers |= {n for n, *_, whose, _ in (*trade, *portal) if whose}
     gathered = gathered_invoices(conn, company_id, params, numbers=numbers)
     posted = {n: r for (k, n), r in gathered.items() if k == ""}

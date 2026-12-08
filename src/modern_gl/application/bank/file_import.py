@@ -336,7 +336,7 @@ def payment_check(
     numbers of the counterparties, read once for a whole statement."""
     why = waits
     unpaid = (
-        open_invoices(conn, company_id, counterparty, op.direction == OUT, op.day, known=known)
+        open_invoices(conn, company_id, counterparty, op.direction == OUT, op.day, numbers_of=known)
         if counterparty is not None
         else []
     )

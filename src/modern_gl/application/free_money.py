@@ -149,15 +149,15 @@ def mark_free_money(
     rows: Iterable[InvoiceRow],
     on_date: date | str,
     layers: Sequence[str] = COMMON,
+    unpaid: Iterable[InvoiceRow] | None = None,
 ) -> None:
     """Each e-qaimə of `rows` gets what the money without a number paid of it (`free`):
-    over every unpaid one of the day, oldest first, whichever of them `rows` shows."""
+    over every unpaid one of the day, oldest first, whichever of them `rows` shows;
+    `unpaid` — those of the day (`gathered_invoices` UNPAID), when the caller has them."""
     params = book_params(conn, company_id, on_date, on_date, layers)
-    unpaid = [
-        r
-        for (kind, _), r in gathered_invoices(conn, company_id, params, only=UNPAID).items()
-        if kind == ""
-    ]
+    if unpaid is None:
+        unpaid = gathered_invoices(conn, company_id, params, only=UNPAID).values()
+    unpaid = [r for r in unpaid if r.kind == ""]
     if not unpaid:
         return
     firms = firm_of(conn, company_id)
