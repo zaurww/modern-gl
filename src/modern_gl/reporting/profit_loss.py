@@ -18,8 +18,10 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import date
 
-from modern_gl.application.books import COMMON, FROM, book_params, docs_cte
+from modern_gl.application.books import COMMON, FROM, book_params, docs_cte, legs_cte
 from modern_gl.domain.accounts import DEFERRED_OUTPUT_VAT, DEFERRED_TAX_TYPES, OUTPUT_VAT
+from modern_gl.domain.dates import iso_date
+from modern_gl.domain.errors import ValidationError
 from modern_gl.domain.period_input import Period
 from modern_gl.i18n import N_, tr
 from modern_gl.infrastructure.db import Connection, Row
@@ -103,7 +105,7 @@ def profit_and_loss(
     names = Names.read(conn, company_id) if detail != TYPES or split else None
     columns: list[tuple[int | None, str]] = []
     if split is not None and names is not None:
-        legs = _turnovers(conn, company_id, date_from, date_to, layers, split)
+        (legs,) = _turnovers(conn, company_id, [(date_from, date_to)], layers, split)
         columns = _split_columns(legs, names)
         at = {value: i for i, (value, _) in enumerate(columns)}
         n = len(columns) + 1
@@ -111,8 +113,7 @@ def profit_and_loss(
             t[(key, account_id, sc)] += Amounts.at(at[value], n, net) + Amounts.at(n - 1, n, net)
     else:
         stretches = periods or [(date_from, date_to)]
-        for i, (first, last) in enumerate(stretches):
-            legs = _turnovers(conn, company_id, first, last, layers)
+        for i, legs in enumerate(_turnovers(conn, company_id, stretches, layers)):
             for (key, account_id, sc, _), net in legs.items():
                 t[(key, account_id, sc)] += Amounts.at(i, len(stretches), net)
     lines = _Lines(t, names if detail != TYPES else None, detail == ITEMS).build()
@@ -235,13 +236,24 @@ def _detail(
 
 
 def _turnovers(
-    conn: Connection, company_id: int, date_from, date_to, layers, split: int | None = None
-) -> Legs:
-    """Income (Ct − Dt) and expense (−(Dt − Ct)) of the period by line, account, the
+    conn: Connection,
+    company_id: int,
+    stretches: list[Period],
+    layers,
+    split: int | None = None,
+) -> list[Legs]:
+    """Income (Ct − Dt) and expense (−(Dt − Ct)) of each period by line, account, the
     account's first subconto and the element of the `split` directory on the account
     (None without one), signed so they add; each leg judged by `_pl_key`. A posting in a
-    currency with no amount in it is an exchange difference (the revaluation)."""
-    params = book_params(conn, company_id, date_from, date_to, layers)
+    currency with no amount in it is an exchange difference (the revaluation). All the
+    periods in one read, split by the day."""
+    periods = [(iso_date(a), iso_date(b)) for a, b in stretches]
+    for first, last in periods:
+        if first > last:
+            raise ValidationError(tr("начало периода позже конца"))
+    params = book_params(
+        conn, company_id, min(a for a, _ in periods), max(b for _, b in periods), layers
+    )
     accounts = _accounts(conn, company_id)
     places = {
         i: next((n for n in (1, 2, 3) if a[f"sc{n}_kind_id"] == split), None)
@@ -254,37 +266,33 @@ def _turnovers(
             (company_id, OUTPUT_VAT, DEFERRED_OUTPUT_VAT),  # where the ƏDV of sales goes
         )
     }
-    result: Legs = defaultdict(int)
+    # one period: no need to tell the days apart
+    day = "doc_date" if len(periods) > 1 else "''"
+    columns = "doc_date, account_id, corr_id, sc1, sc2, sc3, currency_id, currency_amount, net"
+    results: list[Legs] = [defaultdict(int) for _ in periods]
     for r in conn.execute(
         f"""
-        WITH {docs_cte(start=FROM)},
-        moves AS (
-            SELECT p.*, CASE WHEN p.currency_id IS NOT NULL AND p.currency_amount = 0
-                             THEN 1 ELSE 0 END AS fx
-            FROM postings p JOIN docs ON docs.id = p.document_id
-            WHERE p.company_id = :company_id
-        ),
-        legs AS (
-            SELECT debit_account_id AS account_id, credit_account_id AS other,
-                   dt_sc1 AS sc1, dt_sc2 AS sc2, dt_sc3 AS sc3, fx, -amount AS net
-            FROM moves
-            UNION ALL
-            SELECT credit_account_id, debit_account_id, ct_sc1, ct_sc2, ct_sc3, fx, amount
-            FROM moves
-        )
-        SELECT account_id, other, sc1, sc2, sc3, fx, SUM(net) AS net
+        WITH {docs_cte("d.id, d.doc_date", start=FROM)}, {legs_cte(columns)}
+        SELECT {day} AS day, account_id, corr_id AS other, sc1, sc2, sc3,
+               CASE WHEN currency_id IS NOT NULL AND currency_amount = 0
+                    THEN 1 ELSE 0 END AS fx,
+               -SUM(net) AS net
         FROM legs
-        GROUP BY account_id, other, sc1, sc2, sc3, fx, CASE WHEN net > 0 THEN 1 ELSE 0 END
+        GROUP BY {day}, account_id, corr_id, sc1, sc2, sc3, fx,
+                 CASE WHEN net < 0 THEN 1 ELSE 0 END
         """,
         params,
     ):
         a, other = accounts[r["account_id"]], accounts[r["other"]]
         key = _pl_key(a, other, r["net"], output_vat, bool(r["fx"]))
-        if key is not None:
-            place = places[r["account_id"]]
-            value = r[f"sc{place}"] if place else None
-            result[(key, r["account_id"], r["sc1"], value)] += r["net"]
-    return result
+        if key is None:
+            continue
+        place = places[r["account_id"]]
+        value = r[f"sc{place}"] if place else None
+        for result, (first, last) in zip(results, periods, strict=True):
+            if not r["day"] or first <= r["day"] <= last:
+                result[(key, r["account_id"], r["sc1"], value)] += r["net"]
+    return results
 
 
 def _pl_key(a: Row, other: Row, net: int, output_vat: set[int], fx: bool) -> str | None:

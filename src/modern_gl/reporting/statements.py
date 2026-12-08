@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
-from modern_gl.application.books import AFTER, COMMON, book_params, docs_cte
+from modern_gl.application.books import AFTER, COMMON, book_params, docs_cte, legs_cte
 from modern_gl.domain.accounts import ACCOUNT_TYPES, NONCURRENT_TYPES, TYPE_CLASS
 from modern_gl.domain.dates import iso_date
 from modern_gl.i18n import N_
@@ -266,17 +266,8 @@ def _moves(conn: Connection, company_id: int, after: str, day: str, layers):
     params["after"] = after
     return conn.execute(
         f"""
-        WITH {docs_cte(start=AFTER)},
-        moves AS (
-            SELECT p.debit_account_id AS account_id, p.dt_sc1 AS sc, p.amount AS net
-            FROM postings p JOIN docs ON docs.id = p.document_id
-            WHERE p.company_id = :company_id
-            UNION ALL
-            SELECT p.credit_account_id, p.ct_sc1, -p.amount
-            FROM postings p JOIN docs ON docs.id = p.document_id
-            WHERE p.company_id = :company_id
-        )
-        SELECT account_id, sc, SUM(net) AS net FROM moves GROUP BY account_id, sc
+        WITH {docs_cte(start=AFTER)}, {legs_cte("account_id, sc1, net", few_documents=bool(after))}
+        SELECT account_id, sc1 AS sc, SUM(net) AS net FROM legs GROUP BY account_id, sc1
         """,
         params,
     )

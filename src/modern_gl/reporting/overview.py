@@ -9,7 +9,7 @@ import json
 from dataclasses import dataclass
 
 from modern_gl.application.attention import LOAD_RATES, POST_DRAFTS, Attention, attention_sources
-from modern_gl.application.books import COMMON
+from modern_gl.application.books import COMMON, legs_cte
 from modern_gl.application.currencies import (
     Rate,
     days_needing_rates,
@@ -75,30 +75,21 @@ def money(conn: Connection, company_id: int, day: str) -> list[Money]:
     }
     rows = conn.execute(
         f"""
-        WITH {_DOCS_CTE},
-        moves AS (
-            SELECT p.debit_account_id AS account_id, p.dt_sc1 AS sc, p.amount AS amount,
-                   p.currency_id, p.currency_amount AS currency_amount
-            FROM postings p CROSS JOIN docs
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-            UNION ALL
-            SELECT p.credit_account_id, p.ct_sc1, -p.amount, p.currency_id, -p.currency_amount
-            FROM postings p CROSS JOIN docs
-            WHERE docs.id = p.document_id AND p.company_id = :company_id
-        )
-        SELECT a.id AS account_id, a.code, a.name AS account_name, m.sc, v.name AS value_name,
-               SUM(m.amount) AS balance, MIN(c.code) AS currency, MAX(c.code) AS other,
-               SUM(CASE WHEN c.id IS NOT NULL THEN COALESCE(m.currency_amount, 0) ELSE 0 END)
+        WITH {_DOCS_CTE}, {legs_cte("account_id, sc1, net, currency_id, cur_net")}
+        SELECT a.id AS account_id, a.code, a.name AS account_name, m.sc1 AS sc,
+               v.name AS value_name,
+               SUM(m.net) AS balance, MIN(c.code) AS currency, MAX(c.code) AS other,
+               SUM(CASE WHEN c.id IS NOT NULL THEN COALESCE(m.cur_net, 0) ELSE 0 END)
                    AS currency_balance
-        FROM moves m
+        FROM legs m
         JOIN accounts a ON a.id = m.account_id AND a.company_id = :company_id
-        LEFT JOIN subconto_values v ON v.id = m.sc AND v.company_id = :company_id
+        LEFT JOIN subconto_values v ON v.id = m.sc1 AND v.company_id = :company_id
         -- the currency of the side that keeps one: a manat account against a dollar one
         -- (Dt 52 USD Kt 51) has no dollars of its own
         LEFT JOIN currencies c ON c.id = m.currency_id AND c.company_id = :company_id
                               AND a.currency <> 0
         WHERE a.account_type IN (SELECT value FROM json_each(:types))
-        GROUP BY a.id, a.code, a.name, m.sc, v.name
+        GROUP BY a.id, a.code, a.name, m.sc1, v.name
         """,
         params,
     ).fetchall()

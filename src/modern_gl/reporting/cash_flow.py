@@ -112,8 +112,8 @@ def _read(conn: Connection, company_id: int, columns: list[tuple[str, str]], lay
         WITH {docs_cte("d.id, d.doc_date")}
         SELECT docs.doc_date, p.debit_account_id AS dt, p.credit_account_id AS ct,
                SUM(p.amount) AS amount
-        FROM postings p JOIN docs ON docs.id = p.document_id
-        WHERE p.company_id = :company_id
+        FROM postings p CROSS JOIN docs  -- postings drive: see `legs_cte`
+        WHERE docs.id = p.document_id AND p.company_id = :company_id
         GROUP BY docs.doc_date, p.debit_account_id, p.credit_account_id
         """,
         params,
