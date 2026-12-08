@@ -7,9 +7,9 @@ sets the version, checks that `CHANGELOG.md` has its section `## [0.1.1]`, commi
 `.github/workflows/release.yml`, which builds the installer and the zip into a GitHub
 Release (about ten minutes). Without `--push` the command to run is printed.
 
-The Release comes out as a trial version (GitHub: «pre-release»): only a computer with
-«Пробные версии программы» switched on is offered it. Tried there on a copy of real work,
-it is given to everyone:  uv run python scripts/release.py 0.1.1 --publish  (needs `gh`).
+The Release comes out for everyone at once (D257): programs are offered it within the
+hour. `--publish` gives everyone a release made a trial («pre-release») by hand or before
+D257:  uv run python scripts/release.py 0.1.1 --publish  (needs `gh`).
 
 Before the tag the CI of HEAD must be green (`gh run list --commit`): a red or running CI
 stops the script; without `gh` or without a run (HEAD not pushed yet) it only warns — the
@@ -107,7 +107,7 @@ def main(argv: list[str]) -> None:
     if "--push" in argv:
         run("git", "push", "origin", "master", f"v{version}")
         print(f"v{version} отправлен; сборка — https://github.com/zaurww/modern-gl/actions")
-        print(f"Выйдет пробной версией; выпустить для всех: release.py {version} --publish")
+        print("Выйдет сразу для всех: программы предложат обновление в течение часа")
     else:
         print(f"Готово: коммит и тег v{version}. Отправить: git push origin master v{version}")
 

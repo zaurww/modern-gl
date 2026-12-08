@@ -292,11 +292,13 @@ def test_the_menu_switches_trial_versions(demo_window):
     assert heard == [bool(demo_window.prefs)]
 
 
-def test_a_release_comes_out_as_a_trial_version_first():
+def test_a_release_comes_out_for_everyone():
+    """D257: no trial step — the tag's release is the latest one at once; a trial made by
+    hand is still given to everyone by `--publish`."""
     root = Path(__file__).parent.parent
     workflow = (root / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
     script = (root / "scripts" / "release.py").read_text(encoding="utf-8")
-    assert "prerelease: true" in workflow
+    assert "prerelease: false" in workflow and "make_latest: true" in workflow
     assert '"--prerelease=false", "--latest"' in script and "--publish" in script
     assert github_releases.LATEST_URL.endswith("/releases/latest")  # never a trial one
     assert "/releases?" in github_releases.RELEASES_URL
