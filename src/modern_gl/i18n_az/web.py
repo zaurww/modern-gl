@@ -14,4 +14,5 @@ AZ = {
     "Ещё {n} строк не показано — выберите период короче": (
         "Daha {n} sətir göstərilməyib — daha qısa dövr seçin"
     ),
+    "Неверный разворот в адресе": "Ünvanda açılış səhvdir",
 }

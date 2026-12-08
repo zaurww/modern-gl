@@ -71,6 +71,19 @@ tr.sub td{color:var(--secondary)}
 tr.done td{color:var(--muted)}
 tr.total td{font-weight:700;height:28px;border-top:1px solid var(--text)}
 .dot{color:var(--amber)}
+.toggle{border:0;background:none;padding:0;margin:0 4px 0 -2px;width:18px;height:18px;
+  display:inline-flex;align-items:center;justify-content:center;vertical-align:-3px;
+  color:var(--header-text);cursor:pointer;border-radius:4px}
+.toggle.open{color:var(--secondary)}
+.toggle:hover{background:var(--field);color:var(--text)}
+.toggle:focus-visible{outline:2px solid var(--accent);outline-offset:-1px}
+.toggle svg{transition:transform .12s}
+.toggle.open svg{transform:rotate(90deg)}
+.toggle-space{display:inline-block;width:20px}
+select.by{font:inherit;font-size:12px;color:var(--secondary);background:none;border:0;
+  margin-left:8px;padding:0 2px;cursor:pointer;border-radius:4px}
+select.by:hover{background:var(--field)}
+tr.split-note td{color:var(--secondary)}
 .empty{color:var(--secondary);padding:48px 0;text-align:center}
 .list a{display:block;padding:9px 12px;border-bottom:1px solid var(--hairline)}
 .note{color:var(--secondary);margin-top:12px}

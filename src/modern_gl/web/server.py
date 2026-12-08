@@ -93,6 +93,8 @@ class Site:
         match rest:
             case ["osv"]:
                 return api.trial_balance(view)
+            case ["split"]:
+                return api.osv_split(view, query)
             case ["card"] if query.get("account"):
                 return api.account_card(view, query["account"])
             case ["journal"]:

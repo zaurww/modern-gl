@@ -3,7 +3,7 @@ import type { Period } from "./address.ts";
 
 export type Pair = { debit: string; credit: string };
 export type Sums = { opening: Pair; turnover: Pair; closing: Pair };
-export type Row = Sums & { code: string; name: string; group: boolean; depth: number };
+export type Row = Sums & { code: string; name: string; group: boolean; depth: number; kinds: Kind[] };
 export type Labels = Record<string, string>;
 
 export type Answer = {
@@ -66,3 +66,19 @@ export type Posting = { debit: Side; credit: Side; amount: string; memo: string 
 export type Document = Answer & {
   document: { number: number; date: string; memo: string; postings: Posting[] };
 };
+
+/** What a row can be split by (D190): a subconto position, the corr accounts, the months. */
+export type Kind = { kind: string; name: string };
+export type StepValue = number | string | null;
+export type Step = [string, StepValue];
+export type SplitRow = Sums & { kind: string; value: StepValue; code: string; name: string; kinds: Kind[] };
+export type Split = { account: string; steps: Step[]; by: string; rows: SplitRow[]; left_out: number };
+
+/** The rows under a row of the trial balance: `/api/c/<company>/split`. */
+export async function loadSplit(company: string, query: Record<string, string>): Promise<Split> {
+  const search = new URLSearchParams(query).toString();
+  const response = await fetch(`/api/c/${encodeURIComponent(company)}/split?${search}`);
+  const data = await response.json();
+  if (!response.ok) throw new Problem(data.error, data.labels ?? {});
+  return data as Split;
+}

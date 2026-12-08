@@ -14,6 +14,7 @@ from modern_gl.application import queries
 from modern_gl.application.books import BOOKS
 from modern_gl.application.catalog import Catalog
 from modern_gl.domain.accounts import is_current
+from modern_gl.domain.errors import NotFoundError, ValidationError
 from modern_gl.domain.money import format_minor
 from modern_gl.i18n import fold, tr
 from modern_gl.infrastructure.db import Connection
@@ -99,6 +100,69 @@ def trial_balance(
         "rows": rows,
         "total": _turnovers(osv.total),
         "wrong_side": [r.code or r.name for r in osv.wrong_side],
+    }
+
+
+def _months(date_from: str, date_to: str) -> int:
+    """How many months the period spans: by months needs more than one (D190)."""
+    return (
+        (int(date_to[:4]) - int(date_from[:4])) * 12 + int(date_to[5:7]) - int(date_from[5:7]) + 1
+    )
+
+
+def split_kinds(
+    cat: Catalog, account: str, date_from: str, date_to: str, steps: tuple = ()
+) -> list[dict]:
+    """What a row of the trial balance can be split by (D190): [{kind, name}], the
+    natural one first; [] — nothing (an account unknown or without a code)."""
+    acc = cat.by_code.get(account)
+    if acc is None:
+        return []
+    kinds = reports.kinds_of(acc, steps, _months(date_from, date_to), cat)
+    return [{"kind": kind, "name": name} for kind, name in kinds]
+
+
+def osv_split(
+    conn: Connection,
+    company_id: int,
+    account: str,
+    date_from: str,
+    date_to: str,
+    book: str = "common",
+    steps: tuple[reports.Step, ...] = (),
+    by: str = "",
+) -> dict:
+    """A row of the trial balance split by place (D190): the account `account` — or the
+    row of its `steps` under it — by a subconto, the corr accounts or the months; `by`
+    empty — by what comes next. Each row says what it can be split by in turn."""
+    cat = Catalog(conn, company_id)
+    acc = cat.by_code.get(account)
+    if acc is None:
+        raise NotFoundError(tr("счёт {code} не найден", code=account))
+    kinds = [k["kind"] for k in split_kinds(cat, account, date_from, date_to, steps)]
+    by = by or (kinds[0] if kinds else "")
+    if by not in kinds:
+        raise ValidationError(tr("неизвестный вид разворота: {kind}", kind=by))
+    found = reports.expand_rows(
+        conn, company_id, acc.id, date_from, date_to, _layers(book), steps, by
+    )
+    shown, left_out = _cut(found)
+    return {
+        "account": account,
+        "steps": [list(step) for step in steps],
+        "by": by,
+        "rows": [
+            {
+                "kind": r.kind,
+                "value": r.value,
+                "code": r.code,
+                "name": r.name,
+                **_turnovers(r),
+                "kinds": split_kinds(cat, account, date_from, date_to, (*steps, (by, r.value))),
+            }
+            for r in shown
+        ],
+        "left_out": left_out,
     }
 
 

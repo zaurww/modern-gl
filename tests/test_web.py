@@ -11,6 +11,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 
@@ -112,6 +113,77 @@ def test_the_build_is_made_from_the_current_sources():
         digest.update(f"{name}\n".encode())
         digest.update((root / name).read_bytes().replace(b"\r\n", b"\n") + b"\n")
     assert (STATIC / "sources.sha256").read_text().strip() == digest.hexdigest()
+
+
+def _split(site, query):
+    reply = site.answer(f"/api/c/Alfa/split?{query}")
+    assert (reply.status, reply.kind) == (200, JSON), reply.body
+    return json.loads(reply.body)
+
+
+def _figures(row):
+    return [
+        row[part][side]
+        for part in ("opening", "turnover", "closing")
+        for side in ("debit", "credit")
+    ]
+
+
+def test_osv_rows_say_what_they_open_by(site):
+    """D190: 531 has the subconto «Контрагенты» — it comes first; a month of February
+    alone gives no «by months»; 201 has no subconto."""
+    rows = json.loads(site.answer(f"/api/c/Alfa/osv?{FEBRUARY}").body)["rows"]
+    kinds = {r["code"]: [k["kind"] for k in r["kinds"]] for r in rows}
+    assert kinds["531"] == ["sc1", "corr"]
+    assert kinds["201"] == ["corr"]
+    year = json.loads(site.answer("/api/c/Alfa/osv?from=2026-01-01&to=2026-12-31").body)
+    assert [k["kind"] for k in next(r for r in year["rows"] if r["code"] == "531")["kinds"]] == [
+        "sc1",
+        "corr",
+        "month",
+    ]
+
+
+def test_osv_split_by_counterparty_then_by_corr_account(site):
+    """Hand: A — opening Ct 1200 − Dt 1000 = Ct 200, nothing in February; B — Ct 500 on
+    02-03 against 201. Together Ct 200 / Ct 500 / Ct 700, the row of 531."""
+    split = _split(site, f"account=531&{FEBRUARY}")
+    assert split["by"] == "sc1"
+    rows = {r["name"]: r for r in split["rows"]}
+    assert _figures(rows["Поставщик A"]) == ["0.00", "200.00", "0.00", "0.00", "0.00", "200.00"]
+    assert _figures(rows["Поставщик B"]) == ["0.00", "0.00", "0.00", "500.00", "0.00", "500.00"]
+    assert [k["kind"] for k in rows["Поставщик B"]["kinds"]] == ["corr"]
+    steps = quote(json.dumps([["sc1", rows["Поставщик B"]["value"]]]))
+    under = _split(site, f"account=531&steps={steps}&by=corr&{FEBRUARY}")["rows"]
+    assert [(r["code"], _figures(r)) for r in under] == [
+        ("201", ["0.00", "0.00", "0.00", "500.00", "0.00", "0.00"])  # turnovers only
+    ]
+
+
+def test_osv_split_by_months_carries_the_balance(site):
+    """Hand, 531 in 2026: January Dt 1000 Ct 1200 → Ct 200; February Ct 500 → Ct 700;
+    March to December nothing moves, Ct 700 stays."""
+    rows = _split(site, "account=531&by=month&from=2026-01-01&to=2026-12-31")["rows"]
+    assert len(rows) == 12
+    assert _figures(rows[0]) == ["0.00", "0.00", "1000.00", "1200.00", "0.00", "200.00"]
+    assert _figures(rows[1]) == ["0.00", "200.00", "0.00", "500.00", "0.00", "700.00"]
+    assert _figures(rows[11]) == ["0.00", "700.00", "0.00", "0.00", "0.00", "700.00"]
+
+
+@pytest.mark.parametrize(
+    ("query", "status"),
+    [
+        ("account=000", 404),
+        ("account=531&by=sc2", 400),  # 531 has one subconto
+        ("account=201&by=sc1", 400),
+        ("account=531&steps=nonsense", 400),
+        ("account=531&steps=" + quote('[["sc1", "x"]]'), 400),
+    ],
+)
+def test_a_wrong_split_is_explained(site, query, status):
+    reply = site.answer(f"/api/c/Alfa/split?{query}")
+    assert (reply.status, reply.kind) == (status, JSON)
+    assert json.loads(reply.body)["error"]
 
 
 def test_card_shows_the_hand_calculated_balance(site):

@@ -7,8 +7,10 @@ import json
 from typing import Any
 
 from modern_gl import i18n
+from modern_gl.application.catalog import Catalog
 from modern_gl.i18n import tr
 from modern_gl.reporting import answers
+from modern_gl.reporting.reports import CORR, MONTH, SUBCONTO_KINDS, Step
 from modern_gl.web.pages import View, book_names
 
 
@@ -42,6 +44,9 @@ def labels() -> dict[str, str]:
         "document": tr("Документ"),
         "debitFull": tr("Дебет"),
         "creditFull": tr("Кредит"),
+        "expand": tr("Развернуть"),
+        "collapse": tr("Свернуть"),
+        "splitBy": tr("развернуть по…"),
         "leftOut": tr("Ещё {n} строк не показано — выберите период короче", n="{n}"),
     }
 
@@ -64,7 +69,44 @@ def _page(view: View, **report: Any) -> str:
 
 def trial_balance(view: View) -> str:
     osv = answers.trial_balance(view.conn, view.company_id, view.date_from, view.date_to, view.book)
+    cat = Catalog(view.conn, view.company_id)
+    for row in osv["rows"]:  # what an account row opens by (D190)
+        row["kinds"] = answers.split_kinds(cat, row["code"], view.date_from, view.date_to)
     return _page(view, rows=osv["rows"], total=osv["total"])
+
+
+def osv_split(view: View, query: dict[str, str]) -> str:
+    """The rows under a row of the trial balance (D190); only the figures, no page around."""
+    split = answers.osv_split(
+        view.conn,
+        view.company_id,
+        query.get("account", ""),
+        view.date_from,
+        view.date_to,
+        view.book,
+        steps_of(query.get("steps", "")),
+        query.get("by", ""),
+    )
+    return _json(split)
+
+
+def steps_of(text: str) -> tuple[Step, ...]:
+    """The steps of the address: JSON [[kind, value], …] — a subconto value or a corr
+    account by id (null — «не указано»), a month as "YYYY-MM"."""
+    try:
+        items = json.loads(text or "[]")
+    except json.JSONDecodeError:
+        items = None
+    steps: list[Step] = []
+    for item in items if isinstance(items, list) else [None]:
+        match item:
+            case [str(kind), (int() | None) as value] if kind in (*SUBCONTO_KINDS, CORR):
+                steps.append((kind, value))
+            case [str(kind), str(value)] if kind == MONTH and len(value) == 7:
+                steps.append((kind, value))
+            case _:
+                raise ValueError(tr("Неверный разворот в адресе"))
+    return tuple(steps)
 
 
 def account_card(view: View, account: str) -> str:
