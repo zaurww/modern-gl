@@ -14,23 +14,8 @@ import pytest
 SRC = Path(__file__).parent.parent / "src" / "modern_gl"
 
 CORE = [
-    *(
-        SRC / "application" / "ledger" / f"{name}.py"
-        for name in (
-            "base",
-            "inputs",
-            "companies",
-            "currencies",
-            "chart",
-            "subconto",
-            "documents",
-            "validation",
-            "document_import",
-            "revaluation",
-            "opening",
-            "templates",
-        )
-    ),
+    # the whole Ledger; __init__ only holds the lazy handles to the modules (ledger.bank…)
+    *(p for p in (SRC / "application" / "ledger").glob("*.py") if p.name != "__init__.py"),
     *(SRC / "reporting" / "reports").glob("*.py"),
     SRC / "reporting" / "report_common.py",
     SRC / "reporting" / "plaintext.py",
