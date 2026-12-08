@@ -136,11 +136,7 @@ class SubcontoMergeCommands(SubcontoCommands):
         documents are drafts while their postings change and posted again as they were."""
         posted = [d for d in documents if d["posted_at"]]
         for doc in posted:  # a posted posting changes only in a draft (the triggers)
-            self.conn.execute(
-                "UPDATE documents SET status = 'draft', posted_at = NULL "
-                "WHERE company_id = ? AND id = ?",
-                (company_id, doc["id"]),
-            )
+            self._to_draft(company_id, doc["id"])
         for ref in references_to(self.conn, TABLE):
             for column in dict.fromkeys(ref.columns):
                 where = f'"{column}" = ?' + (" AND company_id = ?" if ref.by_company else "")

@@ -73,6 +73,15 @@ class LedgerBase:
             raise NotFoundError(tr("вид субконто {code} не найден", code=code))
         return row["id"]
 
+    def _to_draft(self, company_id: int, doc_id: int) -> None:
+        """A posted document back to a draft: the file's triggers let a posted document's
+        postings change, or the document go, only so; nothing is checked here."""
+        self.conn.execute(
+            "UPDATE documents SET status = 'draft', posted_at = NULL "
+            "WHERE company_id = ? AND id = ?",
+            (company_id, doc_id),
+        )
+
     def _audit(
         self,
         company_id: int | None,

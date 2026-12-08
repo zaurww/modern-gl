@@ -209,11 +209,7 @@ class ModuleDocuments:
             raise ValidationError(tr("документ №{n} не проведён", n=doc["number"]))
         self.require_changeable(company_id, doc)
         snapshot = self.ledger._snapshot(doc)
-        self.conn.execute(
-            "UPDATE documents SET status = 'draft', posted_at = NULL "
-            "WHERE company_id = ? AND id = ?",
-            (company_id, doc["id"]),
-        )
+        self.ledger._to_draft(company_id, doc["id"])
         self.conn.execute(
             "DELETE FROM postings WHERE company_id = ? AND document_id = ?",
             (company_id, doc["id"]),
@@ -227,11 +223,7 @@ class ModuleDocuments:
             self.require_changeable(company_id, doc)
         snapshot = self.ledger._snapshot(doc)
         if doc["status"] == "posted":  # immutability triggers allow only this path
-            self.conn.execute(
-                "UPDATE documents SET status = 'draft', posted_at = NULL "
-                "WHERE company_id = ? AND id = ?",
-                (company_id, doc["id"]),
-            )
+            self.ledger._to_draft(company_id, doc["id"])
         self.conn.execute(
             "DELETE FROM documents WHERE company_id = ? AND id = ?", (company_id, doc["id"])
         )

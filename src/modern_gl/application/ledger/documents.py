@@ -17,7 +17,13 @@ from modern_gl.domain.errors import (
     ValidationError,
 )
 from modern_gl.i18n import tr, trd
-from modern_gl.infrastructure.db import IntegrityError, Row, insert, transaction
+from modern_gl.infrastructure.db import (
+    IntegrityError,
+    Row,
+    insert,
+    is_reference_error,
+    transaction,
+)
 
 # What a module tells the user when the journal refuses one of its GL documents:
 # (role, the GL document's number, the module document's number or None) -> text. A module
@@ -120,11 +126,7 @@ class DocumentCommands(PostingChecks):
                 )
             self._require_changeable(company_id, doc)
             snapshot = self._snapshot(doc)
-            self.conn.execute(
-                "UPDATE documents SET status = 'draft', posted_at = NULL "
-                "WHERE company_id = ? AND id = ?",
-                (company_id, doc_id),
-            )
+            self._to_draft(company_id, doc_id)
             self._audit(company_id, "document", doc_id, "unpost", with_reason(snapshot, reason))
 
     def repost(
@@ -208,11 +210,7 @@ class DocumentCommands(PostingChecks):
         layer: str,
     ) -> None:
         # immutability triggers let a posted document change only by becoming a draft first
-        self.conn.execute(
-            "UPDATE documents SET status = 'draft', posted_at = NULL "
-            "WHERE company_id = ? AND id = ?",
-            (company_id, doc_id),
-        )
+        self._to_draft(company_id, doc_id)
         self.conn.execute(
             "UPDATE documents SET doc_date = ?, memo = ?, layer_id = ? "
             "WHERE company_id = ? AND id = ?",
@@ -237,11 +235,7 @@ class DocumentCommands(PostingChecks):
                 self._require_changeable(company_id, doc)
             snapshot = self._snapshot(doc)
             if doc["status"] == "posted":  # immutability triggers allow only this path
-                self.conn.execute(
-                    "UPDATE documents SET status = 'draft', posted_at = NULL "
-                    "WHERE company_id = ? AND id = ?",
-                    (company_id, doc_id),
-                )
+                self._to_draft(company_id, doc_id)
             self.conn.execute(
                 "DELETE FROM documents WHERE company_id = ? AND id = ?", (company_id, doc_id)
             )
@@ -445,6 +439,8 @@ class DocumentCommands(PostingChecks):
                 ],
             )
         except IntegrityError as e:
+            if not is_reference_error(e):  # a check or a trigger says what it is itself
+                raise
             raise ValidationError(
                 tr("счёт, субконто или валюта не существует или принадлежит другой компании")
             ) from e

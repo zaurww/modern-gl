@@ -337,6 +337,12 @@ def column_names(conn: sqlite3.Connection, table: str) -> set[str]:
     return {r["name"] for r in conn.execute(f'PRAGMA table_info("{table}")')}
 
 
+def is_reference_error(error: IntegrityError) -> bool:
+    """The refusal of a reference to what is not there (a foreign key), not of a check,
+    a unique key or a trigger."""
+    return "FOREIGN KEY" in str(error)
+
+
 def foreign_key_columns(conn: sqlite3.Connection, table: str) -> list[ForeignKeyColumn]:
     """What each column of the table refers to (`table` — a name from the schema)."""
     return [
