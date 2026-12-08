@@ -7,7 +7,7 @@ import pytest
 
 from modern_gl.application.ledger import Ledger
 from modern_gl.domain.errors import LedgerError
-from modern_gl.infrastructure.db import dry_run, transaction
+from modern_gl.infrastructure.db import IntegrityError, dry_run, transaction
 
 
 def names(conn) -> list[str]:
@@ -97,7 +97,7 @@ def test_a_failed_commit_leaves_no_transaction_open(conn):
         with transaction(conn):
             conn.execute("INSERT INTO t_child (parent_id) VALUES (99)")
 
-    with pytest.raises(Exception, match="FOREIGN KEY"):
+    with pytest.raises(IntegrityError, match="FOREIGN KEY"):
         orphan()
     assert not conn.in_transaction
     with transaction(conn):

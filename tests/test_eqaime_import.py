@@ -11,6 +11,7 @@ from PySide6.QtCore import Qt
 
 from modern_gl.application.eqaime import EInvoice, import_drafts, parse_invoice, plan_import
 from modern_gl.application.inventory import QUANTITY_FACTOR, ReceiptLine, SaleLine
+from modern_gl.domain.errors import ValidationError
 from modern_gl.infrastructure.etaxes import (
     APPROVED,
     EtaxesClient,
@@ -93,7 +94,7 @@ def test_plan_and_import_a_purchase_as_a_draft(shop, conn):
     ).fetchone()
     assert tuple(supplier) == ("Təchizatçı MMC", SUPPLIER_TIN)
     assert printer.offset_account_id == shop.acc["60"]
-    with pytest.raises(Exception, match="строка 2: не указан счёт затрат"):
+    with pytest.raises(ValidationError, match="строка 2: не указан счёт затрат"):
         shop.inventory.post_document(shop.company_id, draft)
 
     again = plan_import(conn, shop.company_id, [parse_invoice(*received(), outgoing=False)])[0]

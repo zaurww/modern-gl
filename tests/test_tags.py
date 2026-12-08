@@ -15,7 +15,7 @@ import pytest
 from PySide6.QtCore import Qt
 
 from modern_gl.application.catalog import Catalog
-from modern_gl.domain.errors import ValidationError
+from modern_gl.domain.errors import NotFoundError, ValidationError
 from modern_gl.reporting.reports import subconto_balance
 from tests.helpers.qt import running_app
 
@@ -127,9 +127,9 @@ def test_tags_of_another_company_are_refused(tagged):
     demo, related, _ = tagged
     ledger = demo.ledger
     other = ledger.create_company("Другая")
-    with pytest.raises(Exception, match="не найден"):
+    with pytest.raises(NotFoundError, match="не найден"):
         ledger.rename_tag(other, related, "Чужая")
-    with pytest.raises(Exception, match="не найден"):
+    with pytest.raises(NotFoundError, match="не найден"):
         ledger.set_subconto_value_tags(demo.company_id, demo.supplier_a, [999])
 
 

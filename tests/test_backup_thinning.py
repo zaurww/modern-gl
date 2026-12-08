@@ -101,9 +101,11 @@ def test_the_window_copies_every_hour_and_says_a_failure_once(qtbot, tmp_path, m
     ws.mirror = Path(blocked)
     for day in ("02", "03"):  # two hours, the flash drive still out: said once
         win.ledger.post_new(cid, f"2026-03-{day}", [PostingInput(a, b, "50")])
-        timed.tick()
-        timed.wait()
-        qtbot.wait(50)  # what the job said arrives through the event loop
+        # what the job said arrives through the event loop: wait for it, not a fixed time
+        # (the window's slot is connected first, so it has run when the wait ends)
+        with qtbot.waitSignal(timed.failed, timeout=10_000):
+            timed.tick()
+            timed.wait()
     assert len(said) == 1
     assert "во вторую папку" in said[0] or "ikinci qovluğa" in said[0]
     ws.mirror = None
