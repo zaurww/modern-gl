@@ -413,7 +413,7 @@ class LandedCostCommands(ChargeCommands):
     def _return_loss_account(self, company_id: int) -> int:
         """Where a late expense of goods already back with the supplier goes: had it come
         before the return, the return's cost would be higher by it and the difference
-        to its price a loss on the other expenses (D-new-landed-cost-returned-goods)."""
+        to its price a loss on the other expenses (D252)."""
         account_id = self.ledger.account_role(company_id, FX_LOSS)
         if account_id is None:
             raise ValidationError(

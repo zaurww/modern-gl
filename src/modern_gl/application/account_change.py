@@ -7,9 +7,10 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Protocol, runtime_checkable
 
+from modern_gl.application import modules
 from modern_gl.application.common import batches
-from modern_gl.application.inventory import Inventory
 from modern_gl.application.ledger import Ledger
 from modern_gl.infrastructure.db import Connection, transaction
 
@@ -60,14 +61,23 @@ def change_account(
                 owned.setdefault(module, []).append(owner_id)
             else:
                 own.append(doc_id)
-    purchases = list(dict.fromkeys(owned.pop("inventory", [])))
-    operations = list(dict.fromkeys(owned.pop("bank", [])))
-    asked = len(own) + len(purchases) + len(operations) + sum(len(v) for v in owned.values())
+    asked = len(own)
     with transaction(ledger.conn):
         changed = ledger.change_posting_account(company_id, own, old_id, new_id)
-        if purchases:
-            inventory = Inventory(ledger.conn, ledger.actor, ledger=ledger)
-            changed += inventory.change_line_account(company_id, purchases, old_id, new_id)
-        if operations:
-            changed += ledger.bank.change_line_account(company_id, operations, old_id, new_id)
+        for name, owner_ids in owned.items():
+            module = modules.find(ledger, name)
+            if isinstance(module, LineAccounts):
+                owner_ids = list(dict.fromkeys(owner_ids))  # noqa: PLW2901 one document once
+                changed += module.change_line_account(company_id, owner_ids, old_id, new_id)
+            asked += len(owner_ids)
     return AccountChange(changed, asked - changed)
+
+
+@runtime_checkable
+class LineAccounts(Protocol):
+    """A module whose documents have lines a person chose the account of (a purchase's
+    expense lines, a bank operation's lines)."""
+
+    def change_line_account(
+        self, company_id: int, owner_ids: list[int], old_id: int, new_id: int
+    ) -> int: ...

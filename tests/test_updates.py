@@ -338,7 +338,8 @@ def test_a_failed_download_can_be_tried_again(qtbot, tmp_path):
     updater.start()
     line.click()
     assert line.isEnabled() and fake.commands == [] and fake.quits == 0
-    assert "обновление" in line.text() or "yenilə" in line.text().lower()
+    assert len(line.text()) <= 30  # fits the sidebar; the reason is in the tooltip
+    assert "connection lost" in line.toolTip()
 
 
 def test_the_sidebar_keeps_the_line_hidden_until_needed(demo_window):

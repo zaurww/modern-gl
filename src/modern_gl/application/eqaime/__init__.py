@@ -19,6 +19,7 @@ the e-qaimə is written into it (with its VAT when the amounts agree), not made 
 
 from __future__ import annotations
 
+from modern_gl.application import modules
 from modern_gl.application.eqaime.commands import EqaimeCommands
 from modern_gl.application.eqaime.counterparties import (
     NewCounterparty,
@@ -75,3 +76,8 @@ __all__ = [
     "renamed_counterparties",
     "short_name",
 ]
+
+
+modules.register(
+    modules.Module("eqaime", lambda ledger: EqaimeModule(ledger.conn, ledger.actor, ledger=ledger))
+)

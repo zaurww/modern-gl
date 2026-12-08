@@ -9,6 +9,7 @@ document on the account is in it."""
 
 from __future__ import annotations
 
+from modern_gl.application import modules
 from modern_gl.application.bank.accounts import (
     ACCOUNT_KINDS,
     CARD,
@@ -81,6 +82,7 @@ from modern_gl.application.bank.statements import (
     BankStatement,
     bank_statements,
 )
+from modern_gl.application.bank.verification import statements_against_bank
 from modern_gl.application.bank.wrong_account_commands import (
     BankWrongAccountCommands,
     NotThisAccount,
@@ -160,3 +162,12 @@ __all__ = [
     "transfer_targets",
     "vat_deposit_part",
 ]
+
+
+modules.register(
+    modules.Module(
+        "bank",
+        lambda ledger: BankModule(ledger.conn, ledger.actor, ledger=ledger),
+        checks=(statements_against_bank,),
+    )
+)

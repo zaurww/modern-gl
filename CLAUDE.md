@@ -19,7 +19,7 @@
 - Скриншоты для проверки дизайна: `uv run python scripts/screenshots.py <папка>` — после любых изменений UI смотреть их
 - Демо в консоли: `scripts/demo.py`
 - Размеры кода и документов: `uv run python tests/test_code_size.py`, `tests/test_docs_size.py`
-- Замеры на большой базе: `uv run python scripts/benchmark.py <папка> --postings 100000`
+- Замеры на большой базе: `uv run python scripts/benchmark.py <папка>` (`--check` — перед выпуском)
 - CLI: `uv run modern-gl-cli chart|trial-balance|export|import <файл.gl>` — JSON (`docs/API.md`, D130)
 - AI-помощник (MCP): `uv run modern-gl-mcp` (только чтение; `--allow-drafts` — AI готовит черновики) — подключение в `docs/ASSISTANT.md`
 

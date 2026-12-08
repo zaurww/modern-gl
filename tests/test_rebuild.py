@@ -43,7 +43,7 @@ def audit_count(conn, action: str) -> int:
 
 def test_every_module_that_makes_gl_documents_can_rebuild_them(ledger):
     """The rule of D101: a module that adds itself to `document_owners` as the maker of GL
-    documents adds itself to `module_rebuilders` too."""
+    documents registers itself (`application/modules.py`) and can rebuild them."""
     view = [
         p.read_text(encoding="utf-8")
         for p in sorted(MIGRATIONS_DIR.glob("*.sql"))

@@ -6,6 +6,7 @@ actor, ledger=ledger)`): the core knows nothing of it."""
 
 from __future__ import annotations
 
+from modern_gl.application import modules
 from modern_gl.application.accountable.commands import AdvanceReportCommands
 from modern_gl.application.accountable.model import (
     AdvanceLine,
@@ -51,3 +52,10 @@ __all__ = [
     "person_statement",
     "report_of_document",
 ]
+
+
+modules.register(
+    modules.Module(
+        "accountable", lambda ledger: AccountableModule(ledger.conn, ledger.actor, ledger=ledger)
+    )
+)

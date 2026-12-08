@@ -6,6 +6,7 @@ document creates an ordinary GL document in the same SQLite transaction.
 
 from __future__ import annotations
 
+from modern_gl.application import modules
 from modern_gl.application.inventory.account_change import LineAccountCommands
 from modern_gl.application.inventory.amounts import (
     allocate_charges,
@@ -59,6 +60,7 @@ from modern_gl.application.inventory.stock_count import (
     StockCountResult,
     count_difference_value,
 )
+from modern_gl.application.inventory.verification import stock_against_accounts
 
 __all__ = [
     "ACCRUED_CODE",
@@ -118,3 +120,12 @@ class Inventory(
 ):
     """Write-side API for inventory catalogs, movements and landed cost; each group
     lives in its own module."""
+
+
+modules.register(
+    modules.Module(
+        "inventory",
+        lambda ledger: Inventory(ledger.conn, ledger.actor, ledger=ledger),
+        checks=(stock_against_accounts,),
+    )
+)

@@ -144,6 +144,80 @@ def test_the_core_works_with_no_module_installed():
     assert run.returncode == 0, run.stderr
 
 
+# The modules that call another module (D250): each link is a debt — a
+# new one is not allowed, a link gone asks to be removed from here.
+MODULE_LINKS = {
+    ("bank", "conversion"),  # a statement's currency line is a conversion (D146)
+    ("eqaime", "inventory"),  # an e-qaimə becomes a purchase draft
+    ("trade_batch", "inventory"),  # posting the warehouse's drafts at once
+}
+
+
+def runtime_imports(path: Path) -> set[str]:
+    """`imports` without the ones under `if TYPE_CHECKING:` (types only, nothing loads)."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    typing_only = {
+        id(node)
+        for block in ast.walk(tree)
+        if isinstance(block, ast.If) and ast.unparse(block.test) == "TYPE_CHECKING"
+        for statement in block.body
+        for node in ast.walk(statement)
+    }
+    found = set()
+    for node in ast.walk(tree):
+        if id(node) in typing_only:
+            continue
+        if isinstance(node, ast.Import):
+            found.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            found.add(node.module)
+    return found
+
+
+def _module_of(name: str) -> str | None:
+    """The application module a dotted name belongs to: `bank` for ….application.bank.x."""
+    if not name.startswith(MODULE_CODE):
+        return None
+    return name.removeprefix("modern_gl.application.").split(".")[0]
+
+
+def _dotted(path: Path) -> str:
+    return "modern_gl." + ".".join(path.relative_to(SRC).with_suffix("").parts)
+
+
+def test_shared_code_does_not_import_modules():
+    """The core and the shared code of application (rebuild, «Проверка книги», account
+    change…) reach a module through the registry (`application/modules.py`), never by
+    importing it, even lazily: a module can be left out."""
+    bad = {
+        rel(p): sorted(m for m in runtime_imports(p) if m.startswith(MODULE_CODE))
+        for p in files("application")
+        if not _dotted(p).startswith(MODULE_CODE)
+    }
+    bad = {path: names for path, names in bad.items() if names}
+    assert not bad, f"общий код импортирует модули — через application/modules.py: {bad}"
+
+
+def test_modules_call_each_other_only_as_listed():
+    links = {
+        (own, other)
+        for p in files("application")
+        if (own := _module_of(_dotted(p)))
+        for name in runtime_imports(p)
+        if (other := _module_of(name)) and other != own
+    }
+    assert links <= MODULE_LINKS, f"новая связь модуль → модуль: {sorted(links - MODULE_LINKS)}"
+    assert links >= MODULE_LINKS, f"связь ушла — уберите из MODULE_LINKS: {MODULE_LINKS - links}"
+
+
+def test_registry_holds_every_module_that_makes_documents():
+    """Every module of `modules.PACKAGES` loads and registers itself under its name."""
+    from modern_gl.application import modules
+
+    assert {m.name for m in modules.registered()} == set(modules.PACKAGES)
+    assert all(package.startswith(MODULE_CODE) for package in modules.PACKAGES.values())
+
+
 @pytest.mark.parametrize(
     "layer", ["domain", "application", "reporting", "infrastructure", "assistant", "web"]
 )

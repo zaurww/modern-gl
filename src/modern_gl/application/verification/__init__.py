@@ -16,6 +16,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 
+from modern_gl.application import modules
 from modern_gl.application.ledger import Ledger
 from modern_gl.application.rebuild import rebuild_postings
 from modern_gl.i18n import tr
@@ -49,13 +50,12 @@ Check = Callable[[Ledger, int], CheckResult]
 
 
 def checks() -> tuple[Check, ...]:
-    """The checks in the order they are shown: the core's, then the modules'. The list is
-    explicit, like `rebuild.module_rebuilders`: a new module adds its check here."""
-    from modern_gl.application.bank.verification import statements_against_bank
-    from modern_gl.application.inventory.verification import stock_against_accounts
+    """The checks in the order they are shown: the core's, then the modules' — each
+    module registers its own (`Module.checks`, `application/modules.py`)."""
     from modern_gl.application.verification.books import module_postings, posting_rules, storno
 
-    return (posting_rules, storno, module_postings, statements_against_bank, stock_against_accounts)
+    own: tuple[Check, ...] = (posting_rules, storno, module_postings)
+    return own + tuple(check for module in modules.registered() for check in module.checks)
 
 
 def verify(conn: Connection, company_id: int) -> list[CheckResult]:

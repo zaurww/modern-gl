@@ -153,6 +153,7 @@ class Updater(QObject):
         if self.release is None:
             return
         self.line.setEnabled(False)
+        self.line.setToolTip("")
         self.line.setText(tr("Скачиваем версию {version}…", version=self.release.version))
         release, sources = self.release, self.sources
         progress = self.load_relay.progress.emit
@@ -186,4 +187,5 @@ class Updater(QObject):
     def _failed(self, error: str) -> None:
         logger.warning("update download failed: %s", error)
         self.line.setEnabled(True)
-        self.line.setText(tr("Не удалось скачать обновление — попробовать ещё раз"))
+        self.line.setText(tr("Не скачалось — ещё раз"))  # short: the sidebar is narrow
+        self.line.setToolTip(tr("Не удалось скачать обновление: {error}", error=error))

@@ -8,6 +8,11 @@ sales with ƏDV to them, all paid within 60 days, the ƏDV through the deposit �
 how long each report takes, slowest first.
 Anything over ~0.3 s is a candidate for a background thread.
 
+    uv run python scripts/benchmark.py <folder> --check
+
+The same, against `LIMITS_MS`: a report slower than its limit fails the run (exit 1) — run
+before a release (audit 2026-12-08, A5). A report made faster gets a lower limit.
+
     uv run python scripts/benchmark.py <folder> --stock
 
 Makes (once) `<folder>/stock-year.gl` — the demo year (D76: every module, a year of the
@@ -31,6 +36,37 @@ from modern_gl.infrastructure.db import connect, transaction
 
 DAYS = (date(2026, 12, 31) - date(2024, 1, 1)).days
 PARTNERS = 300
+
+
+# The upper limits of `--check`, ms: the worst of two runs on 2026-12-08 (100 000 postings,
+# a laptop busy with other work) x1.5, rounded up. They catch a report that got markedly
+# slower, not noise; lower one when its report is made faster (audit A5).
+LIMITS_MS = {
+    "ОСВ, год": 2000,
+    "Баланс по счетам": 5000,
+    "Баланс по месяцам (D107)": 5000,
+    "ОПиУ, год": 1700,
+    "ОПиУ по месяцам (D107)": 4000,
+    "Движение денег по месяцам (D107)": 4500,
+    "Движение денег, год": 2700,
+    "ƏDV к зачёту, месяц": 10000,
+    "ƏDV к уплате, месяц": 5000,
+    "ƏDV: поступления, месяц": 6000,
+    "ƏDV: оплаты, месяц": 13000,
+    "ƏDV: реестр, месяц": 6000,
+    "Карточка 60, год": 3500,
+    "Карточка 60 по контрагенту, год (долг 5)": 200,
+    "ОСВ по субконто 60, год": 500,
+    "Журнал: все документы": 1900,
+    "Журнал: год": 600,
+    "Журнал: порция года (страница, D168)": 100,
+    "Журнал: поиск по году, не найдено": 600,
+    "E-qaimə, год": 8000,
+    "E-qaimə неоплаченные": 8000,
+    "Банк: все выписки": 4500,
+    "«Bu gün»": 18000,
+    "Ctrl+K: документ не найден": 1500,
+}
 
 
 def build(path: Path, postings: int) -> None:
@@ -233,6 +269,7 @@ def measure_stock(path: Path) -> list[tuple[float, str]]:
 
 
 def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]  «Ə» in a cp1251 pipe
     folder = Path(sys.argv[1] if len(sys.argv) > 1 else ".")
     if "--stock" in sys.argv:
         for seconds, name in measure_stock(folder / "stock-year.gl"):
@@ -247,9 +284,25 @@ def main() -> None:
         start = time.perf_counter()
         build(path, postings)
         print(f"создано {postings} проводок за {time.perf_counter() - start:.0f} с: {path}")
-    for seconds, name in measure(path):
+    timings = measure(path)
+    for seconds, name in timings:
         mark = "  ← в фон?" if seconds > 0.3 else ""
         print(f"{seconds * 1000:9.0f} мс  {name}{mark}")
+    if "--check" in sys.argv:
+        slow = over_limits(timings)
+        for name, ms, limit in slow:
+            print(f"МЕДЛЕННЕЕ ПРЕДЕЛА: {name} — {ms:.0f} мс, предел {limit} мс")
+        sys.exit(1 if slow else 0)
+
+
+def over_limits(timings: list[tuple[float, str]]) -> list[tuple[str, float, int]]:
+    """The reports slower than their limit: (name, ms, limit); a report with no limit
+    yet has limit 0 — a new case gets its limit with its first measurement."""
+    return [
+        (name, seconds * 1000, LIMITS_MS.get(name, 0))
+        for seconds, name in timings
+        if seconds * 1000 > LIMITS_MS.get(name, 0)
+    ]
 
 
 if __name__ == "__main__":

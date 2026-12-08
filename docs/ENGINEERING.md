@@ -117,7 +117,7 @@
       `_flags_*`, у источника проводок модуля — `_closed_no_*`; `FROZEN`, фикстура схемы.
 - [ ] Производные данные — с процедурой пересчёта и тестом; импорт не создаёт дублей.
 - [ ] Модуль делает GL-документы — у него `rebuild_postings(company_id, since)`, он в
-      `module_rebuilders` (`application/rebuild.py`) и в демо-годе (D101).
+      реестре `application/modules.py` и в демо-годе (D101).
 - [ ] Публичное для разработчиков (D130) — `modern_gl.api`, формат обмена `docs/EXCHANGE.md`
       — меняется только с версией (`API_VERSION`, `VERSION`): новое — необязательным полем,
       `tests/test_api.py` и `test_exchange.py` не правятся под новое поведение. Новая точка

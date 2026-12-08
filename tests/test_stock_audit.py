@@ -104,7 +104,7 @@ def test_gross_profit_takes_away_the_returns_of_the_period(shop):
     assert (total.revenue, total.cost, total.profit) == (4_000, 2_400, 1_600)
 
 
-# ---- a late expense of a batch finds its goods (D-new-batch-queue-by-warehouse) ----------
+# ---- a late expense of a batch finds its goods (D251) ----------
 
 
 def delivery(shop: Shop, day: str, receipt: int, amount: str) -> int:

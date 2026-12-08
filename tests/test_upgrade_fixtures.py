@@ -30,7 +30,7 @@ SCRIPT = Path(__file__).parent.parent / "scripts" / "upgrade_fixture.py"
 # may be built anew differently (D101: the books follow the documents), but a second
 # build changes nothing. Module → first schema of the corrected rule.
 RULE_CORRECTED = {
-    "inventory": 75,  # late landed costs follow the batch on its warehouse (D-new-batch-queue-by-warehouse)
+    "inventory": 75,  # late landed costs follow the batch on its warehouse (D251)
 }
 
 
