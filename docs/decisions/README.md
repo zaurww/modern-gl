@@ -256,3 +256,4 @@ docs/decisions`. Новое решение в ветке — `D-new-<slug>.md`, 
 | D244 | Расход партии идёт за суммой услуги, взятой целиком | принято (уточняет D211) | [D244-charge-follows-line.md](D244-charge-follows-line.md) |
 | D245 | Свои счета приходят из выписок; новый счёт — сначала «что это» | принято (дополняет D146, D241) | [D245-bank-accounts-from-files.md](D245-bank-accounts-from-files.md) |
 | D246 | Выписка из файла — только на свой счёт | принято (уточняет D78, D241, D245) | [D246-file-own-account.md](D246-file-own-account.md) |
+| D247 | Начало учёта — по фактам, не по сценарию: остатки из выписок, курсы — на «Bu gün» | принято (дополняет D39, D86, D245) | [D247-start-balances.md](D247-start-balances.md) |

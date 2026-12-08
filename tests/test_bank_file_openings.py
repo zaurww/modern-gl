@@ -1,4 +1,4 @@
-"""The opening balances from the bank's statements (D-new-start-balances).
+"""The opening balances from the bank's statements (D247).
 
 The three PAŞA Bank files of September 2026 (`helpers/pasha_september.py`) open with:
 the current account 1 000.00 ₼, the dollar account 5 000.00 USD, the card account 10.00 ₼.

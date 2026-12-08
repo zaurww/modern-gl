@@ -1,4 +1,4 @@
-"""The opening balances the statements give (D-new-start-balances), offered once the files
+"""The opening balances the statements give (D247), offered once the files
 are loaded: «Начальные остатки на 01.09.2026 по выпискам: PAŞA Bank AZN 1 000.00, …»
 and a button that takes them. A currency's rate of the day before is fetched first."""
 

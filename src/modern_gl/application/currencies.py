@@ -101,7 +101,7 @@ def missing_rates_text(
 
 def days_needing_rates(conn: Connection, company_id: int, day: str) -> list[str]:
     """The days up to `day` a posting in a currency is dated (a draft too) and its
-    currency has no rate set for (D-new-start-balances): an operation of such a day is
+    currency has no rate set for (D247): an operation of such a day is
     counted at an older rate, or waits. Earliest first."""
     rows = conn.execute(
         "SELECT DISTINCT d.doc_date FROM postings p "

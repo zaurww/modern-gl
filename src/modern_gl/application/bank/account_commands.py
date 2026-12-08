@@ -85,7 +85,7 @@ class BankStatementCommands(ModuleBase):
         return next(p for p in bank_places(self.conn, company_id) if p.key == key)
 
     def take_file_openings(self, company_id: int, openings: FileOpenings) -> int:
-        """The statements' balances into the opening balances (D-new-start-balances): each
+        """The statements' balances into the opening balances (D247): each
         account's line «Дт account / Кт 00» (a debt the other way) replaces the one it had;
         a currency at the rate of the day before the start. A new document is posted — the
         bank's balances are facts; a draft stays a draft. -> the document."""

@@ -1,4 +1,4 @@
-"""Opening balances from the bank's statements (D-new-start-balances): whoever starts —
+"""Opening balances from the bank's statements (D247): whoever starts —
 a new company, a past year restored, books kept elsewhere till now — the first statement
 of an account says what was on it when the books here begin. The day the books begin is
 the date of the opening balances; there is none yet — the first day of the files loaded.
