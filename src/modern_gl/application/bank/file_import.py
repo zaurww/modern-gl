@@ -167,14 +167,20 @@ def file_operations(
     """The lines of the files that have a bank account (`places`: IBAN -> account), each
     with what it is, in the order of the files; a conversion's fee lines go into it.
     `others` — the company's accounts known by their IBAN beside the files': the other
-    side of a transfer or a conversion is found whichever file is loaded."""
+    side of a transfer or a conversion is found whichever file is loaded. Files of one
+    account that overlap give a line once: its reference on the account is the line."""
     found: list[FileOperation] = []
     own = {**(others or {}), **places}
+    seen: set[tuple[str, tuple[int, int | None]]] = set()
     for file in files:
         place = places.get(file.iban)
         if place is None:
             continue
-        ops = [_operation(line, file, place, own, own_tin) for line in file.lines]
+        ops = []
+        for line in file.lines:
+            if (line.reference, place.key) not in seen:
+                seen.add((line.reference, place.key))
+                ops.append(_operation(line, file, place, own, own_tin))
         groups = {op.line.group for op in ops if op.kind == CONVERSION}
         fees = [op for op in ops if op.kind == FEE and op.line.group in groups]
         for op in ops:

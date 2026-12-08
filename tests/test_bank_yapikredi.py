@@ -236,3 +236,28 @@ def test_both_banks_files_loaded_together_make_one_transfer(ledger, firm, yk, ka
     again = ledger.bank.import_bank_files(cid, files, firm["places"])
     assert {row.state for row in again.rows} == {KNOWN}
     assert transfers(ledger, cid) == 1
+
+
+def test_two_files_of_one_account_that_overlap_post_the_transfer_once(
+    ledger, firm, tmp_path, kapital
+):
+    """Kapital's file brought the transfer of 3 274.01 on 05.09. Two Yapı Kredi files
+    loaded together overlap: the whole statement (opening 0.00) and its last two lines
+    (opening 4 717.66: −3 274.01 → 1 443.65, −4.91 → 1 438.74) — the transfer is the same
+    line in both (the same day, amount and balance: one reference). It is the one the books
+    hold: no second transfer, Kapital still holds 3 274.01, not 6 548.02."""
+    cid = firm["cid"]
+    ledger.bank.import_bank_files(cid, [kapital], firm["places"])
+    whole = read_bank_file(yapikredi_file(tmp_path / "a.xlsx", "0", YK_LINES))
+    tail = read_bank_file(yapikredi_file(tmp_path / "b.xlsx", "4717.66", YK_LINES[5:]))
+    assert TRANSFER_REF in {x.reference for x in tail.lines}
+    done = ledger.bank.import_bank_files(cid, [whole, tail], firm["places"])
+    assert [row.state for row in done.rows if row.op.reference == TRANSFER_REF] == [KNOWN]
+    assert transfers(ledger, cid) == 1
+    assert place_balance(ledger.conn, cid, firm["places"][AZN_IBAN], "2025-09-05") == 327401
+    fee = ledger.account_id(cid, "91.2")
+    [[on_fees]] = ledger.conn.execute(
+        "SELECT SUM(amount) FROM postings WHERE company_id = ? AND debit_account_id = ?",
+        (cid, fee),
+    )
+    assert on_fees == 1725  # 2.50 + 9.84 + 4.91: the fee in both files posted once
