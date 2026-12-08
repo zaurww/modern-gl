@@ -228,6 +228,7 @@ def _from_subconto(account: int, s: SubcontoRow, depth: int) -> ExpandedRow:
         kind=steps[-1][0],
     )
     row.add(s)
+    row.opening_wrong, row.closing_wrong = s.opening_wrong, s.closing_wrong
     return row
 
 

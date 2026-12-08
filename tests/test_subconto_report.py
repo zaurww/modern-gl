@@ -306,6 +306,10 @@ def test_a_bank_account_in_credit_is_on_the_wrong_side():
         ("Kapital AZN", 1000000, 0, False, False),
         ("Yapi AZN", 0, 25000, False, True),
     ]
+    # and the page's row of it keeps the flag: the warning is shown there too
+    from modern_gl.desktop.reports_page.osv_tree import _from_subconto
+
+    assert [_from_subconto(bank, r, 1).closing_wrong for r in osv.subconto[bank]] == [False, True]
     conn.close()
 
 
