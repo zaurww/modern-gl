@@ -59,6 +59,9 @@ class PageStack(QObject):
         self.came_from: dict[PageWidget, object] = {}  # an open page → the page it was opened from
         self.recent: list = []  # open pages, the last shown first (the sidebar shows a few)
         self.shown: list = []  # every page, places too, the last shown first (Ctrl+Tab)
+        # pages out of sight that missed a change: they read again when shown (the
+        # document that changed last, 0 — none in particular)
+        self.stale: dict[PageWidget, int] = {}
         self.stack.currentChanged.connect(self._size_by_current_page)
         self.sidebar.nav.currentItemChanged.connect(self._on_nav)
         self.sidebar.nav.itemClicked.connect(self._on_nav_click)
@@ -78,6 +81,7 @@ class PageStack(QObject):
             self.stack.removeWidget(page)
             page.deleteLater()
         self.pages.clear()
+        self.stale.clear()
         self.came_from.clear()
         self.recent.clear()
         self.shown.clear()
@@ -141,6 +145,8 @@ class PageStack(QObject):
             self.stack.setCurrentWidget(page)
             self._fade_in(page)
         self.select_nav(key, page)
+        if page in self.stale:  # changed while out of sight: read now, when seen
+            page.on_postings_changed(self.stale.pop(page))
         page.activated()
 
     def select_nav(self, key, page: PageWidget) -> None:
@@ -262,6 +268,7 @@ class PageStack(QObject):
         self.sidebar.nav.blockSignals(False)
         self.stack.removeWidget(page)
         page.deleteLater()
+        self.stale.pop(page, None)
         back = self.came_from.pop(page, None)
         self.place_wanted.emit(back if back in self.pages else ("journal",))
 
@@ -290,9 +297,18 @@ class PageStack(QObject):
         return [p for p in self.pages.values() if p.is_dirty()]
 
     def postings_changed(self, doc_id: int) -> None:
-        """Postings written (a document posted, balances saved): every open page hears it."""
+        """Postings written (a document posted, balances saved): every open page hears it
+        — the one shown at once, the others when they are shown (`changed`)."""
         for page in list(self.pages.values()):
+            self.changed(page, doc_id)
+
+    def changed(self, page: PageWidget, doc_id: int = 0) -> None:
+        """What `page` shows was changed elsewhere: shown — it reads again now; out of
+        sight — when it is shown (ten pages open must not all read the file at once)."""
+        if page is self.stack.currentWidget():
             page.on_postings_changed(doc_id)
+        else:
+            self.stale[page] = doc_id or self.stale.get(page, 0)
 
     def confirm_close_all(self) -> bool:
         return all(self._confirm_close(p) for p in list(self.pages.values()))

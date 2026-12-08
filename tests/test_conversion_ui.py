@@ -133,6 +133,7 @@ def test_journal_opens_the_conversion_and_its_postings_are_read_only(qtbot, tmp_
         doc = page.doc
         assert doc is not None and ("conversion", doc.id) in win.pages
 
+        win.show_place(("journal",))  # out of sight it reads when shown
         journal = win.pages[("journal",)]
         assert isinstance(journal, JournalPage)
         assert doc.document_id in {d.id for d in journal.model.docs}

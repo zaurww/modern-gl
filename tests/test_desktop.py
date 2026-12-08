@@ -203,6 +203,7 @@ def test_post_from_form_updates_journal_and_reports(window):
     assert page.btn_save.isHidden()  # no "draft" for a posted document
     assert window.sidebar.item_for(("doc", page.doc_id)).text() == "Операция №14"
 
+    window.show_place(("journal",))  # out of sight it reads when shown
     journal = window.pages[("journal",)]
     assert journal.model.docs[-1].memo == "Пополнение кассы"
     osv = trial_balance(window.conn, window.session.company_id, "2026-03-01", "2026-03-31")
@@ -716,6 +717,7 @@ def test_unpost_from_page_makes_it_editable(window):
     page.unpost()
     assert not page.model.read_only
     assert page.status.text() == "Черновик"
+    window.show_place(("journal",))  # out of sight it reads when shown
     assert window.pages[("journal",)].model.docs[0].status == "draft"
 
 
