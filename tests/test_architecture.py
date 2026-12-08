@@ -159,7 +159,7 @@ def test_the_core_works_with_no_module_installed():
     assert run.returncode == 0, run.stderr
 
 
-# The modules that call another module (D-new-module-registry): each link is a debt — a
+# The modules that call another module (D250): each link is a debt — a
 # new one is not allowed, a link gone asks to be removed from here.
 MODULE_LINKS = {
     ("bank", "conversion"),  # a statement's currency line is a conversion (D146)

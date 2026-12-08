@@ -1,4 +1,4 @@
-"""The modules of the program, by name (D-new-module-registry).
+"""The modules of the program, by name (D250).
 
 The core and the shared code never name a module (D71): a module registers itself here
 when its package loads — how its write object is made over a ledger, and its checks of
