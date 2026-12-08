@@ -47,9 +47,12 @@ def _from_payload(text: str) -> tuple[BankOperationInput, bool, str]:
 
 
 class BankRemovalCommands(BankCommands):
-    def remove_bank_operations(self, company_id: int, operation_ids: Sequence[int]) -> Removed:
+    def remove_bank_operations(
+        self, company_id: int, operation_ids: Sequence[int], duplicate: bool = False
+    ) -> Removed:
         """Delete the operations: one of the closed period keeps them all, and the message
-        names its number."""
+        names its number. `duplicate` — the bank's lines were loaded twice or by mistake:
+        they stay listed among the removed, but as duplicates — no money missing."""
         done = Removed()
         with transaction(self.conn):
             operations = load_bank_operations(self.conn, company_id, operation_ids)
@@ -58,7 +61,7 @@ class BankRemovalCommands(BankCommands):
                 if op is None:
                     raise NotFoundError(tr("документ {id} не найден", id=operation_id))
                 if op.bank_amount is not None and op.account_id is not None:
-                    done.kept.append(self._keep_removed(company_id, op))
+                    done.kept.append(self._keep_removed(company_id, op, duplicate))
                 else:
                     done.gone.append(op)
                 self.delete_bank_operation(company_id, operation_id)
@@ -100,7 +103,7 @@ class BankRemovalCommands(BankCommands):
                 )
         return saved
 
-    def _keep_removed(self, company_id: int, op: BankOperation) -> int:
+    def _keep_removed(self, company_id: int, op: BankOperation, duplicate: bool) -> int:
         party = op.party_name
         if op.counterparty_id is not None:
             party = self._subconto_value(company_id, op.counterparty_id)["name"]
@@ -109,7 +112,8 @@ class BankRemovalCommands(BankCommands):
         removal_id: int = self.conn.execute(
             "INSERT INTO bank_operation_removals (company_id, account_id, value_id, doc_date, "
             "number, direction, amount, reference, kind, party, memo, is_posted, payload, "
-            "removed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            "removed_at, is_duplicate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "RETURNING id",
             (
                 company_id,
                 op.account_id,
@@ -125,9 +129,16 @@ class BankRemovalCommands(BankCommands):
                 int(op.status == "posted"),
                 json.dumps(payload, ensure_ascii=False),
                 now(),
+                int(duplicate),
             ),
         ).fetchone()[0]
-        self._audit(company_id, "bank_removal", removal_id, "create", {"number": op.number})
+        self._audit(
+            company_id,
+            "bank_removal",
+            removal_id,
+            "create",
+            {"number": op.number, "duplicate": duplicate},
+        )
         return removal_id
 
     def _removal(self, company_id: int, removal_id: int) -> Row:

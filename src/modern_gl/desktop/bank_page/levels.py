@@ -154,7 +154,8 @@ def status_text(s: BankStatement) -> str:
 
 
 def status_tone(s: BankStatement) -> str:
-    return "red" if s.removed else {OK: "green", DIFF: "red"}.get(s.status, "amber")
+    # the bank's lines deleted: amber, waiting — not red all over after a deletion
+    return "amber" if s.removed else {OK: "green", DIFF: "red"}.get(s.status, "amber")
 
 
 def statement_columns(cash: bool = False) -> list[Column]:

@@ -39,16 +39,10 @@ AZ: dict[str, str] = {
     "удалена — правый щелчок: восстановить": "silinib — sağ klik: bərpa et",
     "Удалена · дубль": "Silinib · təkrar",
     "Строка удалена: правый щелчок — «Восстановить»": "Sətir silinib: sağ klik — «Bərpa et»",
-    "Удалено строк банка: {n} на {amount} — восстановите их (правый щелчок по строке) или "
-    "отметьте дублем.": (
-        "Silinmiş bank sətirləri: {n}, məbləğ {amount} — bərpa edin (sətirdə sağ klik) və ya "
-        "təkrar kimi qeyd edin."
-    ),
     "Возвращено операций: {n}": "Qaytarılan əməliyyatlar: {n}",
     "Не дубль: вернуть в недостающие": "Təkrar deyil: çatışmayanlara qaytar",
     "Это дубль — не нужна": "Bu təkrardır — lazım deyil",
     "Восстановлено операций: {n}": "Bərpa olunan əməliyyatlar: {n}",
-    "строк банка {n} — остались в выписке": "bank sətirləri {n} — çıxarışda qaldı",
     "других документов {n} — не тронуты": "başqa sənədlər {n} — toxunulmayıb",
     "Восстановить": "Bərpa et",
 }

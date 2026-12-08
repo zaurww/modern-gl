@@ -1,10 +1,14 @@
 """Deleting the lines of a statement and bringing them back (D243): no question — the
-toast's «Undo» takes a deletion back (D106); a line of the bank stays in the statement
-crossed out, and a right click restores it or marks it a duplicate. The marked posted
+toast's «Undo» takes a deletion back (D106); a line of the bank stays among the statement's
+«Удалённые» crossed out, and a right click restores it or marks it a duplicate; deleted
+«as duplicates» it is quiet from the start. What can be done with the marked lines — one
+menu: «Отмечено: N», a right click on a line, «⋯» (D-new-bank-marked-menu). The marked posted
 lines go back to drafts the same way: «Undo» posts them again. Lines of a file loaded into
 the wrong account go without a trace (D248), «Undo» writes them back."""
 
 from __future__ import annotations
+
+from collections.abc import Callable
 
 from PySide6.QtWidgets import QMessageBox
 
@@ -26,9 +30,36 @@ class RemovalActions(ReportPage):
     def marked_lines(self) -> list[StatementLine]:
         raise NotImplementedError
 
-    def delete_selected(self) -> None:
+    def post_selected(self) -> None:
+        raise NotImplementedError
+
+    def move_selected(self) -> None:
+        raise NotImplementedError
+
+    def change_account_selected(self) -> None:
+        raise NotImplementedError
+
+    def marked_items(self) -> list[tuple[str, Callable[[], None]] | None]:
+        """What is done with the marked lines (without ticks — the line under the cursor):
+        the button «Отмечено: N», a right click on a line and «⋯» show the same."""
+        return [
+            (tr("Провести отмеченные"), self.post_selected),
+            (tr("Вернуть отмеченные в черновики"), self.unpost_selected),
+            (tr("Перенести отмеченные на другой счёт…"), self.move_selected),
+            (tr("Сменить счёт у отмеченных…"), self.change_account_selected),
+            None,
+            (tr("Удалить отмеченные  Del"), self.delete_selected),
+            (tr("Удалить как дубли — загружены дважды"), self.delete_duplicates),
+            (tr("Не этот счёт — убрать отмеченные"), self.not_this_marked),
+        ]
+
+    def delete_duplicates(self) -> None:
+        self.delete_selected(duplicate=True)
+
+    def delete_selected(self, duplicate: bool = False) -> None:
         """The marked lines deleted at once — loaded twice or by mistake: all of them or
-        none (one in the closed period keeps them all). Other documents among them stay."""
+        none (one in the closed period keeps them all). Other documents among them stay.
+        `duplicate` — the bank's lines are kept as duplicates: no money missing, no red."""
         if self.s.read_only or not self.lines_shown():
             return
         operations, others = self.marked()
@@ -36,13 +67,16 @@ class RemovalActions(ReportPage):
             self.s.notify(tr("Отметьте строки банковских операций галочкой"))
             return
         try:
-            done = self.s.ledger.bank.remove_bank_operations(self.s.company_id, operations)
+            done = self.s.ledger.bank.remove_bank_operations(
+                self.s.company_id, operations, duplicate
+            )
         except LedgerError as e:
             QMessageBox.warning(self, tr("Удалить"), tr("Ничего не удалено: {e}", e=str(e)))
             return
         self.model.ticked.clear()
         self.refresh()
-        self.s.notify_undoable(removed_text(done, others), lambda: self._undo_removal(done))
+        text = removed_text(done, others, duplicate)
+        self.s.notify_undoable(text, lambda: self._undo_removal(done))
 
     def not_this_marked(self) -> None:
         self.not_this_account()
@@ -153,11 +187,13 @@ class RemovalActions(ReportPage):
         self.refresh()
 
 
-def removed_text(done: Removed, others: int = 0) -> str:
-    """«Удалено операций: 3 · строк банка 2 — остались в выписке»."""
+def removed_text(done: Removed, others: int = 0, duplicate: bool = False) -> str:
+    """«Удалено операций: 3 · строк банка 2 — в «Удалённых» выписки»."""
     text = tr("Удалено операций: {n}", n=len(done.kept) + len(done.gone))
-    if done.kept:
-        text += "  ·  " + tr("строк банка {n} — остались в выписке", n=len(done.kept))
+    if done.kept and duplicate:
+        text += "  ·  " + tr("строк банка {n} — дубли", n=len(done.kept))
+    elif done.kept:
+        text += "  ·  " + tr("строк банка {n} — в «Удалённых» выписки", n=len(done.kept))
     if others:
         text += "  ·  " + tr("других документов {n} — не тронуты", n=others)
     return text

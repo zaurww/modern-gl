@@ -62,8 +62,10 @@ from modern_gl.desktop.widgets import (
     button,
     caption,
     icon_button,
+    menu_button,
     ru_date,
     segments,
+    trailing_icon,
 )
 from modern_gl.domain.periods import MONTH, span_period
 from modern_gl.i18n import N_, tr
@@ -150,13 +152,21 @@ class BankPage(BankActions):
         self.previous.clicked.connect(lambda: self.step(-1))
         self.following = icon_button("forward", tr("Следующая выписка") + " (Alt+→)")
         self.following.clicked.connect(lambda: self.step(1))
-        self.status_filter = StatusFilter()  # of the lines: all, the drafts, the posted
+        # of the lines: all, the drafts, the posted — and the bank's lines deleted
+        self.status_filter = StatusFilter(removed=True)
         self.status_filter.changed.connect(self.refresh)
         # the marked drafts posted at once: a day's payments looked through in the list
         self.post_button = button("", "flat", tr("Отмеченные галочкой черновики — провести"))
         self.post_button.clicked.connect(self.post_selected)
+        # what to do with the marked lines — seen, not only Del and «⋯»
+        self.marked_button = menu_button(
+            button("", "flatMenu", tr("Что сделать с отмеченными строками")),
+            lambda: [*self.marked_items()],
+        )
+        trailing_icon(self.marked_button)
         for control in (
             self.status_filter,
+            self.marked_button,
             self.post_button,
             self.previous,
             self.following,
@@ -427,10 +437,13 @@ class BankPage(BankActions):
         )
         self.model.struck = was_removed
         self.header.title.setText(period_text(s))
-        waiting = sum(1 for line in lines.lines if line.status == "draft" or not line.checked)
+        live = [line for line in lines.lines if line.status != "removed"]
+        waiting = sum(1 for line in live if line.status == "draft" or not line.checked)
         about = f"{account.title}  ·  {where(account)}"
         if waiting:  # a statement checked line by line: what is left
             about += "  ·  " + tr("не проверено: {n}", n=waiting)
+        if gone := len(lines.lines) - len(live):  # out of sight: where they are
+            about += "  ·  " + tr("удалено строк банка: {n} — «Удалённые»", n=gone)
         self.header.subtitle.setText(about)
         self.reconcile.show_statement(s, account.place.is_cash)
         self.entry.show_for(account.place, s.date_from, s.date_to, self.amount_mode())

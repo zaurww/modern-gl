@@ -68,6 +68,7 @@ class BankActions(RemovalActions):
     portal_sign_in: Callable[..., str | None] | None  # tests: a token
     _amount_mode: str | None
     post_button: QPushButton  # «Провести: N» of the marked drafts
+    marked_button: QPushButton  # «Отмечено: N» — a menu of what to do with them
     _start_entry: bool  # the cursor to the entry line once the statement is shown
 
     @property
@@ -126,12 +127,7 @@ class BankActions(RemovalActions):
         if self.level == JOURNAL:
             items.append((tr("Выписка за период…"), self.new_period))
         if self.lines_shown():
-            items.append((tr("Провести отмеченные"), self.post_selected))
-            items.append((tr("Вернуть отмеченные в черновики"), self.unpost_selected))
-            items.append((tr("Перенести отмеченные на другой счёт…"), self.move_selected))
-            items.append((tr("Сменить счёт у отмеченных…"), self.change_account_selected))
-            items.append((tr("Удалить отмеченные  Del"), self.delete_selected))
-            items.append((tr("Не этот счёт — убрать отмеченные"), self.not_this_marked))
+            items += [*self.marked_items(), None]
         if self.level == STATEMENT:
             one = self.amount_mode() == ONE
             items.append(
@@ -296,8 +292,10 @@ class BankActions(RemovalActions):
     def menu_actions(self, row: object) -> list[MenuAction | None]:
         """A right click on an account of the list: its details — the kind (the group),
         the name, IBAN — are fixed where the mistake is seen; a cash desk has none."""
-        if isinstance(row, StatementLine):  # a removed line of the bank: restore it
-            return self.removed_actions(row)
+        if isinstance(row, StatementLine) and row.removal_id is not None:
+            return self.removed_actions(row)  # a removed line of the bank: restore it
+        if isinstance(row, StatementLine):  # the marked lines, or this one
+            return [] if self.s.read_only else [*self.marked_items()]
         if self.s.read_only or not isinstance(row, BankAccount) or row.place.is_cash:
             return []
         return [(tr("Реквизиты счёта…"), lambda: self.edit_details(row))]
@@ -454,6 +452,9 @@ class BankActions(RemovalActions):
         n = self.marked_drafts()
         self.post_button.setText(tr("Провести: {n}", n=n))
         self.post_button.setVisible(n > 0 and not self.s.read_only)
+        ticked = len(self.model.ticked) if self.lines_shown() else 0
+        self.marked_button.setText(tr("Отмечено: {n}", n=ticked))
+        self.marked_button.setVisible(ticked > 0 and not self.s.read_only)
 
     def post_selected(self) -> None:
         """The marked drafts posted at once as they are, each on its own: one that cannot

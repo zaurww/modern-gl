@@ -88,11 +88,11 @@ class ReconcileBar(QWidget):
         if not self.bank.hasFocus():
             self.bank.setText("" if s.bank_closing is None else format_minor(s.bank_closing))
         if s.removed:  # before the balances: the bank moved this money
-            self.verdict.setObjectName("error")
+            self.verdict.setObjectName("warning")  # waiting, not an error: amber
             self.verdict.setText(
                 tr(
-                    "Удалено строк банка: {n} на {amount} — восстановите их (правый щелчок "
-                    "по строке) или отметьте дублем.",
+                    "Удалено строк банка: {n} на {amount} — в «Статус → Удалённые»: "
+                    "восстановите их или отметьте дублем (правый щелчок).",
                     n=s.removed,
                     amount=format_minor(s.removed_amount),
                 )
