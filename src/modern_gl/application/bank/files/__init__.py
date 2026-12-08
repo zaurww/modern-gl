@@ -13,8 +13,11 @@ from pathlib import Path
 
 from modern_gl.domain.errors import LedgerError
 from modern_gl.domain.money import format_minor
-from modern_gl.i18n import tr
+from modern_gl.i18n import fold, tr
 from modern_gl.infrastructure.table_files import read_rows
+
+# the portal's list of the ƏDV deposit account, folded: «ƏDV SUB-UÇOT HESABINDAN köçürmələrin…»
+VAT_DEPOSIT_TITLE = "edv sub-ucot hesabindan"
 
 
 class BankFileError(LedgerError):
@@ -53,6 +56,7 @@ class BankFile:
     opening: int
     closing: int
     lines: tuple[FileLine, ...]
+    card: bool = False  # a card account's statement: its account is a business card
 
 
 @dataclass(frozen=True)
@@ -62,12 +66,19 @@ class BankFormat:
     bank: str
     recognises: Callable[[Sequence[Sequence[str]]], bool]
     read: Callable[[Sequence[Sequence[str]], str], BankFile]
+    code: str = ""  # the bank's code in an IBAN: AZ85PAHA4009… — «PAHA»
 
 
 def _formats() -> tuple[BankFormat, ...]:
     from modern_gl.application.bank.files import kapital, pasha, yapikredi
 
     return (kapital.FORMAT, yapikredi.FORMAT, pasha.FORMAT)
+
+
+def bank_of_iban(iban: str) -> str:
+    """The bank an IBAN is in, of the banks whose statements are read ("" — another)."""
+    code = "".join(iban.split()).upper()[4:8]
+    return next((f.bank for f in _formats() if f.code and f.code == code), "")
 
 
 def read_bank_file(path: str | Path) -> BankFile:
@@ -80,6 +91,14 @@ def read_bank_file(path: str | Path) -> BankFile:
             found = form.read(rows, path.name)
             check_balances(found)
             return found
+    if any(VAT_DEPOSIT_TITLE in fold(c) for row in rows[:16] for c in row if c):
+        raise BankFileError(
+            tr(
+                "{file}: это выписка депозитного счёта ƏDV с портала — она загружается на "
+                "счёте ƏDV: «⋯ → Загрузить с портала…»",
+                file=path.name,
+            )
+        )
     raise BankFileError(
         tr(
             "{file}: форма выписки не распознана. Понятны выписки: {banks}",

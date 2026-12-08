@@ -1139,7 +1139,10 @@ def test_no_fee_in_the_file_no_question(qtbot, firm, session, tmp_path):
     assert dialog.fee_account.isHidden()
 
 
-def test_a_file_of_an_account_not_known_waits_for_the_choice(qtbot, ledger, session, tmp_path):
+def test_a_file_of_an_account_not_known_is_offered_a_new_one(qtbot, ledger, session, tmp_path):
+    """Every manat account has an IBAN of its own: the file's is another account — a new
+    one is chosen (D245); «— выберите счёт —» still waits."""
+    from modern_gl.application.bank.file_accounts import NewFileAccount
     from modern_gl.desktop.bank_page.file_dialog import BankFileDialog
 
     s, _messages = session
@@ -1148,9 +1151,10 @@ def test_a_file_of_an_account_not_known_waits_for_the_choice(qtbot, ledger, sess
     dialog = BankFileDialog(s, [path, tmp_path / "missing.xlsx"])
     qtbot.addWidget(dialog)
     box = dialog.accounts[other]
-    assert box.currentData() is None
-    assert dialog.status.text().startswith(tr("Выберите счёт для: {files}.", files="x.xlsx"))
+    assert isinstance(box.currentData(), NewFileAccount)
     assert "missing.xlsx" in dialog.errors.text()  # a file not read is said
+    box.setCurrentIndex(0)
+    assert dialog.status.text().startswith(tr("Выберите счёт для: {files}.", files="x.xlsx"))
     box.setCurrentIndex(1)  # Kapital AZN: the only manat account
     assert not dialog.status.text().startswith(tr("Выберите счёт"))
 

@@ -50,6 +50,8 @@ VAT_DEPOSITS = "CTRE00000000000000014001"
 FEE_WORDS = ("xidmet haqqi", "abune haqqi", "konvertasiya")
 SALARY_WORDS = ("emek haqqi", "amak haqqi")
 POS_WORDS = ("pos-terminal", "pos terminal")
+# a purpose of money exchanged between the company's own accounts: «Currency exchange (SPOT)»
+EXCHANGE_WORDS = ("currency exchange", "konvertasiya", "valyuta mubadilesi")
 # «41211112026 IYUL DSMF»: the code, then the year — or the code alone, «4121211DSMF»
 BUDGET_CODE = re.compile(r"^(\d{7})(?:\d{4})?(?!\d)")
 
@@ -216,7 +218,10 @@ def _operation(
 ) -> FileOperation:
     words = fold(line.memo)
     out = line.amount < 0
-    if line.iban in places or (own_tin and line.tin == own_tin):
+    # money exchanged with an account no file or detail names is the company's own too:
+    # a transfer waiting for its account, made a conversion when that account's file comes
+    exchanged = bool(line.iban) and not line.tin and any(w in words for w in EXCHANGE_WORDS)
+    if line.iban in places or (own_tin and line.tin == own_tin) or exchanged:
         target = places.get(line.iban)
         if target is not None and target.currency_id != place.currency_id:
             return FileOperation(line, place, CONVERSION, target)
