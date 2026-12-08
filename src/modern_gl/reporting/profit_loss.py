@@ -16,6 +16,7 @@ add up."""
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Sequence
 from datetime import date
 
 from modern_gl.application.books import COMMON, FROM, book_params, docs_cte, legs_cte
@@ -242,7 +243,7 @@ def _detail(
 def _turnovers(
     conn: Connection,
     company_id: int,
-    stretches: list[Period],
+    stretches: Sequence[tuple[date | str, date | str]],
     layers,
     split: int | None = None,
 ) -> list[Legs]:
