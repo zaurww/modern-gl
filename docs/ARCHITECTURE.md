@@ -120,4 +120,4 @@ i18n                       тексты: tr(), переводы
 | Перестроение модулей | `test_rebuild.py` |
 | API и формат обмена — контракт версии | `test_api.py`, `test_exchange.py` |
 | Вид | `scripts/screenshots.py` — смотреть глазами |
-| Скорость | `scripts/benchmark.py` (100 000 проводок: ОСВ 0,35 с со статистикой `PRAGMA optimize`, 0,6 с без) |
+| Скорость | `scripts/benchmark.py --check` — пределы на 100 000 проводок (`LIMITS_MS`) |
