@@ -494,7 +494,7 @@ def test_page_menu_names_the_documents_as_the_user_knows_them(firm, qtbot):
     conn, _ledger, cid, _acc, _v = firm
     row = page.model.rows[0]  # MT2410001: bought on March 5, paid on March 20
     names = document_names(conn, cid, [docs["buy"], docs["pay"]])
-    assert [text for text, _ in page.menu_actions(row)] == [
+    assert [entry[0] for entry in page.menu_actions(row) if entry] == [
         f"Открыть: {names[docs['buy']].title}",
         f"Открыть: {names[docs['pay']].title}",
     ]
