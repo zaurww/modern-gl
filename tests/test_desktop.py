@@ -965,11 +965,11 @@ def test_theme_switches_at_once_and_keeps_the_company(window):
         assert current_page(window).model.rowCount() == 13
     finally:
         theme.set_theme(theme.DEFAULT_THEME)
-    assert theme.P.canvas == "#FFFFFF"
+    assert theme.P.canvas == theme.THEMES["calm"][1]["canvas"]
 
 
 def test_system_theme_follows_the_system_light_or_dark(window, monkeypatch):
-    """«As the system» (the default, D86): Things when the system is light, Catppuccin
+    """«As the system» (the default, D86): «calm» when the system is light, Catppuccin
     Mocha when it turns dark — at once, the company stays open."""
 
     dark = False
@@ -978,8 +978,8 @@ def test_system_theme_follows_the_system_light_or_dark(window, monkeypatch):
         assert theme.DEFAULT_THEME == theme.SYSTEM_THEME
         window.set_ui_theme("craft")
         window.set_ui_theme(theme.SYSTEM_THEME)
-        assert theme.shown_theme() == "things"
-        assert theme.P.canvas == "#FFFFFF"
+        assert theme.shown_theme() == "calm"
+        assert theme.P.accent == theme.THEMES["calm"][1]["accent"]
         dark = True
         window.follow_system_theme()
         assert theme.current_theme() == theme.SYSTEM_THEME

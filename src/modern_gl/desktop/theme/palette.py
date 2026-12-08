@@ -255,7 +255,7 @@ THEMES: dict[str, tuple[str, dict[str, str]]] = {
 # "As the system": the light or the dark theme, as the system is set (D86)
 SYSTEM_THEME = "system"
 SYSTEM_TITLE = N_("Как в системе — светлая или тёмная")
-SYSTEM_PAIR = ("things", "catppuccin_mocha")  # (light, dark)
+SYSTEM_PAIR = ("calm", "catppuccin_mocha")  # (light, dark), D-new-calm-theme
 DEFAULT_THEME = SYSTEM_THEME
 P = Palette()
 _current = DEFAULT_THEME
