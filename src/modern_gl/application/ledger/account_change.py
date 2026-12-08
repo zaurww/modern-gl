@@ -29,7 +29,9 @@ class AccountChangeCommands(DocumentCommands):
         with transaction(self.conn):
             for doc_id in doc_ids:
                 doc = self._document(company_id, doc_id)
-                records = [PostingRecord.from_row(p) for p in self._posting_rows(doc_id)]
+                records = [
+                    PostingRecord.from_row(p) for p in self._posting_rows(company_id, doc_id)
+                ]
                 moved = [_moved(r, old, new) for r in records]
                 if moved == records:
                     continue

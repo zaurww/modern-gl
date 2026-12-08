@@ -183,16 +183,19 @@ class DocumentCommands(PostingChecks):
     ) -> bool:
         if doc["doc_date"] != iso_date(doc_date) or doc["memo"] != memo:
             return False
-        stored = [PostingRecord.from_row(p) for p in self._posting_rows(doc["id"])]
+        stored = [
+            PostingRecord.from_row(p) for p in self._posting_rows(doc["company_id"], doc["id"])
+        ]
         try:
             wanted = [PostingRecord.from_input(p, n) for n, p in enumerate(postings, start=1)]
         except (TypeError, ValueError, ValidationError):
             return False
         return stored == wanted
 
-    def _posting_rows(self, doc_id: int) -> list[Row]:
+    def _posting_rows(self, company_id: int, doc_id: int) -> list[Row]:
         return self.conn.execute(
-            "SELECT * FROM postings WHERE document_id = ? ORDER BY line_no", (doc_id,)
+            "SELECT * FROM postings WHERE company_id = ? AND document_id = ? ORDER BY line_no",
+            (company_id, doc_id),
         ).fetchall()
 
     def _rewrite(
@@ -260,7 +263,8 @@ class DocumentCommands(PostingChecks):
         if user is not None:
             raise ValidationError(_owner_text("uses", doc["number"], user))
         storno = self.conn.execute(
-            "SELECT number FROM documents WHERE reversal_of = ?", (doc["id"],)
+            "SELECT number FROM documents WHERE company_id = ? AND reversal_of = ?",
+            (company_id, doc["id"]),
         ).fetchone()
         if storno is not None:
             raise ValidationError(
@@ -281,7 +285,7 @@ class DocumentCommands(PostingChecks):
         """Everything needed to see later what a removed / unposted document contained."""
         postings = [
             {"line_no": p["line_no"], **PostingRecord.from_row(p).as_dict()}
-            for p in self._posting_rows(doc["id"])
+            for p in self._posting_rows(doc["company_id"], doc["id"])
         ]
         header = {
             k: doc[k]
@@ -368,7 +372,8 @@ class DocumentCommands(PostingChecks):
             if orig["reversal_of"] is not None:
                 raise ValidationError(tr("документ №{n} сам является сторно", n=orig["number"]))
             if self.conn.execute(
-                "SELECT 1 FROM documents WHERE reversal_of = ?", (doc_id,)
+                "SELECT 1 FROM documents WHERE company_id = ? AND reversal_of = ?",
+                (company_id, doc_id),
             ).fetchone():
                 raise ValidationError(tr("документ №{n} уже сторнирован", n=orig["number"]))
             new_id = self._insert_document(
@@ -381,7 +386,10 @@ class DocumentCommands(PostingChecks):
             self._insert_records(
                 company_id,
                 new_id,
-                [PostingRecord.from_row(p).negated() for p in self._posting_rows(doc_id)],
+                [
+                    PostingRecord.from_row(p).negated()
+                    for p in self._posting_rows(company_id, doc_id)
+                ],
             )
             self._post(company_id, new_id)
         return new_id
