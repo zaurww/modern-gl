@@ -16,7 +16,6 @@ from modern_gl.domain.money import format_minor
 from modern_gl.i18n import fold, tr
 from modern_gl.infrastructure.table_files import read_rows
 
-
 # the portal's list of the ƏDV deposit account, folded: «ƏDV SUB-UÇOT HESABINDAN köçürmələrin…»
 VAT_DEPOSIT_TITLE = "edv sub-ucot hesabindan"
 
