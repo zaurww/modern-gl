@@ -4,14 +4,18 @@ from __future__ import annotations
 
 import json
 
+from modern_gl.domain.errors import NotFoundError
 from modern_gl.i18n import tr
 from modern_gl.reporting import answers
 from modern_gl.reporting.reports import SUBCONTO_KINDS
-from modern_gl.web.answer import page
-from modern_gl.web.view import View
+from modern_gl.web.sections import Answer, Asked
 
 
-def account_card(view: View, account: str, subconto: str = "") -> str:
+def account_card(asked: Asked) -> Answer:
+    """`?account=<code>&subconto=[…]`: the postings of the account in the period."""
+    view, account = asked.view, asked.query.get("account", "")
+    if not account:
+        raise NotFoundError(tr("Такой страницы нет"))
     card = answers.account_card(
         view.conn,
         view.company_id,
@@ -19,9 +23,9 @@ def account_card(view: View, account: str, subconto: str = "") -> str:
         view.date_from,
         view.date_to,
         view.book,
-        subconto_values(subconto),
+        subconto_values(asked.query.get("subconto", "")),
     )
-    return page(view, card=card)
+    return {"card": card}
 
 
 def subconto_values(text: str) -> tuple[int | None, ...]:

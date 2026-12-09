@@ -15,7 +15,7 @@ from modern_gl.assistant.companies import Companies
 from modern_gl.domain.currency import CURRENCY_ONLY
 from modern_gl.i18n import set_language
 from modern_gl.infrastructure.db import connect
-from modern_gl.web.server import Site
+from modern_gl.web.site import Site
 from tests.helpers.web import account, get, journal, save
 
 

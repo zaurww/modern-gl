@@ -16,7 +16,8 @@ from modern_gl.application.queries import past_postings, recent_subconto
 from modern_gl.application.quick_entry.last_time import last_time
 from modern_gl.domain.errors import ValidationError
 from modern_gl.i18n import fold, tr
-from modern_gl.web.shared.cells import LIMIT, account_info, currency, plain, side
+from modern_gl.web.shared.cells import LIMIT, account_info, currency, side
+from modern_gl.web.shared.money import plain
 
 
 def account_choices(cat: Catalog, text: str) -> list[dict[str, Any]]:

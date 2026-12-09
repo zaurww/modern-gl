@@ -4,7 +4,7 @@ import { companyPath, type Period } from "../lib/address.ts";
 import type { Answer } from "../api/answer.ts";
 import { getPage, Problem } from "../api/http.ts";
 import { PeriodBar } from "./PeriodBar.tsx";
-import { Main, Shell, type Section } from "./Shell.tsx";
+import { Main, Shell } from "./Shell.tsx";
 
 /** Goes to an address of the same page: a new step of history, or (`replace`) the same one. */
 export type Go = (to: string, replace?: boolean) => void;
@@ -32,7 +32,7 @@ export type Tools = {
 type Props<T extends Answer> = {
   company: string;
   page: string;
-  current: Section;
+  current: string; // the section of the sidebar (`nav`) the page is in
   bar: "period" | "dates" | "none"; // "dates": the period without the book
   title: (data: T) => string;
   subtitle?: (data: T) => string;
@@ -80,7 +80,7 @@ export function Report<T extends Answer>(props: Props<T>) {
   const toPeriod = (next: Period) => address(next);
   const subtitle = props.subtitle?.(data) ?? `${period.from} — ${period.to}`;
   return (
-    <Shell company={data.company} many={data.many} period={period} labels={labels} current={current}
+    <Shell company={data.company} many={data.many} period={period} labels={labels} nav={data.nav} current={current}
       title={title(data)} subtitle={subtitle} action={props.action?.(data)}>
       {bar !== "none" && (
         <PeriodBar data={data} book={bar === "period"} address={toPeriod} onChange={(next) => go(toPeriod(next))}>

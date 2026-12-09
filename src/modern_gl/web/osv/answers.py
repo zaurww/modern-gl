@@ -8,19 +8,20 @@ from modern_gl.application.catalog import Catalog
 from modern_gl.i18n import tr
 from modern_gl.reporting import answers
 from modern_gl.reporting.reports import CORR, MONTH, SUBCONTO_KINDS, Step
-from modern_gl.web.answer import as_json, page
-from modern_gl.web.view import View
+from modern_gl.web.sections import Answer, Asked
 
 
-def trial_balance(view: View) -> str:
+def trial_balance(asked: Asked) -> Answer:
+    view = asked.view
     osv = answers.trial_balance(view.conn, view.company_id, view.date_from, view.date_to, view.book)
     cat = Catalog(view.conn, view.company_id)
     for row in osv["rows"]:  # what an account row opens by (D190)
         row["kinds"] = answers.split_kinds(cat, row["code"], view.date_from, view.date_to)
-    return page(view, rows=osv["rows"], total=osv["total"])
+    return {"rows": osv["rows"], "total": osv["total"]}
 
 
-def osv_split(view: View, query: dict[str, str]) -> str:
+def osv_split(asked: Asked) -> Answer:
+    view, query = asked.view, asked.query
     """The rows under a row of the trial balance (D190); only the figures, no page around."""
     split = answers.osv_split(
         view.conn,
@@ -32,7 +33,7 @@ def osv_split(view: View, query: dict[str, str]) -> str:
         steps_of(query.get("steps", "")),
         query.get("by", ""),
     )
-    return as_json(split)
+    return split
 
 
 def steps_of(text: str) -> tuple[Step, ...]:

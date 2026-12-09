@@ -26,7 +26,8 @@ from modern_gl.domain.quantity import QUANTITY_SCALE, format_quantity
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import dry_run
 from modern_gl.web.document.lines import counted, postings_of
-from modern_gl.web.shared.cells import POSITIONS, currency, plain, side
+from modern_gl.web.shared.cells import POSITIONS, currency, side
+from modern_gl.web.shared.money import plain
 
 
 def editable(doc: DocumentData) -> bool:

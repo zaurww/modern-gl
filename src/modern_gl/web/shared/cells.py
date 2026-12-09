@@ -1,5 +1,5 @@
 """A cell of a form as the browser keeps it (D259): an account with its subconto positions,
-a side of a line, a currency, an amount — the same for every form that enters lines."""
+a side of a line, a currency — the same for every form that enters lines."""
 
 from __future__ import annotations
 
@@ -7,15 +7,9 @@ from collections.abc import Sequence
 from typing import Any
 
 from modern_gl.application.catalog import AccountInfo, Catalog
-from modern_gl.domain.money import format_minor
 
 LIMIT = 50  # a list shows the first matches; typing narrows it
 POSITIONS = 3
-
-
-def plain(minor: int) -> str:
-    """An amount as the browser reads it: "1200.50", no spaces."""
-    return format_minor(minor).replace(" ", "")
 
 
 def account_info(cat: Catalog, account: AccountInfo) -> dict[str, Any]:

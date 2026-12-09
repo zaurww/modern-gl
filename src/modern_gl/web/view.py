@@ -29,6 +29,7 @@ class View:
     books: bool  # the company keeps parallel books
     search: str = ""
     writable: bool = False  # started with --write: the journal's documents can be entered
+    stock_only: bool = False  # the company keeps only stock (D90): no section of the books
 
     @property
     def period(self) -> dict[str, str]:

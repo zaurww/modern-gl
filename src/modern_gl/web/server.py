@@ -8,41 +8,18 @@ nothing here writes. One thread reads: an SQLite connection stays where it was o
 from __future__ import annotations
 
 import argparse
-import json
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
-from datetime import date
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlsplit
 
 from modern_gl import i18n
-from modern_gl.application import queries
-from modern_gl.application.catalog import Catalog
 from modern_gl.assistant.companies import Companies
 from modern_gl.assistant.server import workspace_from
-from modern_gl.domain.company import STOCK_ONLY
-from modern_gl.domain.errors import LedgerError, NotFoundError, ValidationError
-from modern_gl.i18n import tr
 from modern_gl.infrastructure.app_settings import read_settings
-from modern_gl.infrastructure.backup import BackupError
-from modern_gl.web import answer, bundle, pages
-from modern_gl.web.bank import answers as bank
-from modern_gl.web.card import answers as card
-from modern_gl.web.cells import answers as cells
-from modern_gl.web.cells import lists
-from modern_gl.web.document import answers as document
-from modern_gl.web.document import entry
-from modern_gl.web.journal import answers as journal
-from modern_gl.web.layout import CSS, company_path
-from modern_gl.web.osv import answers as osv
-from modern_gl.web.view import View, book_of, iso_date
-from modern_gl.web.writing import writing
+from modern_gl.web.site import Reply, Site
 
-HTML = "text/html; charset=utf-8"
-JSON = "application/json; charset=utf-8"
 MAX_BODY = 1_000_000  # a document of a few thousand lines
 HEADERS = {
     "Content-Security-Policy": (
@@ -54,152 +31,6 @@ HEADERS = {
     "Referrer-Policy": "no-referrer",
     "Cache-Control": "no-store",
 }
-
-
-@dataclass(frozen=True)
-class Reply:
-    status: int
-    body: str = ""
-    kind: str = HTML
-    location: str = ""
-
-
-class Site:
-    """Answers an address with a page; knows nothing of sockets."""
-
-    def __init__(self, companies: Companies, writable: bool = False) -> None:
-        self.companies = companies
-        self.writable = writable
-
-    def save(self, target: str, body: bytes) -> Reply:
-        """A document of the journal sent by the form (D259): `POST /api/c/<company>/doc`
-        saves it, `…/doc/check` says whether it would post and what (nothing written)."""
-        parts = [unquote(p) for p in urlsplit(target).path.split("/") if p]
-        try:
-            if not self.writable:
-                raise PermissionError(tr("Запись выключена: запустите modern-gl-web --write"))
-            routes = (
-                ["doc"],
-                ["doc", "check"],
-                ["doc", "paste"],
-                ["doc", "unpost"],
-                ["doc", "delete"],
-                ["value"],
-            )
-            if parts[:2] != ["api", "c"] or parts[3:] not in routes:
-                raise NotFoundError(tr("Такой страницы нет"))
-            data = json.loads(body.decode("utf-8"))
-            if not isinstance(data, dict):
-                raise ValueError(tr("Неверные данные формы"))
-            if parts[4:] == ["paste"]:  # read only: the snapshot the lists come from
-                conn, company_id = self.companies.open(parts[2])
-                found = entry.pasted(Catalog(conn, company_id), str(data.get("text") or ""))
-                return Reply(HTTPStatus.OK, answer.as_json(found), JSON)
-            with writing(self.companies, parts[2]) as (ledger, company_id):
-                if parts[4:] in (["unpost"], ["delete"]):
-                    entry.change(ledger, company_id, parts[4], data)
-                    return Reply(HTTPStatus.OK, json.dumps({"done": True}), JSON)
-                if parts[3:] == ["value"]:
-                    made = lists.new_value(ledger, company_id, data)
-                    return Reply(HTTPStatus.OK, json.dumps(made, ensure_ascii=False), JSON)
-                if parts[4:]:
-                    return Reply(
-                        HTTPStatus.OK, answer.as_json(entry.check(ledger, company_id, data)), JSON
-                    )
-                number = entry.save(ledger, company_id, data)
-            return Reply(HTTPStatus.OK, json.dumps({"number": number}), JSON)
-        except PermissionError as e:
-            return Reply(HTTPStatus.FORBIDDEN, answer.problem(str(e)), JSON)
-        except NotFoundError as e:
-            return Reply(HTTPStatus.NOT_FOUND, answer.problem(str(e)), JSON)
-        except ValidationError as e:
-            return Reply(HTTPStatus.BAD_REQUEST, answer.problem(str(e), e.line, e.cell), JSON)
-        except (LedgerError, BackupError, ValueError, UnicodeDecodeError) as e:
-            return Reply(HTTPStatus.BAD_REQUEST, answer.problem(str(e)), JSON)
-
-    def answer(self, target: str) -> Reply:
-        address = urlsplit(target)
-        query = {k: v[-1] for k, v in parse_qs(address.query).items()}
-        parts = [unquote(p) for p in address.path.split("/") if p]
-        try:
-            return self._route(parts, query)
-        except NotFoundError as e:
-            status, message = HTTPStatus.NOT_FOUND, str(e)
-        except (LedgerError, BackupError, ValueError) as e:
-            status, message = HTTPStatus.BAD_REQUEST, str(e)
-        if parts[:1] == ["api"]:
-            return Reply(status, answer.problem(message), JSON)
-        return Reply(status, pages.problem(message))
-
-    def _route(self, parts: list[str], query: dict[str, str]) -> Reply:
-        if parts == ["style.css"]:
-            return Reply(HTTPStatus.OK, CSS, "text/css; charset=utf-8")
-        if len(parts) == 2 and parts[0] == "assets" and (found := bundle.asset(parts[1])):
-            return Reply(HTTPStatus.OK, *found)
-        names = [f.name for f in self.companies.files()]
-        if not parts:
-            if len(names) == 1:
-                return Reply(HTTPStatus.FOUND, location=company_path(names[0], "osv"))
-            return Reply(HTTPStatus.OK, pages.companies(names))
-        if len(parts) >= 4 and parts[:2] == ["api", "c"]:  # what the React pages read
-            return Reply(HTTPStatus.OK, self._report(parts[2], parts[3:], query, names), JSON)
-        if len(parts) >= 3 and parts[0] == "c" and _is_page(parts[2:]):
-            self._view(parts[1], query, names)  # no such company: said at once, not by the page
-            return Reply(HTTPStatus.OK, bundle.index())  # React (D258) asks /api for the figures
-        raise NotFoundError(tr("Такой страницы нет"))
-
-    def _report(self, name: str, rest: list[str], query: dict[str, str], names: list[str]) -> str:
-        view = self._view(name, query, names)
-        match rest:
-            case ["osv"]:
-                return osv.trial_balance(view)
-            case ["split"]:
-                return osv.osv_split(view, query)
-            case ["card"] if query.get("account"):
-                return card.account_card(view, query["account"], query.get("subconto", ""))
-            case ["journal"]:
-                return journal.journal(view)
-            case ["bank"]:
-                return bank.accounts_page(view)
-            case ["bank", key]:
-                return bank.statements_page(view, key)
-            case ["bank", key, "statement"]:
-                return bank.statement_page(view, key)
-            case ["doc", "new"] if view.writable:
-                return document.new_document(view, query)
-            case ["doc", number] if number.isdecimal():
-                return document.document(view, int(number))
-            case ["choices"] if view.writable:
-                return cells.choices(view, query)
-            case ["last"] if view.writable:
-                return cells.last_time(view, query)
-        raise NotFoundError(tr("Такой страницы нет"))
-
-    def _view(self, name: str, query: dict[str, str], names: list[str]) -> View:
-        conn, company_id = self.companies.open(name)
-        if queries.company_mode(conn, company_id) == STOCK_ONLY:  # D90: no books shown
-            raise ValueError(tr("Компания ведёт только склад — отчётов по книгам нет"))
-        year = date.today().year
-        return View(
-            conn,
-            company_id,
-            queries.company_name(conn, company_id),
-            len(names) > 1,
-            iso_date(query.get("from", ""), f"{year}-01-01"),
-            iso_date(query.get("to", ""), f"{year}-12-31"),
-            book_of(query.get("book", "")),
-            queries.parallel_books(conn, company_id),
-            query.get("q", ""),
-            self.writable,
-        )
-
-
-def _is_page(rest: list[str]) -> bool:
-    """The pages of a company; what they show — `Site._report`."""
-    return rest in (["osv"], ["card"], ["journal"], ["doc", "new"], ["bank"]) or (
-        (len(rest) == 2 and rest[0] == "doc" and rest[1].isdecimal())
-        or (len(rest) in (2, 3) and rest[0] == "bank" and rest[2:] in ([], ["statement"]))
-    )
 
 
 def make_handler(site: Site, reader: ThreadPoolExecutor) -> type[BaseHTTPRequestHandler]:

@@ -14,15 +14,11 @@ from modern_gl.application.bank.statement import StatementLine, statement
 from modern_gl.application.bank.statements import BankStatement
 from modern_gl.application.bank.words import checks_text, checks_tone, status_text, status_tone
 from modern_gl.domain.errors import NotFoundError
-from modern_gl.domain.money import format_minor
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
-from modern_gl.web.answer import page
+from modern_gl.web.sections import Answer, Asked
+from modern_gl.web.shared.money import plain
 from modern_gl.web.view import View
-
-
-def _plain(minor: int) -> str:
-    return format_minor(minor).replace(" ", "")
 
 
 def key_of(place: BankPlace) -> str:
@@ -56,7 +52,7 @@ def _account(a: BankAccount) -> dict[str, Any]:
         "title": a.title,
         "code": a.place.account_code,
         "currency": a.place.currency,
-        "balance": _plain(a.balance),
+        "balance": plain(a.balance),
         "last": a.last_statement,
         "unchecked": a.unchecked,
         "differences": a.differences,
@@ -94,14 +90,14 @@ def _statement(s: BankStatement) -> dict[str, Any]:
     return {
         "from": s.date_from,
         "to": s.date_to,
-        "opening": _plain(s.opening),
-        "in": _plain(s.money_in),
-        "out": _plain(s.money_out),
-        "closing": _plain(s.closing),
+        "opening": plain(s.opening),
+        "in": plain(s.money_in),
+        "out": plain(s.money_out),
+        "closing": plain(s.closing),
         "lines": s.lines,
         "drafts": s.drafts,
-        "bank_closing": None if s.bank_closing is None else _plain(s.bank_closing),
-        "difference": None if s.difference is None else _plain(s.difference),
+        "bank_closing": None if s.bank_closing is None else plain(s.bank_closing),
+        "difference": None if s.difference is None else plain(s.difference),
         "status": s.status,
         "removed": s.removed,
         "words": status_text(s),
@@ -129,8 +125,8 @@ def one_statement(
             **shown,
             "from": date_from,
             "to": date_to,
-            "opening": _plain(read.opening),
-            "closing": _plain(read.closing),
+            "opening": plain(read.opening),
+            "closing": plain(read.closing),
             "lines": [_line(x) for x in read.lines],
         },
         # the statements beside it (Alt+← / Alt+→): their periods, None — none
@@ -145,9 +141,9 @@ def _line(x: StatementLine) -> dict[str, Any]:
         "date": x.doc_date,
         "memo": x.memo,
         "status": x.status,
-        "in": _plain(x.money_in),
-        "out": _plain(x.money_out),
-        "balance": None if x.balance is None else _plain(x.balance),
+        "in": plain(x.money_in),
+        "out": plain(x.money_out),
+        "balance": None if x.balance is None else plain(x.balance),
         "counterparty": x.counterparty,
         "corr": x.corr,
         "checked": x.checked,
@@ -156,19 +152,22 @@ def _line(x: StatementLine) -> dict[str, Any]:
     }
 
 
-def accounts_page(view: View) -> str:
+def accounts_page(asked: Asked) -> Answer:
     """«Банк»: the bank accounts by group, balances at the end of the period."""
-    return page(view, **accounts(view.conn, view.company_id, view.date_to))
+    view = asked.view
+    return accounts(view.conn, view.company_id, view.date_to)
 
 
-def statements_page(view: View, key: str) -> str:
+def statements_page(asked: Asked) -> Answer:
     """The statements of one bank account in the period."""
-    return page(view, **statements(view.conn, view.company_id, key, *_dates(view)))
+    view = asked.view
+    return statements(view.conn, view.company_id, asked.params["key"], *_dates(view))
 
 
-def statement_page(view: View, key: str) -> str:
+def statement_page(asked: Asked) -> Answer:
     """One statement (`?from=…&to=…`) with its lines."""
-    return page(view, **one_statement(view.conn, view.company_id, key, *_dates(view)))
+    view = asked.view
+    return one_statement(view.conn, view.company_id, asked.params["key"], *_dates(view))
 
 
 def _dates(view: View) -> tuple[str, str]:
