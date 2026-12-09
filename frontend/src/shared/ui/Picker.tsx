@@ -12,6 +12,7 @@ export type Choice = { id: number; label: string };
 type Props<T extends Choice> = {
   value: T | null;
   shown: (item: T) => string; // what the cell shows of the item it holds
+  detail?: (item: T) => string; // said beside an item of the list, in grey
   load: (text: string, signal: AbortSignal) => Promise<T[]>;
   onPick: (item: T | null) => void;
   onDone: (back: boolean) => void; // Enter / Tab: on to the next cell (Shift+Tab — back)
@@ -195,6 +196,7 @@ export function Picker<T extends Choice>(props: Props<T>) {
                 pick(item);
               }}>
               {item.label}
+              {props.detail?.(item) && <span className="detail">{props.detail(item)}</span>}
             </li>
           ))}
           {adding && (

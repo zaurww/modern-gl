@@ -134,6 +134,8 @@ ul.choices{position:absolute;z-index:10;left:0;top:100%;min-width:260px;max-heig
 ul.choices li{padding:4px 8px;border-radius:5px;cursor:pointer;white-space:nowrap}
 ul.choices li.on{background:var(--sidebar-selection)}
 ul.choices li.none{color:var(--secondary);cursor:default}
+ul.choices li .detail{margin-left:24px;color:var(--secondary);font-variant-numeric:tabular-nums}
+table.sheet td.inv ul.choices{left:auto;right:0}
 ul.choices li.new{color:var(--accent);border-top:1px solid var(--hairline);margin-top:2px}
 button.remove{border:0;background:none;color:var(--header-text);font-size:16px;cursor:pointer;
   width:24px;height:26px}

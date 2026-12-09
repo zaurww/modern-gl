@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { body, emptyLine, total, type Form, type Line, type Side } from "./entryModel.ts";
-import { countedByRow, counts, currencyAfter, currencyCells } from "./lineCells.ts";
+import { countedByRow, counts, currencyAfter, currencyCells, invoiceSide, namesInvoice } from "./lineCells.ts";
 
 const usd = { id: 1, label: "USD" };
-const side = (id: number, currency = 0, counted = false, element: Side["subconto"][number] = null): Side => ({
-  account: { id, label: String(id), short: String(id), subconto: [], currency, counted },
+const side = (id: number, currency = 0, counted = false, element: Side["subconto"][number] = null, invoice = false): Side => ({
+  account: { id, label: String(id), short: String(id), subconto: [], currency, counted, invoice },
   subconto: [element, null, null],
 });
 const line = (debit: Side, credit: Side, rest: Partial<Line> = {}): Line => ({ ...emptyLine(), debit, credit, ...rest });
@@ -43,4 +43,15 @@ test("the total takes the amount the server counted where none is typed", () => 
   const lines = [line(side(52, 1), side(301), { currency_amount: "1000" }), emptyLine(), line(side(221), side(301), { amount: "5" })];
   const counted = countedByRow([0, 2], [{ amount: "1700.00", rate: "1.7000" }, null]);
   assert.equal(total(lines, (row) => counted.get(row)?.amount ?? null), 170500);
+});
+
+test("a line on a settlement names its e-qaimə; the number is sent only then", () => {
+  const purchase = line(side(201), side(60, 0, false, null, true), { invoice: "MT1" });
+  assert.equal(namesInvoice(purchase), true);
+  assert.equal(invoiceSide(purchase), "credit");
+  assert.equal(invoiceSide(line(side(60, 0, false, null, true), side(221))), "debit");
+  const [sent] = body(form, "2026-03-05", "", [purchase], "post").lines;
+  assert.equal(sent.invoice, "MT1");
+  const [none] = body(form, "2026-03-05", "", [line(side(201), side(221), { invoice: "MT1", amount: "5" })], "post").lines;
+  assert.equal(none.invoice, "");
 });

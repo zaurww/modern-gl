@@ -8,7 +8,8 @@ import type { Labels } from "../../shared/api/answer.ts";
 import { Picker, type Choice } from "../../shared/ui/Picker.tsx";
 import { choices, newValue } from "./api.ts";
 import { ownerOf, withAccount, type AccountChoice, type Line, type Mark, type Side, type ValueChoice } from "./entryModel.ts";
-import { counts, currencyAfter, currencyCells, type Counted } from "./lineCells.ts";
+import { InvoiceCell } from "./InvoiceCell.tsx";
+import { counts, currencyAfter, currencyCells, namesInvoice, type Counted } from "./lineCells.ts";
 
 type Props = {
   company: string;
@@ -17,7 +18,8 @@ type Props = {
   row: number;
   single: boolean; // the only row: it is not removed
   mark: Mark | null; // this row's, when shown
-  columns: { quantity: boolean; currency: boolean }; // the document has them: a cell or a gap
+  columns: { quantity: boolean; currency: boolean; invoice: boolean }; // a cell or a gap
+  date: string; // the document's: the e-qaimə still to pay on it
   width: number; // the cells of a row after its number: the words under it span them
   counted: Counted; // what the server counted for this row of a currency
   change: (line: Partial<Line>, group: string | null) => void; // group: the cell typed in (Ctrl+Z)
@@ -121,6 +123,13 @@ export function EntryLine(props: Props) {
           <input data-field aria-label={labels.memo} value={line.memo} onFocus={(e) => e.target.select()}
             onKeyDown={props.enter} onChange={(e) => change({ memo: e.target.value }, `memo:${row}`)} />
         </td>
+        {props.columns.invoice && (namesInvoice(line) ? (
+          <td className={bad("invoice") ? "inv bad" : "inv"}>
+            <InvoiceCell company={company} labels={labels} line={line} date={props.date}
+              grey={props.counted?.invoice ?? ""} bad={bad("invoice")} done={next}
+              change={(invoice, owed) => change(line.amount.trim() || !owed ? { invoice } : { invoice, amount: owed }, null)} />
+          </td>
+        ) : gap("invoice"))}
         <td className="n">
           <button type="button" className="remove" tabIndex={-1} title={labels.removeLine}
             aria-label={labels.removeLine} disabled={props.single} onClick={props.remove}>×</button>

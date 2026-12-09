@@ -2,13 +2,19 @@
  * body `POST /api/c/<company>/doc` takes. Nothing about accounting is decided here. */
 import { toMinor } from "../../shared/lib/money.ts";
 import type { Choice } from "../../shared/ui/Picker.tsx";
-import { counts, currencyCells } from "./lineCells.ts";
+import { counts, currencyCells, namesInvoice } from "./lineCells.ts";
 
 export type { Choice };
 export type Position = { pos: number; kind: number; name: string; owner: number | null };
 /** An account as the server gives it: its subconto, its currency mode (0 manat, 1 only in
  * a currency, 2 either) and whether it counts how many. */
-export type AccountChoice = Choice & { short: string; subconto: Position[]; currency: number; counted: boolean };
+export type AccountChoice = Choice & {
+  short: string;
+  subconto: Position[];
+  currency: number;
+  counted: boolean;
+  invoice: boolean; // its lines may name an e-qaimə
+};
 /** An element: a USD bank account, a contract in EUR brings its currency. */
 export type ValueChoice = Choice & { currency?: Choice | null };
 export type Side = { account: AccountChoice | null; subconto: (ValueChoice | null)[] };
@@ -21,6 +27,7 @@ export type Line = {
   currency_amount: string;
   rate: string; // empty: the day's
   quantity: string;
+  invoice: string; // empty: none, or the one its companion lines name (the server says)
 };
 
 /** What the server gives the form: a new document (number null) or a draft's lines. */
@@ -44,7 +51,7 @@ export const draftOf = (form: Form): Draft => ({
 export const emptySide = (): Side => ({ account: null, subconto: [null, null, null] });
 export const emptyLine = (): Line => ({
   debit: emptySide(), credit: emptySide(), amount: "", memo: "",
-  currency: null, currency_amount: "", rate: "", quantity: "",
+  currency: null, currency_amount: "", rate: "", quantity: "", invoice: "",
 });
 /** A line as the server (or a draft kept before) gave it: the cells it had not are empty. */
 export const lineOf = (line: Partial<Line>): Line => ({ ...emptyLine(), ...line });
@@ -80,6 +87,7 @@ function extras(line: Line) {
     currency_amount: currency ? line.currency_amount : "",
     rate: currency ? line.rate : "",
     quantity: counts(line) ? line.quantity : "",
+    invoice: namesInvoice(line) ? line.invoice : "",
   };
 }
 

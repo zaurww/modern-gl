@@ -18,7 +18,7 @@ import {
   body, emptyLine, isEmpty, lineOf, markOf, pasteInto, rowsSent, total, withLastTime,
   type Draft, type Form, type Line, type Mark, type Side,
 } from "./entryModel.ts";
-import { counts, countedByRow, currencyCells } from "./lineCells.ts";
+import { counts, countedByRow, currencyCells, namesInvoice } from "./lineCells.ts";
 import { Preview } from "./Preview.tsx";
 import { useCheck } from "./useCheck.ts";
 import { useDraft } from "./useDraft.ts";
@@ -153,8 +153,13 @@ export function DocumentEntry({ data }: { data: EntryData }) {
   };
 
   // the extra columns, when a line of the document has such cells; the server's counting
-  const columns = { quantity: lines.some(counts), currency: lines.some((l) => currencyCells(l) !== "none") };
+  const columns = {
+    quantity: lines.some(counts),
+    currency: lines.some((l) => currencyCells(l) !== "none"),
+    invoice: lines.some(namesInvoice),
+  };
   const extra = (columns.quantity ? 1 : 0) + (columns.currency ? 3 : 0);
+  const after = columns.invoice ? 1 : 0; // after the memo
   const counted = countedByRow(rowsSent(lines), check?.lines ?? []);
   const sum = total(lines, (i) => counted.get(i)?.amount ?? null);
   const general = mark && mark.row === null ? mark : null; // not of a row: under the bar
@@ -194,14 +199,16 @@ export function DocumentEntry({ data }: { data: EntryData }) {
                 <th>{labels.currency}</th><th className="num">{labels.inCurrency}</th>
                 <th className="num">{labels.rate}</th>
               </>}
-              <th className="num">{labels.sum}</th><th>{labels.memo}</th><th />
+              <th className="num">{labels.sum}</th><th>{labels.memo}</th>
+              {columns.invoice && <th>{labels.invoice}</th>}
+              <th />
             </tr>
           </thead>
           <tbody>
             {lines.map((line, i) => (
               <EntryLine key={i} company={company} labels={labels} line={line} row={i}
                 single={lines.length === 1} mark={mark?.row === i ? mark : null}
-                columns={columns} width={7 + extra} counted={counted.get(i) ?? null}
+                columns={columns} width={7 + extra + after} counted={counted.get(i) ?? null} date={date}
                 change={(part, group) => change(i, part, group)} done={done} enter={enter}
                 picked={(which, side) => picked(i, which, side)}
                 remove={() => setLines((was) => was.filter((_, n) => n !== i))} />
@@ -213,7 +220,7 @@ export function DocumentEntry({ data }: { data: EntryData }) {
                 <button type="button" className="add" onClick={addLine}>{labels.addLine}</button>
               </td>
               <td className="num">{sum === null ? "?" : amount(fromMinor(sum))}</td>
-              <td colSpan={2} />
+              <td colSpan={2 + after} />
             </tr>
           </tfoot>
         </table>

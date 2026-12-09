@@ -20,6 +20,13 @@ export function currencyCells(line: Line): CurrencyCells {
 /** The line is on a counted account (01, 12…): it may say how many. */
 export const counts = (line: Line) => Boolean(line.debit.account?.counted || line.credit.account?.counted);
 
+/** The line is on a settlement or ƏDV account: it may name its e-qaimə. */
+export const namesInvoice = (line: Line) => Boolean(line.debit.account?.invoice || line.credit.account?.invoice);
+
+/** The side whose e-qaimə a payment pays (its counterparty's list): the debit's when it
+ * names one, else the credit's. */
+export const invoiceSide = (line: Line): "debit" | "credit" => (line.debit.account?.invoice ? "debit" : "credit");
+
 /** A side chosen: an element with a currency of its own on a currency account (a USD bank
  * account) brings it to the line. */
 export function currencyAfter(line: Line, side: Side): Choice | null {
@@ -30,7 +37,7 @@ export function currencyAfter(line: Line, side: Side): Choice | null {
 
 /** What the server counted for a line of a currency: the manat amount (none when typed)
  * and the rate, shown in grey in their cells. */
-export type Counted = { amount: string | null; rate: string } | null;
+export type Counted = { amount: string | null; rate: string | null; invoice?: string } | null;
 
 /** The counted values by row of the form: the server answers for the lines sent (the
  * empty rows are not). */

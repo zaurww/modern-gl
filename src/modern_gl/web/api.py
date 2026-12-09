@@ -72,6 +72,8 @@ def labels() -> dict[str, str]:
         "currency": tr("Валюта"),
         "inCurrency": tr("В валюте"),
         "rate": tr("Курс"),
+        "invoice": tr("E-qaimə"),
+        "invoiceNumber": tr("Номер «{name}»", name="{name}"),
         "addLine": tr("Добавить строку"),
         "removeLine": tr("Удалить строку"),
         "noMatches": tr("Ничего не найдено"),

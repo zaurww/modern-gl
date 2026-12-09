@@ -38,6 +38,9 @@ export async function newValue<T>(company: string, kind: number, name: string, o
   }
 }
 
+/** An e-qaimə of the line's counterparty still to pay (`choices?what=invoice`). */
+export type InvoiceChoice = { id: number; label: string; owed?: string; date?: string };
+
 /** The form sent: the document's number, or why it was not saved. */
 export async function saveDocument(company: string, body: object): Promise<number> {
   return (await post<{ number: number }>(company, "doc", body)).number;
