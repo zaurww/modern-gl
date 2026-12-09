@@ -54,6 +54,18 @@ def labels() -> dict[str, str]:
         "addDocument": tr("+ Документ"),
         "post": tr("Провести"),
         "copy": tr("Копировать"),
+        "more": tr("Ещё"),
+        "unpost": tr("Отменить проведение"),
+        "delete": tr("Удалить"),
+        "cancel": tr("Отмена"),
+        "reason": tr("Причина"),
+        "unpostAsk": tr("Отменить проведение документа №{n}?", n="{n}"),
+        "deleteDraftAsk": tr("Удалить черновик №{n}?", n="{n}"),
+        "deletePostedAsk": tr(
+            "Удалить проведённый документ №{n}? Его проводки исчезнут из отчётов, "
+            "а полная копия останется в журнале действий.",
+            n="{n}",
+        ),
         "saveDraft": tr("Сохранить черновик"),
         "subconto": tr("Субконто"),
         "quantity": tr("Кол-во"),
@@ -188,8 +200,9 @@ def document(view: View, number: int) -> str:
     doc = answers.document(view.conn, view.company_id, number)
     cat = Catalog(view.conn, view.company_id)
     form = entry.draft_form(cat, number) if view.writable else None
-    copy = view.writable and entry.copyable(cat, entry.load(cat, number))
-    return _page(view, document=doc, form=form, copyable=copy)
+    none = {"copy": False, "unpost": False, "delete": False}
+    actions = entry.actions(cat, entry.load(cat, number)) if view.writable else none
+    return _page(view, document=doc, form=form, actions=actions)
 
 
 def new_document(view: View, query: dict[str, str]) -> str:

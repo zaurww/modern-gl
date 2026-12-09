@@ -41,7 +41,7 @@ def test_a_new_document_is_posted_with_the_hand_calculated_effect(site):
     assert journal(site) == [answer["number"]]
     assert closing(site, "531", supplier_b(site)) == "-200.00"
     assert closing(site, "221") == "6700.00"
-    assert get(site, f"/api/c/Alfa/doc/{answer['number']}")["form"] is None  # posted
+    assert get(site, f"/api/c/Alfa/doc/{answer['number']}")["form"]["posted"] is True
 
 
 def test_a_draft_is_saved_then_edited_and_posted(site):
@@ -85,9 +85,13 @@ def test_wrong_form_data_is_explained(site, change):
     assert journal(site) == []
 
 
-def test_a_posted_document_cannot_be_changed_from_the_form(site):
+def test_a_posted_document_is_changed_in_place_by_posting_it_again(site):
     number = save(site, payment(site, action="post"))[1]["number"]
-    assert save(site, payment(site, action="post", number=number))[0] == 400
+    body = payment(site, action="post", number=number)
+    body["lines"][0]["amount"] = "250.00"
+    assert save(site, body) == (200, {"number": number})
+    assert closing(site, "221") == "6750.00"  # 7 000 − 250, not − 300 − 250
+    assert save(site, {**body, "action": "draft"})[0] == 400  # unposted only by «⋯»
 
 
 def test_without_write_nothing_is_written(web_folder):

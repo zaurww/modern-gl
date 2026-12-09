@@ -122,11 +122,37 @@ def _side(cat: Catalog, account_id: int, values: Sequence[int | None]) -> dict[s
 
 
 def editable(doc: DocumentData) -> bool:
-    """The form edits a draft of the journal with plain lines: one a module made is changed
-    there; e-qaimə and ƏDV deposit lines are not in this form yet — saving it would lose
-    them."""
+    """The form edits a document of the journal with plain lines — a draft, or a posted one
+    of an open period in place (`DocumentData.editable`, D32): one a module made is changed
+    there; e-qaimə and ƏDV deposit lines are not in this form yet — saving would lose them."""
     plain = all(not p.invoice and not p.pays_vat for p in doc.postings)
-    return doc.status == "draft" and doc.made_by is None and plain
+    return doc.editable and plain
+
+
+def actions(cat: Catalog, doc: DocumentData) -> dict[str, bool]:
+    """What «⋯» of a document offers: copy it, unpost it (D19), delete it — as `Ledger`
+    allows (a module's document is changed in its place, a closed period only by storno)."""
+    posted = doc.status == "posted"
+    storno = doc.reversal_of is not None and not doc.closed and doc.made_by is None
+    return {
+        "copy": copyable(cat, doc),
+        "unpost": posted and doc.editable,
+        "delete": doc.editable or storno,
+    }
+
+
+def change(ledger: Ledger, company_id: int, what: str, body: dict[str, Any]) -> None:
+    """«Отменить проведение» or «Удалить» of document №`number`, with the reason told —
+    one `Ledger` scenario; the journal of actions keeps the full content (D19, D96)."""
+    number = body.get("number")
+    if type(number) is not int:
+        raise ValidationError(tr("неверный номер документа"))
+    doc = _document(Catalog(ledger.conn, company_id), number)
+    reason = str(body.get("reason") or "")
+    if what == "unpost":
+        ledger.unpost(company_id, doc.id, reason)
+    else:
+        ledger.delete_document(company_id, doc.id, reason)
 
 
 def load(cat: Catalog, number: int) -> DocumentData:
@@ -146,7 +172,13 @@ def draft_form(cat: Catalog, number: int) -> dict[str, Any] | None:
     doc = _document(cat, number)
     if not editable(doc):
         return None
-    return {"number": doc.number, "date": doc.doc_date, "memo": doc.memo, **_lines_of(cat, doc)}
+    return {
+        "number": doc.number,
+        "date": doc.doc_date,
+        "memo": doc.memo,
+        "posted": doc.status == "posted",  # saved by posting it again, in place
+        **_lines_of(cat, doc),
+    }
 
 
 def copyable(cat: Catalog, doc: DocumentData) -> bool:
@@ -264,9 +296,14 @@ def _write(ledger: Ledger, company_id: int, body: dict[str, Any]) -> int:
         doc = _document(Catalog(ledger.conn, company_id), number)
         if not editable(doc):
             raise ValidationError(tr("документ №{n} в браузере не изменить", n=number))
-        (ledger.update_and_post if post else ledger.update_draft)(
-            company_id, doc.id, day, postings, memo, doc.layer
-        )
+        if doc.status == "posted" and not post:
+            raise ValidationError(tr("проведённый документ №{n} сохраняется проведением", n=number))
+        if doc.status == "posted":  # in place, as in 1C (D32): the old content is audited
+            ledger.repost(company_id, doc.id, day, postings, memo, doc.layer)
+        else:
+            (ledger.update_and_post if post else ledger.update_draft)(
+                company_id, doc.id, day, postings, memo, doc.layer
+            )
         doc_id = doc.id
     else:
         raise ValidationError(tr("неверный номер документа"))

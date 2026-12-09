@@ -68,7 +68,14 @@ class Site:
         try:
             if not self.writable:
                 raise PermissionError(tr("Запись выключена: запустите modern-gl-web --write"))
-            routes = (["doc"], ["doc", "check"], ["doc", "paste"], ["value"])
+            routes = (
+                ["doc"],
+                ["doc", "check"],
+                ["doc", "paste"],
+                ["doc", "unpost"],
+                ["doc", "delete"],
+                ["value"],
+            )
             if parts[:2] != ["api", "c"] or parts[3:] not in routes:
                 raise NotFoundError(tr("Такой страницы нет"))
             data = json.loads(body.decode("utf-8"))
@@ -79,6 +86,9 @@ class Site:
                 found = entry.pasted(Catalog(conn, company_id), str(data.get("text") or ""))
                 return Reply(HTTPStatus.OK, api.as_json(found), JSON)
             with entry.writing(self.companies, parts[2]) as (ledger, company_id):
+                if parts[4:] in (["unpost"], ["delete"]):
+                    entry.change(ledger, company_id, parts[4], data)
+                    return Reply(HTTPStatus.OK, json.dumps({"done": True}), JSON)
                 if parts[3:] == ["value"]:
                     made = entry.new_value(ledger, company_id, data)
                     return Reply(HTTPStatus.OK, json.dumps(made, ensure_ascii=False), JSON)
