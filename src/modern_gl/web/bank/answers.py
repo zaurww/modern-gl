@@ -17,24 +17,8 @@ from modern_gl.domain.errors import NotFoundError
 from modern_gl.domain.money import format_minor
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
-
-
-def labels() -> dict[str, str]:
-    """The words of the bank's pages."""
-    return {
-        "bank": tr("Банк и касса"),
-        "lastStatement": tr("Последняя выписка"),
-        "withBank": tr("Сверка с банком"),
-        "remainder": tr("Остаток"),
-        "statement": tr("Выписка"),
-        "atStart": tr("На начало"),
-        "moneyIn": tr("Приход"),
-        "moneyOut": tr("Расход"),
-        "atEnd": tr("На конец"),
-        "lines": tr("Строк"),
-        "counterparty": tr("Контрагент"),
-        "purpose": tr("Назначение"),
-    }
+from modern_gl.web.answer import page
+from modern_gl.web.view import View
 
 
 def _plain(minor: int) -> str:
@@ -170,3 +154,22 @@ def _line(x: StatementLine) -> dict[str, Any]:
         "note": x.note,
         "duplicate": x.duplicate,
     }
+
+
+def accounts_page(view: View) -> str:
+    """«Банк»: the bank accounts by group, balances at the end of the period."""
+    return page(view, **accounts(view.conn, view.company_id, view.date_to))
+
+
+def statements_page(view: View, key: str) -> str:
+    """The statements of one bank account in the period."""
+    return page(view, **statements(view.conn, view.company_id, key, *_dates(view)))
+
+
+def statement_page(view: View, key: str) -> str:
+    """One statement (`?from=…&to=…`) with its lines."""
+    return page(view, **one_statement(view.conn, view.company_id, key, *_dates(view)))
+
+
+def _dates(view: View) -> tuple[str, str]:
+    return view.date_from, view.date_to

@@ -28,8 +28,18 @@ from modern_gl.domain.errors import LedgerError, NotFoundError, ValidationError
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.app_settings import read_settings
 from modern_gl.infrastructure.backup import BackupError
-from modern_gl.web import api, bundle, entry, pages
+from modern_gl.web import answer, bundle, pages
+from modern_gl.web.bank import answers as bank
+from modern_gl.web.card import answers as card
+from modern_gl.web.cells import answers as cells
+from modern_gl.web.cells import lists
+from modern_gl.web.document import answers as document
+from modern_gl.web.document import entry
+from modern_gl.web.journal import answers as journal
 from modern_gl.web.layout import CSS, company_path
+from modern_gl.web.osv import answers as osv
+from modern_gl.web.view import View, book_of, iso_date
+from modern_gl.web.writing import writing
 
 HTML = "text/html; charset=utf-8"
 JSON = "application/json; charset=utf-8"
@@ -84,28 +94,28 @@ class Site:
             if parts[4:] == ["paste"]:  # read only: the snapshot the lists come from
                 conn, company_id = self.companies.open(parts[2])
                 found = entry.pasted(Catalog(conn, company_id), str(data.get("text") or ""))
-                return Reply(HTTPStatus.OK, api.as_json(found), JSON)
-            with entry.writing(self.companies, parts[2]) as (ledger, company_id):
+                return Reply(HTTPStatus.OK, answer.as_json(found), JSON)
+            with writing(self.companies, parts[2]) as (ledger, company_id):
                 if parts[4:] in (["unpost"], ["delete"]):
                     entry.change(ledger, company_id, parts[4], data)
                     return Reply(HTTPStatus.OK, json.dumps({"done": True}), JSON)
                 if parts[3:] == ["value"]:
-                    made = entry.new_value(ledger, company_id, data)
+                    made = lists.new_value(ledger, company_id, data)
                     return Reply(HTTPStatus.OK, json.dumps(made, ensure_ascii=False), JSON)
                 if parts[4:]:
                     return Reply(
-                        HTTPStatus.OK, api.as_json(entry.check(ledger, company_id, data)), JSON
+                        HTTPStatus.OK, answer.as_json(entry.check(ledger, company_id, data)), JSON
                     )
                 number = entry.save(ledger, company_id, data)
             return Reply(HTTPStatus.OK, json.dumps({"number": number}), JSON)
         except PermissionError as e:
-            return Reply(HTTPStatus.FORBIDDEN, api.problem(str(e)), JSON)
+            return Reply(HTTPStatus.FORBIDDEN, answer.problem(str(e)), JSON)
         except NotFoundError as e:
-            return Reply(HTTPStatus.NOT_FOUND, api.problem(str(e)), JSON)
+            return Reply(HTTPStatus.NOT_FOUND, answer.problem(str(e)), JSON)
         except ValidationError as e:
-            return Reply(HTTPStatus.BAD_REQUEST, api.problem(str(e), e.line, e.cell), JSON)
+            return Reply(HTTPStatus.BAD_REQUEST, answer.problem(str(e), e.line, e.cell), JSON)
         except (LedgerError, BackupError, ValueError, UnicodeDecodeError) as e:
-            return Reply(HTTPStatus.BAD_REQUEST, api.problem(str(e)), JSON)
+            return Reply(HTTPStatus.BAD_REQUEST, answer.problem(str(e)), JSON)
 
     def answer(self, target: str) -> Reply:
         address = urlsplit(target)
@@ -118,7 +128,7 @@ class Site:
         except (LedgerError, BackupError, ValueError) as e:
             status, message = HTTPStatus.BAD_REQUEST, str(e)
         if parts[:1] == ["api"]:
-            return Reply(status, api.problem(message), JSON)
+            return Reply(status, answer.problem(message), JSON)
         return Reply(status, pages.problem(message))
 
     def _route(self, parts: list[str], query: dict[str, str]) -> Reply:
@@ -142,42 +152,42 @@ class Site:
         view = self._view(name, query, names)
         match rest:
             case ["osv"]:
-                return api.trial_balance(view)
+                return osv.trial_balance(view)
             case ["split"]:
-                return api.osv_split(view, query)
+                return osv.osv_split(view, query)
             case ["card"] if query.get("account"):
-                return api.account_card(view, query["account"], query.get("subconto", ""))
+                return card.account_card(view, query["account"], query.get("subconto", ""))
             case ["journal"]:
-                return api.journal(view)
+                return journal.journal(view)
             case ["bank"]:
-                return api.bank_accounts(view)
+                return bank.accounts_page(view)
             case ["bank", key]:
-                return api.bank_statements(view, key)
+                return bank.statements_page(view, key)
             case ["bank", key, "statement"]:
-                return api.bank_statement(view, key)
+                return bank.statement_page(view, key)
             case ["doc", "new"] if view.writable:
-                return api.new_document(view, query)
+                return document.new_document(view, query)
             case ["doc", number] if number.isdecimal():
-                return api.document(view, int(number))
+                return document.document(view, int(number))
             case ["choices"] if view.writable:
-                return api.choices(view, query)
+                return cells.choices(view, query)
             case ["last"] if view.writable:
-                return api.last_time(view, query)
+                return cells.last_time(view, query)
         raise NotFoundError(tr("Такой страницы нет"))
 
-    def _view(self, name: str, query: dict[str, str], names: list[str]) -> pages.View:
+    def _view(self, name: str, query: dict[str, str], names: list[str]) -> View:
         conn, company_id = self.companies.open(name)
         if queries.company_mode(conn, company_id) == STOCK_ONLY:  # D90: no books shown
             raise ValueError(tr("Компания ведёт только склад — отчётов по книгам нет"))
         year = date.today().year
-        return pages.View(
+        return View(
             conn,
             company_id,
             queries.company_name(conn, company_id),
             len(names) > 1,
-            pages.iso_date(query.get("from", ""), f"{year}-01-01"),
-            pages.iso_date(query.get("to", ""), f"{year}-12-31"),
-            pages.book_of(query.get("book", "")),
+            iso_date(query.get("from", ""), f"{year}-01-01"),
+            iso_date(query.get("to", ""), f"{year}-12-31"),
+            book_of(query.get("book", "")),
             queries.parallel_books(conn, company_id),
             query.get("q", ""),
             self.writable,

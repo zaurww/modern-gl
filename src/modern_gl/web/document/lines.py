@@ -17,9 +17,8 @@ from modern_gl.domain.money import format_minor, to_minor
 from modern_gl.domain.quantity import to_quantity
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
-from modern_gl.web import entry_invoices
-
-POSITIONS = 3
+from modern_gl.web.document import invoices
+from modern_gl.web.shared.cells import POSITIONS
 
 
 def _lines(body: dict[str, Any]) -> list[Any]:
@@ -35,7 +34,7 @@ def postings_of(
     """The lines the form sent: account and element ids, the amount as text ("1200.50");
     a currency line — its currency, the amount in it, the rate typed or none."""
     lines = _lines(body)
-    named = entry_invoices.numbers(Catalog(conn, company_id), lines)[0]
+    named = invoices.numbers(Catalog(conn, company_id), lines)[0]
     return [
         _posting(conn, company_id, day, i, line, named[i - 1])
         for i, line in enumerate(lines, start=1)
@@ -47,7 +46,7 @@ def counted(conn: Connection, company_id: int, day: str, body: dict[str, Any]) -
     manat amount when none was typed, and the rate; None — a line in manat, or one not
     counted (what is wrong the check says)."""
     try:
-        named, inherited = entry_invoices.numbers(Catalog(conn, company_id), _lines(body))
+        named, inherited = invoices.numbers(Catalog(conn, company_id), _lines(body))
     except ValidationError:
         named, inherited = [], []
     result: list[Any] = []
