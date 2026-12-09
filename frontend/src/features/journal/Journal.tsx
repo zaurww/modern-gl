@@ -1,9 +1,9 @@
 /** «Журнал»: the documents of the period; the search shows as you type (`answers.documents`). */
 import { useEffect, useRef, useState } from "react";
-import { amount } from "./amount.ts";
-import { companyPath } from "./address.ts";
+import { amount } from "../../shared/lib/amount.ts";
+import { companyPath } from "../../shared/lib/address.ts";
 import type { Journal } from "./api.ts";
-import type { Tools } from "./Report.tsx";
+import type { Tools } from "../../shared/ui/Report.tsx";
 
 const PAUSE_MS = 250; // a word typed is one request, not one per letter
 

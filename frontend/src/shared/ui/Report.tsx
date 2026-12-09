@@ -1,7 +1,7 @@
 /** A report page: reads `/api` for its address, keeps the period in the address (back works). */
 import { useEffect, useState, type ReactNode } from "react";
-import { companyPath, type Period } from "./address.ts";
-import { load, Problem, type Answer } from "./api.ts";
+import { companyPath, type Period } from "../lib/address.ts";
+import { load, Problem, type Answer } from "../api/answer.ts";
 import { PeriodBar } from "./PeriodBar.tsx";
 import { Main, Shell, type Section } from "./Shell.tsx";
 

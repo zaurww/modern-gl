@@ -1,8 +1,8 @@
 /** «Карточка счёта»: the lines of `answers.account_card` with the running balance. */
-import { amount } from "./amount.ts";
-import { companyPath } from "./address.ts";
+import { amount } from "../../shared/lib/amount.ts";
+import { companyPath } from "../../shared/lib/address.ts";
 import type { AccountCard as Data, CardLine } from "./api.ts";
-import type { Tools } from "./Report.tsx";
+import type { Tools } from "../../shared/ui/Report.tsx";
 
 const Num = ({ value }: { value: string }) => <td className="num">{amount(value)}</td>;
 

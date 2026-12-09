@@ -4,15 +4,16 @@
  * scenario on the server: a document that does not post leaves nothing. */
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
-import { amount } from "./amount.ts";
-import { companyPath } from "./address.ts";
-import { choices, saveDocument, type Answer } from "./api.ts";
+import { amount } from "../../shared/lib/amount.ts";
+import { companyPath } from "../../shared/lib/address.ts";
+import type { Answer } from "../../shared/api/answer.ts";
+import { choices, saveDocument } from "./api.ts";
 import {
   body, emptyLine, ownerOf, total, withAccount,
-  type AccountChoice, type Choice, type Form, type Line, type Side,
+  type AccountChoice, type Form, type Line, type Side,
 } from "./entryModel.ts";
-import { fromMinor } from "./money.ts";
-import { Picker } from "./Picker.tsx";
+import { fromMinor } from "../../shared/lib/money.ts";
+import { Picker, type Choice } from "../../shared/ui/Picker.tsx";
 
 export type EntryData = Answer & { form: Form };
 

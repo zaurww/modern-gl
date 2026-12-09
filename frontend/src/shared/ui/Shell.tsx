@@ -1,7 +1,7 @@
 /** The page around a report: the sidebar and the header (as `web/layout.page`). */
 import type { ReactNode } from "react";
-import { companyPath, type Period } from "./address.ts";
-import type { Labels } from "./api.ts";
+import { companyPath, type Period } from "../lib/address.ts";
+import type { Labels } from "../api/answer.ts";
 
 export type Section = "osv" | "journal";
 

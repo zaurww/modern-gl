@@ -1,7 +1,7 @@
 /** Which rows of the trial balance are open and by what (D190), and what was read for them.
  * A row is named by its account and the steps to it: `["531", [["sc1", 7]]]`. */
 import { loadSplit, type Split, type Step } from "./api.ts";
-import type { Period } from "./address.ts";
+import type { Period } from "../../shared/lib/address.ts";
 
 export type Node = { account: string; steps: Step[] };
 

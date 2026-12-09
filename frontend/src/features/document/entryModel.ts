@@ -1,8 +1,9 @@
 /** The document the form edits (D259, a trial): its lines as the cells hold them, and the
  * body `POST /api/c/<company>/doc` takes. Nothing about accounting is decided here. */
-import { toMinor } from "./money.ts";
+import { toMinor } from "../../shared/lib/money.ts";
+import type { Choice } from "../../shared/ui/Picker.tsx";
 
-export type Choice = { id: number; label: string };
+export type { Choice };
 export type Position = { pos: number; kind: number; name: string; owner: number | null };
 export type AccountChoice = Choice & { short: string; subconto: Position[] };
 export type Side = { account: AccountChoice | null; subconto: (Choice | null)[] };

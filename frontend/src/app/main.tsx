@@ -1,14 +1,17 @@
 /** The pages of a company in React (D258): the server answers their figures at `/api`. */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { AccountCardTable, WholeAccount } from "./AccountCard.tsx";
-import { companyPath, pageOf } from "./address.ts";
-import { DocumentEntry, type EntryData } from "./Entry.tsx";
-import type { AccountCard, Document, Journal, TrialBalance } from "./api.ts";
-import { DocumentTable } from "./Document.tsx";
-import { JournalTable, Search } from "./Journal.tsx";
-import { Report } from "./Report.tsx";
-import { TrialBalanceTable } from "./TrialBalance.tsx";
+import { AccountCardTable, WholeAccount } from "../features/card/AccountCard.tsx";
+import { companyPath, pageOf } from "../shared/lib/address.ts";
+import { DocumentEntry, type EntryData } from "../features/document/Entry.tsx";
+import type { AccountCard } from "../features/card/api.ts";
+import type { Document } from "../features/document/api.ts";
+import type { Journal } from "../features/journal/api.ts";
+import type { TrialBalance } from "../features/osv/api.ts";
+import { DocumentTable } from "../features/document/DocumentView.tsx";
+import { JournalTable, Search } from "../features/journal/Journal.tsx";
+import { Report } from "../shared/ui/Report.tsx";
+import { TrialBalanceTable } from "../features/osv/TrialBalance.tsx";
 
 function Page({ company, page, rest }: { company: string; page: string; rest: string[] }) {
   switch (page) {

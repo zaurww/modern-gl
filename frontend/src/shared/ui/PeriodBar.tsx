@@ -1,7 +1,7 @@
 /** The period and the book; a change shows at once (D127), without reloading the page. */
 import type { MouseEvent, ReactNode } from "react";
-import { yearOf, type Period } from "./address.ts";
-import type { Answer } from "./api.ts";
+import { yearOf, type Period } from "../lib/address.ts";
+import type { Answer } from "../api/answer.ts";
 
 type Props = {
   data: Answer;

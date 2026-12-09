@@ -1,9 +1,10 @@
 /** «Оборотно-сальдовая ведомость»: the table of `answers.trial_balance` (D127), its rows
  * opened by place — by a subconto, the corr accounts, the months (D190). */
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
-import { amount } from "./amount.ts";
-import { companyPath } from "./address.ts";
-import type { CardOf, Kind, Labels, Row, Sums, TrialBalance as Data } from "./api.ts";
+import { amount } from "../../shared/lib/amount.ts";
+import { companyPath } from "../../shared/lib/address.ts";
+import type { Labels } from "../../shared/api/answer.ts";
+import type { CardOf, Kind, Row, Sums, TrialBalance as Data } from "./api.ts";
 import { keyOf, nodeOf, read, readKey, type Node, type Read } from "./osvTree.ts";
 
 const PARTS = ["opening", "turnover", "closing"] as const;

@@ -3,7 +3,9 @@
  * highlighted item and go on (Shift — back), Esc gives back what was there. An emptied cell
  * takes nothing. */
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import type { Choice } from "./entryModel.ts";
+
+/** An item of a list: what the cell keeps (its id) and shows. */
+export type Choice = { id: number; label: string };
 
 type Props<T extends Choice> = {
   value: T | null;

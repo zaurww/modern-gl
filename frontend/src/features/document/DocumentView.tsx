@@ -1,5 +1,5 @@
 /** «Документ №»: its postings, Дт / Кт with the subconto (`answers.document`). */
-import { amount } from "./amount.ts";
+import { amount } from "../../shared/lib/amount.ts";
 import type { Document, Side } from "./api.ts";
 
 const side = (s: Side) => [s.account, ...s.subconto].join(" · ");
