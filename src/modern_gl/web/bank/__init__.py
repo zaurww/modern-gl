@@ -1,6 +1,6 @@
-"""«Банк и касса» in the browser (D78, D268, D269): the bank accounts by group, the
-statements of one, a statement with its lines; a statement loaded from the bank's files —
-`application.bank` decides, nothing is decided here."""
+"""«Банк и касса» in the browser (D78, D268, D269, D272): the bank accounts by group, the
+statements of one, a statement with its lines; a statement loaded from the bank's files,
+the ƏDV deposit from the portal — `application.bank` decides, nothing is decided here."""
 
 from __future__ import annotations
 
@@ -13,6 +13,9 @@ from modern_gl.web.bank.answers import (
     file_page,
     line_lists,
     line_post,
+    portal_check,
+    portal_load,
+    portal_page,
     statement_page,
     statements_page,
 )
@@ -30,12 +33,15 @@ register(
             Read("bank/{key}", statements_page, page=True),
             Read("bank/{key}/statement", statement_page, page=True),
             Read("bank/file", file_page, page=True, writable=True),
+            Read("bank/{key}/portal", portal_page, page=True, writable=True),
             *(Read(f"bank/{{key}}/{w}", partial(line_lists, w), writable=True) for w in LISTS),
         ),
         writes=(
             Write("bank/file", file_load, max_body=MAX_FILES),
             Write("bank/file/check", file_check, max_body=MAX_FILES),
             Write("bank/{key}/line", line_post),
+            Write("bank/{key}/portal", portal_load),
+            Write("bank/{key}/portal/check", portal_check),
         ),
         labels=labels,
         nav=True,

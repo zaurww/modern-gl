@@ -22,7 +22,7 @@ export type BankAccount = {
 
 export type BankAccounts = Answer & { groups: { kind: string; name: string; accounts: BankAccount[] }[] };
 
-export type Place = { key: string; title: string; code: string; currency: string; cash: boolean };
+export type Place = { key: string; title: string; code: string; currency: string; cash: boolean; deposit: boolean };
 
 export type BankStatement = {
   from: string;
@@ -184,3 +184,34 @@ export type TypedLine = {
 /** The line posted as a bank operation (one `Ledger` scenario); a refusal — `Problem`. */
 export const postLine = (company: string, key: string, line: TypedLine) =>
   post<{ done: true }>(company, `bank/${key}/line`, line);
+
+/** «ƏDV depozit с портала» (D272): what was loaded before, the period to load next. */
+export type PortalPage = Answer & {
+  account: { key: string; title: string };
+  tin: string; // the company's VÖEN: the portal's firm must be it (D113)
+  period: Period;
+  loaded: string;
+  again: boolean; // the period is loaded already
+  changes: string[]; // changed since a reconciliation (D118)
+};
+
+export type PortalAnswer = {
+  rows: FileRow[];
+  summary: string;
+  balances: string;
+  differs: boolean;
+  loaded: string;
+  changes: string[];
+  canWrite: boolean;
+  written?: boolean;
+};
+
+export type PortalRequest = Period & { token: string; take?: string[] | null; post?: boolean };
+
+/** What loading the period would do (nothing written). */
+export const checkPortal = (company: string, key: string, body: PortalRequest, signal: AbortSignal) =>
+  post<PortalAnswer>(company, `bank/${key}/portal/check`, body, signal);
+
+/** The operations ticked into the books. */
+export const loadPortal = (company: string, key: string, body: PortalRequest) =>
+  post<PortalAnswer>(company, `bank/${key}/portal`, body);

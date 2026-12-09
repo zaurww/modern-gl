@@ -2,9 +2,10 @@
 import { Report } from "../../shared/ui/Report.tsx";
 import type { Answer } from "../../shared/api/answer.ts";
 import { companyPath } from "../../shared/lib/address.ts";
-import type { BankAccounts, BankStatements, OneStatement } from "./api.ts";
+import type { BankAccounts, BankStatements, OneStatement, PortalPage } from "./api.ts";
 import { BankAccountsTable } from "./BankAccounts.tsx";
 import { BankFile } from "./BankFile.tsx";
+import { BankPortal } from "./BankPortal.tsx";
 import { BankStatementsTable, period } from "./BankStatements.tsx";
 import { Neighbours, StatementTable } from "./Statement.tsx";
 import { StatementLine } from "./StatementLine.tsx";
@@ -17,11 +18,23 @@ export function BankPage({ company, rest }: { company: string; rest: string[] })
       {d.labels.loadFile}
     </a>
   );
+  /** «Загрузить с портала» — the ƏDV deposit account's blue button (D272). */
+  const fromPortal = (d: Answer, account: string) => d.writable && (
+    <a className="primary" href={companyPath(company, `bank/${account}/portal`)}>{d.labels.loadPortal}</a>
+  );
   if (key === "file") {
     return (
       <Report<Answer> company={company} page="bank/file" current="bank" bar="none"
         title={(d) => d.labels.fromFile} subtitle={() => ""}>
         {(d) => <BankFile data={d} />}
+      </Report>
+    );
+  }
+  if (what === "portal") {
+    return (
+      <Report<PortalPage> company={company} page={`bank/${key}/portal`} current="bank" bar="none"
+        title={(d) => d.labels.fromPortal} subtitle={(d) => d.account.title}>
+        {(d) => <BankPortal data={d} />}
       </Report>
     );
   }
@@ -50,7 +63,7 @@ export function BankPage({ company, rest }: { company: string; rest: string[] })
   return (
     <Report<BankStatements> company={company} page={`bank/${key}`} current="bank" bar="dates"
       title={(d) => d.account.title} subtitle={(d) => [d.account.currency, d.account.code].filter(Boolean).join(" · ")}
-      action={(d) => !d.account.cash && load(d, d.account.key)}>
+      action={(d) => d.account.deposit ? fromPortal(d, d.account.key) : !d.account.cash && load(d, d.account.key)}>
       {(d) => <BankStatementsTable data={d} />}
     </Report>
   );

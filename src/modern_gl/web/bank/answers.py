@@ -5,6 +5,7 @@ bank account directory, "21-41" ("21" — an account without the directory)."""
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 from modern_gl.application.bank import bank_accounts, bank_statements
@@ -16,7 +17,7 @@ from modern_gl.application.bank.words import checks_text, checks_tone, status_te
 from modern_gl.application.catalog import Catalog
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
-from modern_gl.web.bank import file, line
+from modern_gl.web.bank import file, line, portal
 from modern_gl.web.bank.places import key_of, place_of
 from modern_gl.web.sections import Answer, Asked, Sent
 from modern_gl.web.shared.money import plain
@@ -71,6 +72,7 @@ def _place(place: BankPlace) -> dict[str, Any]:
         "code": place.account_code,
         "currency": place.currency,
         "cash": place.is_cash,
+        "deposit": place.account_type == "vat_deposit",  # loaded from the portal (D272)
     }
 
 
@@ -192,3 +194,21 @@ def file_load(sent: Sent) -> Answer:
     """The lines ticked into the books (`file.load`)."""
     with sent.ledger() as (ledger, company_id):
         return file.load(ledger, company_id, sent.data)
+
+
+def portal_page(asked: Asked) -> Answer:
+    """«ƏDV depozit с портала» (D272): what was loaded before, the period to load next."""
+    view = asked.view
+    return portal.page(view.conn, view.company_id, asked.params["key"], date.today())
+
+
+def portal_check(sent: Sent) -> Answer:
+    """What loading the period from the portal would do, nothing written."""
+    with sent.ledger() as (ledger, company_id):
+        return portal.check(ledger, company_id, sent.params["key"], sent.data, date.today())
+
+
+def portal_load(sent: Sent) -> Answer:
+    """The portal's operations ticked into the books."""
+    with sent.ledger() as (ledger, company_id):
+        return portal.load(ledger, company_id, sent.params["key"], sent.data, date.today())
