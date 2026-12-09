@@ -1,18 +1,15 @@
-"""Entering a journal document in the browser (D259, a trial): the lists a cell offers, a
-draft's lines with their ids, and saving through `Ledger` — the scenarios and checks of the
-program, one transaction each. Nothing about accounting is decided here."""
+"""Entering a journal document in the browser (D259): a draft's lines with their ids, and
+saving through `Ledger` — the scenarios and checks of the program, one transaction each.
+Nothing about accounting is decided here; what a cell offers — `web.cells`."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
 from datetime import date
 from functools import partial
 from typing import Any
 
-from modern_gl.application.catalog import AccountInfo, Catalog, search
+from modern_gl.application.catalog import AccountInfo, Catalog
 from modern_gl.application.currencies import amount_at_rate
-from modern_gl.application.journal.new_value import add_typed_value
 from modern_gl.application.journal.pasted import read_pasted
 from modern_gl.application.journal.preview import PreviewPosting, gl_postings
 from modern_gl.application.ledger import Ledger
@@ -22,104 +19,15 @@ from modern_gl.application.queries import (
     document_by_number,
     is_opening_document,
     load_document,
-    past_postings,
-    recent_subconto,
 )
-from modern_gl.application.quick_entry.last_time import last_time
-from modern_gl.assistant.companies import Companies
 from modern_gl.domain.errors import LedgerError, PeriodClosedError, ValidationError
 from modern_gl.domain.money import format_minor
 from modern_gl.domain.quantity import QUANTITY_SCALE, format_quantity
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import dry_run
-from modern_gl.web.entry_lines import POSITIONS, counted, postings_of
-
-LIMIT = 50  # a list shows the first matches; typing narrows it
-
-
-def account_info(cat: Catalog, account: AccountInfo) -> dict[str, Any]:
-    """An account as a cell shows it: its subconto positions, the owner of each (the
-    counterparty whose contracts a contract cell lists)."""
-    return {
-        "id": account.id,
-        "label": account.label,
-        "short": account.short,
-        "currency": account.currency,  # domain.currency: 0 manat, 1 only in currency, 2 either
-        "counted": account.id in cat.counted,  # it may say how many (D199)
-        "invoice": cat.takes_invoice(account.id),  # its lines may name an e-qaimə (D38)
-        "subconto": [
-            {
-                "pos": pos,
-                "kind": kind,
-                "name": cat.kinds.get(kind, ""),
-                "owner": cat.owner_slot(account, pos),
-            }
-            for pos, kind in enumerate(account.sc_kinds)
-            if kind is not None
-        ],
-    }
-
-
-def account_choices(cat: Catalog, text: str) -> list[dict[str, Any]]:
-    by_label = {a.label: a for a in cat.leaf_accounts}
-    return [account_info(cat, by_label[label]) for label in search(list(by_label), text)[:LIMIT]]
-
-
-def value_choices(
-    cat: Catalog, kind: int, owner: int | None, text: str, recent: Sequence[int] = ()
-) -> list[dict[str, Any]]:
-    """The elements of a directory a subconto cell offers (a contract — its owner's); before
-    anything is typed, the ones this account had lately come first."""
-    by_label = {v.label: v for v in cat.values(kind, owner)}
-    found = [by_label[label] for label in search(list(by_label), text)]
-    if not text.strip() and recent:
-        order = {value_id: n for n, value_id in enumerate(recent)}
-        found.sort(key=lambda v: order.get(v.id, len(order)))
-    return [
-        {"id": v.id, "label": v.name, "currency": _currency(cat, v.currency_id)}
-        for v in found[:LIMIT]
-    ]
-
-
-def currency_choices(cat: Catalog, text: str) -> list[dict[str, Any]]:
-    """The currencies a currency cell offers: by code or name."""
-    by_label = {c.label: c for c in cat.active_currencies}
-    return [
-        {"id": by_label[label].id, "label": by_label[label].code}
-        for label in search(list(by_label), text)[:LIMIT]
-    ]
-
-
-def _currency(cat: Catalog, currency_id: int | None) -> dict[str, Any] | None:
-    """A currency as its cell keeps it (a USD bank account brings its own); None — manat."""
-    if currency_id is None or currency_id not in cat.currencies:
-        return None
-    return {"id": currency_id, "label": cat.currencies[currency_id].code}
-
-
-def recent_values(cat: Catalog, account: int, position: int) -> list[int]:
-    """The elements an account's subconto position (1..3) had lately, newest first."""
-    return recent_subconto(cat.conn, cat.company_id, account, position, limit=LIMIT)
-
-
-def last_line(cat: Catalog, side: str, account: int, values: list[int | None]) -> dict[str, Any]:
-    """«As the last time»: the other side and the memo of the latest posting with this side
-    (`application.quick_entry.last_time`); {"found": False} — none."""
-    past = last_time(past_postings(cat.conn, cat.company_id), side, account, values)
-    if past is None:
-        return {"found": False}
-    other, elements = (
-        (past.credit, past.credit_sc) if side == "debit" else (past.debit, past.debit_sc)
-    )
-    return {"found": True, "other": _side(cat, other, elements), "memo": past.memo}
-
-
-def _side(cat: Catalog, account_id: int, values: Sequence[int | None]) -> dict[str, Any]:
-    padded = [*values, *[None] * POSITIONS][:POSITIONS]
-    return {
-        "account": account_info(cat, cat.accounts[account_id]),
-        "subconto": [None if v is None else {"id": v, "label": cat.value(v).name} for v in padded],
-    }
+from modern_gl.web.document.lines import counted, postings_of
+from modern_gl.web.shared.cells import POSITIONS, currency, side
+from modern_gl.web.shared.money import plain
 
 
 def editable(doc: DocumentData) -> bool:
@@ -207,13 +115,13 @@ def copy_form(cat: Catalog, number: int) -> dict[str, Any]:
 
 
 def _lines_of(cat: Catalog, doc: DocumentData) -> dict[str, Any]:
-    side = partial(_side, cat)
+    side_at = partial(side, cat)
     return {
         "lines": [
             {
-                "debit": side(p.debit_account_id, p.debit_subconto),
-                "credit": side(p.credit_account_id, p.credit_subconto),
-                "amount": _plain(p.amount),
+                "debit": side_at(p.debit_account_id, p.debit_subconto),
+                "credit": side_at(p.credit_account_id, p.credit_subconto),
+                "amount": plain(p.amount),
                 "memo": p.memo,
                 "invoice": p.invoice or "",
                 **_in_currency(cat, doc.doc_date, p),
@@ -226,10 +134,6 @@ def _lines_of(cat: Catalog, doc: DocumentData) -> dict[str, Any]:
     }
 
 
-def _plain(minor: int) -> str:
-    return format_minor(minor).replace(" ", "")
-
-
 def _in_currency(cat: Catalog, day: str, p: PostingData) -> dict[str, Any]:
     """A currency line's cells; the manat amount at the day's rate is left to follow it
     (empty), one of its own stays."""
@@ -240,10 +144,10 @@ def _in_currency(cat: Catalog, day: str, p: PostingData) -> dict[str, Any]:
     except ValueError:
         at_rate = None
     return {
-        "currency": _currency(cat, p.currency_id),
-        "currency_amount": _plain(p.currency_amount),
+        "currency": currency(cat, p.currency_id),
+        "currency_amount": plain(p.currency_amount),
         "rate": "",
-        "amount": "" if at_rate == p.amount else _plain(p.amount),
+        "amount": "" if at_rate == p.amount else plain(p.amount),
     }
 
 
@@ -323,17 +227,6 @@ def _day(text: object) -> str:
         raise ValidationError(tr("укажите дату документа")) from None
 
 
-@contextmanager
-def writing(companies: Companies, name: str) -> Iterator[tuple[Ledger, int]]:
-    """The company file itself, briefly (as the assistant's drafts, D84): the program may
-    have it open — SQLite lets both write in turn. The reports read their snapshot again."""
-    conn, company_id = companies.workspace.open(companies.path(name), lock=False)
-    try:
-        yield Ledger(conn), company_id
-    finally:
-        conn.close()
-
-
 def pasted(cat: Catalog, text: str) -> dict[str, Any]:
     """Lines pasted from Excel as the form keeps them, and why some cells stayed empty."""
     lines, errors = [], []
@@ -353,14 +246,4 @@ def pasted(cat: Catalog, text: str) -> dict[str, Any]:
 def _side_of(cat: Catalog, account: AccountInfo | None, values: list[int | None]) -> dict[str, Any]:
     if account is None:
         return {"account": None, "subconto": [None] * POSITIONS}
-    return _side(cat, account.id, values)
-
-
-def new_value(ledger: Ledger, company_id: int, body: dict[str, Any]) -> dict[str, Any]:
-    """A name typed in a subconto cell, added to its directory or the counterparty entered
-    already taken (`application.journal.new_value`): as the cell keeps it."""
-    kind, owner = body.get("kind"), body.get("owner")
-    if type(kind) is not int or (owner is not None and type(owner) is not int):
-        raise ValidationError(tr("Неверные данные формы"))
-    made = add_typed_value(ledger, company_id, kind, str(body.get("name") or ""), owner)
-    return {"id": made.id, "label": made.name, "added": made.added, "currency": None}
+    return side(cat, account.id, values)

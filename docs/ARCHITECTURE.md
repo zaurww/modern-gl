@@ -6,7 +6,7 @@
 ## 1. Слои
 
 ```text
-desktop (PySide6) · assistant (MCP) · api · demo   страницы, формы, API — без SQL и правил учёта
+desktop (Qt) · web · assistant (MCP) · api · demo   страницы, формы, API — без SQL и правил учёта
    │  Session: conn, ledger, catalog, read(), notify
 reporting                  отчёты — только чтение, агрегация в SQL; строятся над application
 application                запись (Ledger, Inventory); чтение для форм (queries, catalog, books);
@@ -34,8 +34,7 @@ i18n                       тексты: tr(), переводы
 - **Сценарий = один метод = одна транзакция** (`db.transaction`). Ошибка — `LedgerError`
   с текстом для пользователя; половины документа не остаётся.
 - **Входы — dataclass** (`ledger/inputs.py`), не словари; строка формы → `typed_posting`.
-- Вне `Ledger`: быстрая строка (`quick_entry/`), импорт из Excel (`journal.importing`),
-  проведение черновиков разом (`trade_batch`), справочники для форм (`catalog`).
+- Вне `Ledger`: быстрая строка (`quick_entry/`), импорт Excel, `trade_batch`, `catalog`.
 - **Журнал действий** `audit_events` — только добавление: каждое изменение, копия прежнего
   при правке проведённого, автор и причина (D82, D96).
 - Сохранённые виды отчётов — `report_views` в файле компании (D190), не в `QSettings`.
@@ -74,10 +73,8 @@ i18n                       тексты: tr(), переводы
 - **SQL — не ухудшать переносимость** (D77, D253).
 
 ## 5. Чтение и отчёты
-- `application/queries.py`, `catalog.py` — для форм; `reporting/` — ОСВ, карточка, анализ, анализ и карточка
-  субконто (`reports/`), баланс, ОПиУ, ДДС, сравнение книг (`statements`, `profit_loss`, `cash_flow`,
-  `books`, `columns`), склад (`inventory/`), e-qaimə, «Bu gün» (`overview`), hledger,
-  «Передача дел».
+- `application/queries.py`, `catalog.py` — для форм; `reporting/` — отчёты (список —
+  «Структура» в `CLAUDE.md`).
 - Агрегация — в SQL с индексом; без «прочитать всё в Python» и без запроса на строку.
 - Книга = набор слоёв, «в книге» = `docs_cte` — `application/books.py`; проводки по номеру
   e-qaimə и неоплаченные — `application/invoices/` (правило — `invoices.rules`, D120).
@@ -98,6 +95,8 @@ i18n                       тексты: tr(), переводы
 - **Тексты** — `tr("русский {x}")`, перевод в `i18n_az/` (файл на функцию, D131); поиск — `i18n.fold`.
   Текст в документ — `trd()`, на языке документов компании (`document_language`, D152).
 - **Только просмотр** — `session.read_only`, кнопки записи через `hide_when_viewing`.
+- **Браузер** (D258, D261, D271): раздел — пакет `web/<раздел>/` в реестре
+  `web/sections` + `features/<раздел>/route.tsx`; `site`, `server` разделов не знают.
 
 ## 7. AI-помощник и разработчики
 `modern-gl-mcp` (`assistant/`): JSON-RPC по stdio, компании — снимками; `--allow-drafts` —
@@ -117,6 +116,7 @@ i18n                       тексты: tr(), переводы
 | Размер кода (600/500/80) и документов (D109) | `test_code_size.py`, `test_docs_size.py` |
 | Переводы | `test_i18n.py` |
 | Режим просмотра | `test_read_only_ui.py` |
+| Веб: разделы, слои React | `test_web_sections.py`, `test_frontend_architecture.py` |
 | Перестроение модулей | `test_rebuild.py` |
 | API и формат обмена — контракт версии | `test_api.py`, `test_exchange.py` |
 | Вид | `scripts/screenshots.py` — смотреть глазами |

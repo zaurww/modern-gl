@@ -1,35 +1,33 @@
-/** The page around a report: the sidebar and the header (as `web/layout.page`). */
+/** The page around a report: the sidebar and the header (as `web/layout.page`). The sidebar
+ * lists what the server says (`nav`): a new section of the server appears here by itself. */
 import type { ReactNode } from "react";
 import { companyPath, type Period } from "../lib/address.ts";
-import type { Labels } from "../api/answer.ts";
-
-export type Section = "osv" | "journal" | "bank";
+import type { Labels, NavItem } from "../api/answer.ts";
 
 type Props = {
   company: string;
   many: boolean;
   period: Period;
   labels: Labels;
-  current: Section;
+  nav: NavItem[];
+  current: string; // the section of the sidebar this page is in
   title: string;
   subtitle: string;
   action?: ReactNode; // the one blue button of the page (D86)
   children: ReactNode;
 };
 
-export function Shell({ company, many, period, labels, current, title, subtitle, action, children }: Props) {
-  const item = (section: Section) => (
-    <a className={section === current ? "item on" : "item"} href={companyPath(company, section, period)}>
-      {labels[section]}
-    </a>
-  );
+export function Shell({ company, many, period, labels, nav, current, title, subtitle, action, children }: Props) {
   return (
     <>
       <nav>
         <a className="company" href="/">{company}</a>
-        {item("osv")}
-        {item("journal")}
-        {item("bank")}
+        {nav.map((n) => (
+          <a key={n.section} className={n.section === current ? "item on" : "item"}
+            href={companyPath(company, n.page, period)}>
+            {n.title}
+          </a>
+        ))}
         {many && <a className="item" href="/">{labels.allCompanies}</a>}
       </nav>
       <Main title={title} subtitle={subtitle} action={action}>{children}</Main>

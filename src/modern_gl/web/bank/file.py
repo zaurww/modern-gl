@@ -37,25 +37,10 @@ from modern_gl.domain.dates import date_range
 from modern_gl.domain.errors import LedgerError
 from modern_gl.domain.money import format_minor
 from modern_gl.i18n import tr
-from modern_gl.web.bank import key_of, place_of
+from modern_gl.web.bank.places import key_of, place_of
 
 NEW = "new"  # the key of the account the file brings (D245)
 SUFFIXES = {".xlsx", ".xlsm", ".xls", ".csv", ".txt", ".tsv"}
-
-
-def labels() -> dict[str, str]:
-    return {
-        "fromFile": tr("Выписка из файла"),
-        "loadFile": tr("Загрузить выписку…"),
-        "chooseFiles": tr("Выберите файлы выписок банка (Excel, CSV) — или перетащите их сюда"),
-        "chooseAccount": tr("— выберите счёт —"),
-        "makeDrafts": tr("Создать черновики"),
-        "done": tr("Готово"),
-        "vat": tr("VÖEN"),
-        "becomes": tr("Станет"),
-        "state": tr("Состояние"),
-        "reading": tr("Читаю файлы…"),
-    }
 
 
 def read_files(sent: object) -> tuple[list[BankFile], list[str]]:

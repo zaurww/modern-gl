@@ -9,7 +9,7 @@ from modern_gl.application.ledger import Ledger
 from modern_gl.application.workspace import Workspace
 from modern_gl.assistant.companies import Companies
 from modern_gl.infrastructure.db import connect
-from modern_gl.web.server import JSON, Site
+from modern_gl.web.site import JSON, Site
 from tests.conftest import build_demo
 
 MARCH = "from=2026-03-01&to=2026-03-31"

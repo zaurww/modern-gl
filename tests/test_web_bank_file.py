@@ -22,7 +22,10 @@ from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.assistant.companies import Companies
 from modern_gl.i18n import set_language
 from modern_gl.infrastructure.db import connect
-from modern_gl.web.server import MAX_BODY, MAX_FILES, Site, body_limit
+from modern_gl.web.bank import MAX_FILES
+from modern_gl.web.sections import MAX_BODY
+from modern_gl.web.server import body_limit
+from modern_gl.web.site import Site
 from tests.helpers.kapital import AZN_IBAN, OWN_TIN, kapital_file
 from tests.helpers.web import get
 

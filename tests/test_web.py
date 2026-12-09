@@ -21,7 +21,8 @@ from modern_gl.desktop.theme.palette import SYSTEM_PAIR, THEMES, Palette
 from modern_gl.i18n import set_language
 from modern_gl.web.bundle import STATIC
 from modern_gl.web.layout import COLORS
-from modern_gl.web.server import JSON, Site, make_handler
+from modern_gl.web.server import make_handler
+from modern_gl.web.site import JSON, Site
 
 FEBRUARY = "from=2026-02-01&to=2026-02-28"
 

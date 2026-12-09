@@ -18,7 +18,7 @@ from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.assistant.companies import Companies
 from modern_gl.i18n import set_language
 from modern_gl.infrastructure.db import connect
-from modern_gl.web.server import Site
+from modern_gl.web.site import Site
 from tests.helpers.web import get
 
 AUG = "from=2026-08-01&to=2026-08-31"

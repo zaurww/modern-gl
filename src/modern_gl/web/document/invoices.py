@@ -1,6 +1,6 @@
 """E-qaimə numbers of the browser's form (D38, D267): the number each line
 names — typed, or its companions' (`application.journal.invoice_lines`) — written as the
-portal does; and what a payment's cell offers: the counterparty's e-qaimə still to pay."""
+portal does. What a payment's cell offers — `web.cells.lists.invoice_choices`."""
 
 from __future__ import annotations
 
@@ -8,15 +8,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from modern_gl.application.catalog import Catalog
-from modern_gl.application.invoices import open_invoices
-from modern_gl.application.invoices.rules import invoice_accounts
 from modern_gl.application.journal.invoice_lines import invoices_of
 from modern_gl.domain.errors import ValidationError
 from modern_gl.domain.invoice import normalize_invoice
-from modern_gl.domain.money import format_minor
-from modern_gl.i18n import fold, tr
-
-LIMIT = 50
+from modern_gl.i18n import tr
 
 
 @dataclass(frozen=True)
@@ -66,28 +61,3 @@ def _read(i: int, line: Any) -> _Line:
         values("debit_subconto"),
         values("credit_subconto"),
     )
-
-
-def invoice_choices(
-    cat: Catalog, side: str, account_id: int, values: list[int | None], day: str, text: str
-) -> list[dict[str, Any]]:
-    """The e-qaimə of the line's counterparty not yet settled on the day, oldest first: on
-    the debit — what is owed to it (a payment to a supplier), on the credit — what it owes
-    (a customer pays)."""
-    partner_at = invoice_accounts(cat.conn, cat.company_id).get(account_id)
-    position = partner_at.partner_at if partner_at else None
-    counterparty = values[position - 1] if position and position <= len(values) else None
-    if counterparty is None:
-        return []
-    found = open_invoices(cat.conn, cat.company_id, counterparty, side == "debit", day)
-    wanted = fold(text.strip())
-    return [
-        {
-            "id": n,
-            "label": i.invoice,
-            "owed": format_minor(i.amount).replace(" ", ""),
-            "date": i.doc_date,
-        }
-        for n, i in enumerate(found)
-        if wanted in fold(i.invoice)
-    ][:LIMIT]

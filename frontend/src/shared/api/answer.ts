@@ -4,6 +4,9 @@ import type { Period } from "../lib/address.ts";
 export type Pair = { debit: string; credit: string };
 export type Labels = Record<string, string>;
 
+/** An item of the sidebar: the server's section (`web/sections`), its page, its title. */
+export type NavItem = { section: string; page: string; title: string };
+
 export type Answer = {
   language: string;
   company: string;
@@ -12,5 +15,6 @@ export type Answer = {
   books: { code: string; name: string }[]; // empty: no parallel books
   labels: Labels;
   writable: boolean; // started with --write: the journal's documents can be entered
+  nav: NavItem[]; // the sidebar, as the server's sections say
 };
 

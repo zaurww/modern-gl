@@ -27,17 +27,9 @@ from modern_gl.application.ledger import Ledger
 from modern_gl.domain.money import format_minor, to_minor
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
-from modern_gl.web.bank import place_of
+from modern_gl.web.bank.places import place_of
 
 LIMIT = 50
-
-
-def labels() -> dict[str, str]:
-    return {
-        "lineAccount": tr("Счёт: 60, 70, 68…"),
-        "lineHint": tr("Enter — дальше, на сумме — провести; Esc — очистить"),
-        "enterAmount": tr("Впишите сумму"),
-    }
 
 
 def counterparty_kind(cat: Catalog) -> int | None:
