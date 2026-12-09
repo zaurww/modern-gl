@@ -1,6 +1,6 @@
-"""«ƏDV depozit с портала» in the browser (D272): the token the etaxes-ext extension hands
-the page comes with the request, is taken only for the company's VÖEN (D113), never kept;
-the check writes nothing, the load posts what was ticked. The portal of
+"""«ƏDV depozit с портала» in the browser (D272, D273): the server signs in by the program's
+portal window (here — a fake), only for the company's VÖEN (D113), the token never said to
+the browser; the check writes nothing, the load posts what was ticked. The portal of
 tests/helpers/vat_deposit.py (01–03.10.2026, hand-calculated there): Beta's 594.00 →
 62.1 by two e-qaimə (Beta added by its VÖEN), Alfa's 12.44 → 60.1, the budget's 940.00 →
 68.2, Beta from its bank 90.00 → 62.1 — posted; the company's own 200.00 — a draft (which
@@ -21,6 +21,7 @@ from modern_gl.i18n import set_language
 from modern_gl.infrastructure.db import connect
 from modern_gl.infrastructure.etaxes import EtaxesClient
 from modern_gl.web.bank import portal
+from modern_gl.web.shared import portal as signing
 from modern_gl.web.site import Site
 from tests.helpers.eqaime import fake_token
 from tests.helpers.vat_deposit import OWN_TIN, PORTAL, FakeDepositPortal, as_json
@@ -63,8 +64,27 @@ def token():
     return fake_token(OWN_TIN)
 
 
+class Window:
+    """The program's portal window: the token the user signs in with; None — closed."""
+
+    def __init__(self, token):
+        self.token, self.opened = token, []
+
+    def __call__(self, tin):
+        self.opened.append(tin)
+        return self.token
+
+
 @pytest.fixture
-def site(folder, token, monkeypatch):
+def window(token, monkeypatch):
+    opened = Window(token)
+    monkeypatch.setattr(signing, "SIGN_IN", opened)
+    monkeypatch.setattr(signing, "_TOKENS", {})
+    return opened
+
+
+@pytest.fixture
+def site(folder, token, window, monkeypatch):
     fake = FakeDepositPortal(as_json(PORTAL), token=token)
     monkeypatch.setattr(portal, "EtaxesClient", lambda t: EtaxesClient(t, send=fake))
     companies = Companies(Workspace(folder[0]))
@@ -98,7 +118,7 @@ def test_the_page_says_nothing_was_loaded_yet(site, folder):
 
 def test_the_check_says_what_each_operation_becomes_and_writes_nothing(site, folder, token):
     before = documents(folder)
-    status, seen = post(site, f"bank/{folder[1]}/portal/check", {**PERIOD, "token": token})
+    status, seen = post(site, f"bank/{folder[1]}/portal/check", PERIOD)
     assert status == 200, seen
     rows = by_reference(seen)
     assert rows["2619000000000001"]["becomes"] == (
@@ -117,38 +137,49 @@ def test_the_check_says_what_each_operation_becomes_and_writes_nothing(site, fol
     assert token not in json.dumps(seen)  # the token is never said back
 
 
-def test_a_token_of_another_firm_is_refused(site, folder):
-    other = fake_token("1999999999", name="BAŞQA MMC")
-    status, seen = post(site, f"bank/{folder[1]}/portal/check", {**PERIOD, "token": other})
+def test_the_window_opens_once_and_the_token_is_kept(site, folder, window):
+    for _ in range(2):
+        status, _seen = post(site, f"bank/{folder[1]}/portal/check", PERIOD)
+        assert status == 200
+    assert window.opened == [OWN_TIN]
+
+
+def test_a_sign_in_for_another_firm_is_refused(site, folder, window):
+    window.token = fake_token("1999999999", name="BAŞQA MMC")
+    status, seen = post(site, f"bank/{folder[1]}/portal/check", PERIOD)
     assert status == 400
     assert "BAŞQA MMC" in seen["error"] and OWN_TIN in seen["error"]
 
 
-def test_no_token_or_an_old_one_says_how_to_sign_in(site, folder):
+def test_the_window_closed_says_so(site, folder, window):
+    window.token = None
     status, seen = post(site, f"bank/{folder[1]}/portal/check", PERIOD)
-    assert status == 400 and "E-Taxes Reporter" in seen["error"]
-    old = fake_token(OWN_TIN, lifetime=-10)
-    status, seen = post(site, f"bank/{folder[1]}/portal/check", {**PERIOD, "token": old})
-    assert status == 400 and "устарел" in seen["error"]
+    assert status == 400 and "окно портала закрыто" in seen["error"]
+
+
+def test_an_old_token_is_not_used_again(site, folder, window, token):
+    signing._TOKENS[OWN_TIN] = fake_token(OWN_TIN, lifetime=-10)
+    status, _seen = post(site, f"bank/{folder[1]}/portal/check", PERIOD)
+    assert status == 200 and window.opened == [OWN_TIN]
 
 
 def test_the_load_posts_and_loading_again_adds_nothing(site, folder, token):
     before = documents(folder)
-    status, done = post(site, f"bank/{folder[1]}/portal", {**PERIOD, "token": token})
+    status, done = post(site, f"bank/{folder[1]}/portal", PERIOD)
     assert status == 200, done
     assert done["written"] is True and done["canWrite"] is False
     added = documents(folder) - before
     assert added == 5  # four posted, one draft
     page = get(site, f"/api/c/Firm/bank/{folder[1]}/portal")
     assert page["loaded"].startswith("Уже загружено с портала: 01.10–03.10.2026")
-    status, again = post(site, f"bank/{folder[1]}/portal", {**PERIOD, "token": token})
+    status, again = post(site, f"bank/{folder[1]}/portal", PERIOD)
     assert status == 200 and documents(folder) - before == added
     assert all(r["state"].startswith("уже есть") for r in again["rows"])
 
 
 def test_only_the_ticked_are_loaded(site, folder, token):
     before = documents(folder)
-    body = {**PERIOD, "token": token, "take": ["2619000000000002"]}
+    body = {**PERIOD, "take": ["2619000000000002"]}
     status, done = post(site, f"bank/{folder[1]}/portal", body)
     assert status == 200, done
     assert documents(folder) - before == 1
@@ -161,5 +192,25 @@ def test_not_a_deposit_account_is_refused(site, folder, token):
     acc51 = ledger.account_id(cid, "51")
     bank = ledger.bank.add_bank_account(cid, "Kapital", acc51, "current")
     conn.close()
-    status, seen = post(site, f"bank/{acc51}-{bank}/portal/check", {**PERIOD, "token": token})
+    status, seen = post(site, f"bank/{acc51}-{bank}/portal/check", PERIOD)
     assert status == 400 and "депозит" in seen["error"]
+
+
+def test_the_window_is_the_program_and_its_last_line_the_token(monkeypatch, token):
+    import subprocess
+
+    command = signing.sign_in_command(OWN_TIN, "az")
+    assert command[-4:] == ["--portal-login", OWN_TIN, "--lang", "az"]
+    ran = []
+
+    def run(cmd, **kwargs):
+        ran.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, f"Qt says hello\n{token}\n", "")
+
+    monkeypatch.setattr(signing.subprocess, "run", run)
+    assert signing.window_sign_in(OWN_TIN) == token
+    monkeypatch.setattr(
+        signing.subprocess, "run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, "", "")
+    )
+    assert signing.window_sign_in(OWN_TIN) is None
+    assert ran and ran[0][-3] == OWN_TIN

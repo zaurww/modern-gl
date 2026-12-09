@@ -23,25 +23,13 @@ def labels() -> dict[str, str]:
         "fromFile": tr("Выписка из файла"),
         "fromPortal": tr("ƏDV depozit с портала"),
         "loadPortal": tr("Загрузить с портала"),
-        "portalWaits": tr("Ждём вход на портал от расширения E-Taxes Reporter…"),
-        "noExtension": tr(
-            "Нет расширения E-Taxes Reporter: оно передаёт программе вход на портал. "
-            "Установите или обновите его в Chrome и обновите эту страницу."
-        ),
-        "otherFirm": tr(
-            "Портал открыт для другой фирмы ({firm}). Выберите на портале фирму с VÖEN {own}.",
-            firm="{firm}",
-            own="{own}",
-        ),
-        "notSignedIn": tr(
-            "Нет входа на портал: откройте new.e-taxes.gov.az в Chrome, войдите (ASAN İmza) "
-            "и выберите компанию."
+        "portalWaits": tr(
+            "Читаю портал… Если откроется окно портала — войдите (ASAN İmza) и выберите фирму."
         ),
         "loadAgain": tr(
             "Период уже загружен: загрузка снова ничего не задвоит — добавятся только новые "
             "операции."
         ),
-        "portalReading": tr("Читаю портал…"),
         "loadFile": tr("Загрузить выписку…"),
         "chooseFiles": tr("Выберите файлы выписок банка (Excel, CSV) — или перетащите их сюда"),
         "chooseAccount": tr("— выберите счёт —"),

@@ -20,7 +20,7 @@ from modern_gl import demo_year, i18n
 from modern_gl.application.ledger import Ledger
 from modern_gl.application.workspace import Workspace
 from modern_gl.demo_data import create_demo_company
-from modern_gl.desktop import crash_dialog, qt_texts, theme
+from modern_gl.desktop import crash_dialog, portal_signin, qt_texts, theme
 from modern_gl.desktop.cell_editing import select_whole_on_entry
 from modern_gl.desktop.main_window import MainWindow
 from modern_gl.desktop.preferences import (
@@ -61,6 +61,8 @@ def year_demo_name(years: tuple[int, ...]) -> str:
 
 
 def main() -> int:
+    if portal_signin.FLAG in sys.argv:  # only the portal's window, for the browser (D273)
+        return portal_signin.main()
     # the portal window is a QtWebEngine browser, imported later: Qt 6 wants this before
     # the application exists
     QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)

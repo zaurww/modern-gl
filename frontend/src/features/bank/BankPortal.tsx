@@ -1,20 +1,15 @@
 /** «ƏDV depozit с портала» (D112, D115, D272): the period to load (from the day after the
- * last loaded); «Загрузить с портала» asks the E-Taxes Reporter extension for the portal's
- * sign-in, then the server reads the portal and says what each operation becomes — nothing
+ * last loaded); «Загрузить с портала» — the server reads the portal (signing in by the
+ * program's own window when needed, D273) and says what each operation becomes — nothing
  * written; a tick leaves one out; «Провести» (or «Создать черновики») writes the ticked.
- * The server decides everything; the token is asked afresh for each request. */
+ * The server decides everything; the browser never sees the portal's sign-in. */
 import { useState } from "react";
 import { Problem } from "../../shared/api/http.ts";
 import { companyPath } from "../../shared/lib/address.ts";
 import { checkPortal, loadPortal, type PortalAnswer, type PortalPage } from "./api.ts";
 import { Rows } from "./ImportRows.tsx";
-import { portalToken } from "./portalToken.ts";
 
 const takenOf = (seen: PortalAnswer) => seen.rows.filter((r) => r.ticked).map((r) => r.reference);
-
-/** The words of the page with `{name}` filled (the words come from the server). */
-const say = (text: string, values: Record<string, string>) =>
-  text.replace(/\{(\w+)\}/g, (all, name: string) => values[name] ?? all);
 
 export function BankPortal({ data }: { data: PortalPage }) {
   const { labels, company, account } = data;
@@ -23,23 +18,11 @@ export function BankPortal({ data }: { data: PortalPage }) {
   const [busy, setBusy] = useState("");
   const [problem, setProblem] = useState("");
 
-  /** The token, or why there is none (said on the page). */
-  const signIn = async () => {
-    setBusy(labels.portalWaits);
-    const got = await portalToken(data.tin);
-    if ("token" in got) return got.token;
-    if ("noExtension" in got) setProblem(labels.noExtension);
-    else if ("other" in got) setProblem(say(labels.otherFirm, { firm: `${got.other.name} · ${got.other.tin}`, own: data.tin }));
-    else setProblem(labels.notSignedIn);
-    setBusy("");
-    return null;
-  };
+  /** The server reads the portal — signing in first, in the program's window, when needed. */
   const ask = async (write: boolean, take: string[] | null, post = true) => {
-    const token = await signIn();
-    if (!token) return;
-    setBusy(labels.portalReading);
+    setBusy(labels.portalWaits);
     try {
-      const body = { ...period, token, take };
+      const body = { ...period, take };
       setSeen(write ? await loadPortal(company, account.key, { ...body, post })
         : await checkPortal(company, account.key, body, new AbortController().signal));
       setProblem("");
