@@ -1,4 +1,4 @@
-"""The sections of the browser's pages, by name (D-new-web-sections), as the modules of the
+"""The sections of the browser's pages, by name (D270), as the modules of the
 program are in `application.modules` (D250).
 
 The frame of the site (`site`, `server`, `answer`) never names a section: a section's
