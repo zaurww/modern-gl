@@ -1,4 +1,4 @@
-"""The words of the bank's pages (D268, D269)."""
+"""The words of the bank's pages (D268, D269, D270)."""
 
 from __future__ import annotations
 
@@ -30,4 +30,7 @@ def labels() -> dict[str, str]:
         "becomes": tr("Станет"),
         "state": tr("Состояние"),
         "reading": tr("Читаю файлы…"),
+        "lineAccount": tr("Счёт: 60, 70, 68…"),
+        "lineHint": tr("Enter — дальше, на сумме — провести; Esc — очистить"),
+        "enterAmount": tr("Впишите сумму"),
     }

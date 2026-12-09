@@ -4,13 +4,12 @@ asks for, the unpaid e-qaimə of the counterparty."""
 
 from __future__ import annotations
 
-from modern_gl.application.bank import (
-    BANK_TYPES,
-    IN,
-    OUT,
-    last_lines,
-    latest_direction,
-    transfer_targets,
+from modern_gl.application.bank import IN, OUT
+from modern_gl.application.bank.entry_line import (
+    as_last_time,
+    entry_accounts,
+    guessed_direction,
+    line_positions,
 )
 from modern_gl.application.catalog import AccountInfo
 from modern_gl.application.invoices import OpenInvoice
@@ -24,8 +23,6 @@ from modern_gl.desktop.bank_page.entry.fields import ONE, EntryFields
 from modern_gl.desktop.widgets import edited_date
 from modern_gl.domain.money import format_minor, to_minor
 
-ADVANCE_OF = {"advance_paid": "payable", "advance_received": "receivable"}
-
 
 class EntryChoices(EntryFields):
     def fill_lists(self) -> None:
@@ -37,25 +34,8 @@ class EntryChoices(EntryFields):
         for v in self.s.catalog.values(kind) if kind is not None else []:
             box.addItem(v.label, v.id, v.name)
         self.account.clear()
-        for a in self.s.catalog.leaf_accounts:
-            if not self._is_bank(a):
-                self.account.addItem(a.label, (a.id, None))
-        place = self.place
-        others = (
-            []
-            if place is None
-            else transfer_targets(self.s.conn, self.s.company_id, place.key, place.currency_id)
-        )
-        for other in others:
-            label = f"{other.account_code}  {other.name}"
-            self.account.addItem(label, other.key)
-
-    def _is_bank(self, account: AccountInfo) -> bool:
-        """A bank account is chosen with its bank (PAŞA Bank), never alone."""
-        codes = self.s.catalog.kind_codes
-        return account.account_type in BANK_TYPES or any(
-            k is not None and codes.get(k) == "bank_account" for k in account.sc_kinds
-        )
+        for a in entry_accounts(self.s.catalog, self.place):
+            self.account.addItem(a.label, a.key)
 
     @property
     def account_info(self) -> AccountInfo | None:
@@ -64,8 +44,7 @@ class EntryChoices(EntryFields):
 
     def guessed_direction(self) -> str:
         """Money in for a customer's account, out for the rest."""
-        info = self.account_info
-        return IN if info is not None and info.account_type == "receivable" else OUT
+        return guessed_direction(self.account_info)
 
     # ---- after a choice ------------------------------------------------------------------
 
@@ -80,32 +59,12 @@ class EntryChoices(EntryFields):
 
     def _as_last_time(self, value: int) -> None:
         """The account (and analytics) the money of this counterparty went to last time."""
-        conn, cid = self.s.conn, self.s.company_id
-        direction = latest_direction(conn, cid, value) or OUT
-        lines = [x for x in last_lines(conn, cid, direction, value) if x.account_id is not None]
-        if not lines:
+        found = as_last_time(self.s.catalog, value)
+        if found is None or self.account.findData((found[0], None)) < 0:
             return
-        # the payment itself, not the advance it left (60.2 → its 60.1)
-        settled = [x for x in lines if self._settlement_of(x.account_id) == x.account_id]
-        line = (settled or lines)[0]
-        account_id = self._settlement_of(line.account_id)
-        if self.account.findData((account_id, None)) < 0:
-            return
-        select_data(self.account, (account_id, None))
+        select_data(self.account, (found[0], None))
         self.auto_account = True
-        self.account_chosen(remembered=list(line.subconto))
-
-    def _settlement_of(self, account_id: int | None) -> int | None:
-        """An advance account's settlement account (60.2 → 60.1, of the same group if
-        there is one); any other account is itself."""
-        accounts = self.s.catalog.accounts
-        info = accounts.get(account_id) if account_id is not None else None
-        settles = ADVANCE_OF.get(info.account_type or "") if info is not None else None
-        if info is None or settles is None:
-            return account_id
-        same = [a for a in self.s.catalog.leaf_accounts if a.account_type == settles]
-        sibling = next((a for a in same if a.parent_id == info.parent_id), None)
-        return (sibling or (same[0] if same else info)).id
+        self.account_chosen(remembered=list(found[1]))
 
     def account_chosen(self, *_, remembered: list[int | None] | None = None) -> None:
         """The analytics the account asks for, its contract, the e-qaimə it can close."""
@@ -113,7 +72,7 @@ class EntryChoices(EntryFields):
         self.analytics_position = self.contract_position = None
         self.analytics.clear()
         if info is not None and self.account.currentData()[1] is None:
-            self._find_positions(info)
+            self.analytics_position, self.contract_position = line_positions(self.s.catalog, info)
         if self.analytics_position is not None and info is not None:
             kind = info.sc_kinds[self.analytics_position]
             assert kind is not None
@@ -125,28 +84,6 @@ class EntryChoices(EntryFields):
         self.analytics.setVisible(self.analytics_position is not None)
         self.refresh_invoices()
         self.account_hook()
-
-    def _find_positions(self, info: AccountInfo) -> None:
-        """The first position the counterparty does not fill: a cost item, a tax; and a
-        contract of the counterparty, taken when it has only one."""
-        cat = self.s.catalog
-        for i, kind in enumerate(info.sc_kinds):
-            if kind is None:
-                continue
-            code = cat.kind_codes.get(kind)
-            if kind in cat.owner_kinds:
-                self.contract_position = i
-            elif code not in ("counterparty", "bank_account") and self.analytics_position is None:
-                self.analytics_position = i
-
-    def contract(self) -> int | None:
-        if self.contract_position is None or self.counterparty is None:
-            return None
-        info = self.account_info
-        assert info is not None
-        kind = info.sc_kinds[self.contract_position]
-        contracts = self.s.catalog.values(kind, owner=self.counterparty) if kind else []
-        return contracts[0].id if len(contracts) == 1 else None
 
     def invoices_apply(self) -> bool:
         info = self.account_info
@@ -190,13 +127,6 @@ class EntryChoices(EntryFields):
         if self.mode == ONE:
             return self.amount
         return self.money_in if self.guessed_direction() == IN else self.money_out
-
-    def paid_invoices(self) -> list[OpenInvoice]:
-        """The unpaid e-qaimə the line pays: the ticked ones, or the one typed."""
-        if self.chosen_invoices:
-            return list(self.chosen_invoices)
-        typed = self.invoice.text().strip()
-        return [i for i in self.invoices if i.invoice == typed]
 
     def typed_payment(self) -> tuple[int | None, str]:
         """The amount typed so far and the purpose: what the e-qaimə are checked against."""

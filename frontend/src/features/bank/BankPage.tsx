@@ -7,6 +7,7 @@ import { BankAccountsTable } from "./BankAccounts.tsx";
 import { BankFile } from "./BankFile.tsx";
 import { BankStatementsTable, period } from "./BankStatements.tsx";
 import { Neighbours, StatementTable } from "./Statement.tsx";
+import { StatementLine } from "./StatementLine.tsx";
 
 export function BankPage({ company, rest }: { company: string; rest: string[] }) {
   const [key, what] = rest;
@@ -37,7 +38,12 @@ export function BankPage({ company, rest }: { company: string; rest: string[] })
       <Report<OneStatement> company={company} page={`bank/${key}/statement`} current="bank" bar="none"
         title={(d) => d.account.title} subtitle={(d) => `${d.labels.statement} · ${period(d.statement)}`}
         action={(d) => <Neighbours data={d} />}>
-        {(d) => <StatementTable data={d} />}
+        {(d, reload) => (
+          <>
+            <StatementTable data={d} />
+            {d.entry && <StatementLine data={d} reload={reload} />}
+          </>
+        )}
       </Report>
     );
   }

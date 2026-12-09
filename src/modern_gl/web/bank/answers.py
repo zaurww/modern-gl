@@ -13,9 +13,10 @@ from modern_gl.application.bank.places import BankPlace
 from modern_gl.application.bank.statement import StatementLine, statement
 from modern_gl.application.bank.statements import BankStatement
 from modern_gl.application.bank.words import checks_text, checks_tone, status_text, status_tone
+from modern_gl.application.catalog import Catalog
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
-from modern_gl.web.bank import file
+from modern_gl.web.bank import file, line
 from modern_gl.web.bank.places import key_of, place_of
 from modern_gl.web.sections import Answer, Asked, Sent
 from modern_gl.web.shared.money import plain
@@ -152,9 +153,24 @@ def statements_page(asked: Asked) -> Answer:
 
 
 def statement_page(asked: Asked) -> Answer:
-    """One statement (`?from=…&to=…`) with its lines."""
+    """One statement (`?from=…&to=…`) with its lines; a line can be typed under it (D270)."""
     view = asked.view
-    return one_statement(view.conn, view.company_id, asked.params["key"], *_dates(view))
+    shown = one_statement(view.conn, view.company_id, asked.params["key"], *_dates(view))
+    if view.writable:
+        shown["entry"] = line.entry_frame(Catalog(view.conn, view.company_id))
+    return shown
+
+
+def line_lists(what: str, asked: Asked) -> Answer:
+    """What the statement's line offers: `accounts`, `last`, `invoices` (`line.lists`)."""
+    view = asked.view
+    return line.lists(view.conn, view.company_id, asked.params["key"], what, asked.query)
+
+
+def line_post(sent: Sent) -> Answer:
+    """A statement's line typed, posted (D270)."""
+    with sent.ledger() as (ledger, company_id):
+        return line.post_line(ledger, company_id, sent.params["key"], sent.data)
 
 
 def _dates(view: View) -> tuple[str, str]:

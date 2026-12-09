@@ -1,4 +1,4 @@
-"""The sections of the browser's pages (D270), checked as `test_architecture.py`
+"""The sections of the browser's pages (D271), checked as `test_architecture.py`
 checks the modules (D250): the frame of the site names no section, a section imports no
 other, every address and every word has one owner, and every page the server opens React
 has a route in `frontend/`."""
