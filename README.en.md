@@ -65,11 +65,11 @@ rule D122; code is English).
    The look of pages and reports — `docs/DESIGN.md`.
 3. `docs/ENGINEERING.md` — engineering rules and the checklist for a new feature; the «Долг»
    (debt) section lists known deviations.
-4. `docs/decisions/` — the decision log, one file per decision (`D001-…` … `D152-…`), index
+4. `docs/decisions/` — the decision log, one file per decision (`D001-…`, `D002-…`, …), index
    in `docs/decisions/README.md`. Code and documents refer to the numbers; a decision wins
    over any other document.
 5. `docs/STATUS.md` — what exists and what is next; module documents: `INVENTORY.md`,
-   `REPORTING.md`, `BOOKS.md`, `EQAIME_RECONCILIATION.md`, `ASSISTANT.md`, `API.md`,
+   `REPORTING.md`, `BOOKS.md`, `ASSISTANT.md`, `API.md`,
    `EXCHANGE.md`.
 
 `CLAUDE.md` at the root is the condensed working map (package structure and rules) read at
