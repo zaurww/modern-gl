@@ -8,6 +8,7 @@ import type { AccountCard } from "../features/card/api.ts";
 import type { Document } from "../features/document/api.ts";
 import type { Journal } from "../features/journal/api.ts";
 import type { TrialBalance } from "../features/osv/api.ts";
+import { BankPage } from "../features/bank/BankPage.tsx";
 import { DocumentMenu } from "../features/document/DocumentMenu.tsx";
 import { DocumentTable } from "../features/document/DocumentView.tsx";
 import { JournalTable, Search } from "../features/journal/Journal.tsx";
@@ -36,6 +37,8 @@ function Page({ company, page, rest }: { company: string; page: string; rest: st
           {(d) => <JournalTable data={d} />}
         </Report>
       );
+    case "bank":
+      return <BankPage company={company} rest={rest} />;
     case "doc":
       if (rest[0] === "new") {
         return (

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { companyPath, type Period } from "../lib/address.ts";
 import type { Labels } from "../api/answer.ts";
 
-export type Section = "osv" | "journal";
+export type Section = "osv" | "journal" | "bank";
 
 type Props = {
   company: string;
@@ -29,6 +29,7 @@ export function Shell({ company, many, period, labels, current, title, subtitle,
         <a className="company" href="/">{company}</a>
         {item("osv")}
         {item("journal")}
+        {item("bank")}
         {many && <a className="item" href="/">{labels.allCompanies}</a>}
       </nav>
       <Main title={title} subtitle={subtitle} action={action}>{children}</Main>

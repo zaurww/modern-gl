@@ -149,6 +149,12 @@ class Site:
                 return api.account_card(view, query["account"], query.get("subconto", ""))
             case ["journal"]:
                 return api.journal(view)
+            case ["bank"]:
+                return api.bank_accounts(view)
+            case ["bank", key]:
+                return api.bank_statements(view, key)
+            case ["bank", key, "statement"]:
+                return api.bank_statement(view, key)
             case ["doc", "new"] if view.writable:
                 return api.new_document(view, query)
             case ["doc", number] if number.isdecimal():
@@ -180,8 +186,9 @@ class Site:
 
 def _is_page(rest: list[str]) -> bool:
     """The pages of a company; what they show — `Site._report`."""
-    return rest in (["osv"], ["card"], ["journal"], ["doc", "new"]) or (
-        len(rest) == 2 and rest[0] == "doc" and rest[1].isdecimal()
+    return rest in (["osv"], ["card"], ["journal"], ["doc", "new"], ["bank"]) or (
+        (len(rest) == 2 and rest[0] == "doc" and rest[1].isdecimal())
+        or (len(rest) in (2, 3) and rest[0] == "bank" and rest[2:] in ([], ["statement"]))
     )
 
 

@@ -1,0 +1,41 @@
+/** The statements of one bank account, newest first (D78): a day or a period, the balance
+ * at its start and end, money in and out, how it agrees with the bank. A row opens it. */
+import { amount } from "../../shared/lib/amount.ts";
+import { companyPath } from "../../shared/lib/address.ts";
+import type { BankStatement, BankStatements } from "./api.ts";
+
+export const period = (s: { from: string; to: string }) => (s.from === s.to ? s.from : `${s.from} — ${s.to}`);
+
+export function BankStatementsTable({ data }: { data: BankStatements }) {
+  const { labels, company, account } = data;
+  if (!data.statements.length) return <p className="empty">{labels.nothing}</p>;
+  const open = (s: BankStatement) => companyPath(company, `bank/${account.key}/statement`, { from: s.from, to: s.to });
+  return (
+    <div className="wrap">
+      <table className="full">
+        <thead>
+          <tr>
+            <th>{labels.statement}</th>
+            <th className="num">{labels.atStart}</th><th className="num">{labels.moneyIn}</th>
+            <th className="num">{labels.moneyOut}</th><th className="num">{labels.atEnd}</th>
+            <th className="num">{labels.lines}</th>
+            {!account.cash && <th>{labels.withBank}</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {data.statements.map((s) => (
+            <tr key={s.from}>
+              <td><a className="link" href={open(s)}>{period(s)}</a></td>
+              <td className="num">{amount(s.opening)}</td>
+              <td className="num">{amount(s.in)}</td>
+              <td className="num">{amount(s.out)}</td>
+              <td className="num">{amount(s.closing)}</td>
+              <td className="num">{s.lines}</td>
+              {!account.cash && <td className={s.tone ? `tone ${s.tone}` : ""}>{s.words}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

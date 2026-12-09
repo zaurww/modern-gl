@@ -12,7 +12,7 @@ from modern_gl.application.catalog import Catalog
 from modern_gl.i18n import tr
 from modern_gl.reporting import answers
 from modern_gl.reporting.reports import CORR, MONTH, SUBCONTO_KINDS, Step
-from modern_gl.web import entry, entry_invoices
+from modern_gl.web import bank, entry, entry_invoices
 from modern_gl.web.pages import View, book_names
 
 
@@ -84,6 +84,18 @@ def labels() -> dict[str, str]:
         "willPost": tr("Проведётся  ✓"),
         "wontPost": tr("не проведётся"),
         "restored": tr("Восстановлен несохранённый ввод — Ctrl+Z вернёт сохранённое"),
+        "bank": tr("Банк и касса"),
+        "lastStatement": tr("Последняя выписка"),
+        "withBank": tr("Сверка с банком"),
+        "remainder": tr("Остаток"),
+        "statement": tr("Выписка"),
+        "atStart": tr("На начало"),
+        "moneyIn": tr("Приход"),
+        "moneyOut": tr("Расход"),
+        "atEnd": tr("На конец"),
+        "lines": tr("Строк"),
+        "counterparty": tr("Контрагент"),
+        "purpose": tr("Назначение"),
         "leftOut": tr("Ещё {n} строк не показано — выберите период короче", n="{n}"),
     }
 
@@ -191,6 +203,25 @@ def as_json(data: dict[str, Any]) -> str:
 
 def _json(data: dict[str, Any]) -> str:
     return json.dumps(data, ensure_ascii=False)
+
+
+def bank_accounts(view: View) -> str:
+    """«Банк»: the bank accounts by group, balances at the end of the period."""
+    return _page(view, **bank.accounts(view.conn, view.company_id, view.date_to))
+
+
+def bank_statements(view: View, key: str) -> str:
+    """The statements of one bank account in the period."""
+    return _page(view, **bank.statements(view.conn, view.company_id, key, *_dates(view)))
+
+
+def bank_statement(view: View, key: str) -> str:
+    """One statement (`?from=…&to=…`) with its lines."""
+    return _page(view, **bank.one_statement(view.conn, view.company_id, key, *_dates(view)))
+
+
+def _dates(view: View) -> tuple[str, str]:
+    return view.date_from, view.date_to
 
 
 def journal(view: View) -> str:

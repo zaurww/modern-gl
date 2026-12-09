@@ -143,6 +143,16 @@ button.remove:hover:not(:disabled){color:var(--red)}
 button.remove:disabled{visibility:hidden}
 button.add{font:inherit;border:0;background:none;color:var(--accent);cursor:pointer;padding:0}
 .empty{color:var(--secondary);padding:48px 0;text-align:center}
+tr.group td{font-weight:600;padding-top:18px;border-bottom:1px solid var(--hairline)}
+td.where{color:var(--secondary);white-space:nowrap}
+.tone.green{color:var(--green)}
+.tone.amber{color:var(--amber)}
+.tone.red{color:var(--red)}
+tr.draft td{color:var(--secondary)}
+tr.new td:first-child{box-shadow:inset 3px 0 0 var(--amber)}
+.hint{color:var(--secondary)}
+.neighbours{display:flex;gap:6px}
+.neighbours .off{opacity:.4;cursor:default}
 .list a{display:block;padding:9px 12px;border-bottom:1px solid var(--hairline)}
 .note{color:var(--secondary);margin-top:12px}
 @media(max-width:720px){body{display:block}nav{width:auto;border-right:0;
