@@ -1,4 +1,4 @@
-"""Unposting, editing in place and deleting a document in the browser (D-new-web-doc-actions):
+"""Unposting, editing in place and deleting a document in the browser (D266):
 one `Ledger` scenario each, with the reason kept in the journal of actions. Figures —
 the golden example: «Банк 1» (221) at the end of March is 7 000.00 (10 000 − 1 000 to A
 − 2 000 moved to «Банк 2» in №5 on 2026-02-04).

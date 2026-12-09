@@ -1,4 +1,4 @@
-"""Copying a document in the browser (D-new-web-doc-actions): a new form with its lines —
+"""Copying a document in the browser (D266): a new form with its lines —
 accounts, elements, amounts, memo — dated today; a module's document or the opening
 balances are not copied here. The golden example: №2 — Dt 201 / Ct 531 A 1 200.00."""
 

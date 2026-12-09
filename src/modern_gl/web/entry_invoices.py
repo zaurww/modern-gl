@@ -1,4 +1,4 @@
-"""E-qaimə numbers of the browser's form (D38, D-new-web-invoice): the number each line
+"""E-qaimə numbers of the browser's form (D38, D267): the number each line
 names — typed, or its companions' (`application.journal.invoice_lines`) — written as the
 portal does; and what a payment's cell offers: the counterparty's e-qaimə still to pay."""
 

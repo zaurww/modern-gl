@@ -1,4 +1,4 @@
-"""E-qaimə numbers in the browser's form (D-new-web-invoice): a line on a settlement names
+"""E-qaimə numbers in the browser's form (D267): a line on a settlement names
 its e-qaimə, a blank companion line of the same supplier takes the number (one typed is
 enough), the number is written as the portal does; a payment's cell offers the supplier's
 e-qaimə still to pay. Figures by hand — a purchase from «Поставщик B» on 2026-03-05:

@@ -1,4 +1,4 @@
-"""The browser's form: copying, unposting, deleting a document (D-new-web-doc-actions)."""
+"""The browser's form: copying, unposting, deleting a document (D266)."""
 
 AZ = {
     "документ №{n} в браузере не скопировать": "sənəd №{n} brauzerdə köçürülmür",

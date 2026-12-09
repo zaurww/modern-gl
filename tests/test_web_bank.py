@@ -1,4 +1,4 @@
-"""«Банк» in the browser, reading (D-new-web-bank): the accounts by group, the statements of
+"""«Банк» in the browser, reading (D268): the accounts by group, the statements of
 one by days, a statement's lines — what `application.bank` reads, shown. Kapital AZN on 51,
 by hand (as `test_bank_statements`):
   01.03  in  10 000.00                  → 10 000.00

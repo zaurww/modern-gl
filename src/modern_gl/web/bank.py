@@ -1,4 +1,4 @@
-"""«Банк» in the browser, reading (D78, D-new-web-bank): the bank accounts by group, the
+"""«Банк» in the browser, reading (D78, D268): the bank accounts by group, the
 statements of one, a statement with its lines — `application.bank` read, nothing decided
 here. An account is known in the address by its key: the GL account and the element of the
 bank account directory, "21-41" ("21" — an account without the directory)."""
