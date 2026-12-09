@@ -17,10 +17,11 @@ AZ = {
         "Portala giriş yoxdur: Chrome-da new.e-taxes.gov.az-ı açın, daxil olun (ASAN İmza) "
         "və şirkəti seçin."
     ),
-    "Период уже загружен. Загрузить снова? Двойных операций не будет: добавятся только новые.": (
-        "Dövr artıq yüklənib. Yenidən yükləmək olar: təkrar əməliyyat olmayacaq, yalnız "
-        "yeniləri əlavə ediləcək."
+    "Период уже загружен: загрузка снова ничего не задвоит — добавятся только новые операции.": (
+        "Dövr artıq yüklənib: yenidən yükləmə heç nəyi təkrarlamayacaq — yalnız yeni "
+        "əməliyyatlar əlavə ediləcək."
     ),
+    "Читаю портал…": "Portal oxunur…",
     "Это не депозитный счёт ƏDV": "Bu ƏDV depozit hesabı deyil",
     "Нет входа на портал: откройте new.e-taxes.gov.az в Chrome, войдите (ASAN İmza) и "
     "выберите компанию; нужно расширение E-Taxes Reporter": (

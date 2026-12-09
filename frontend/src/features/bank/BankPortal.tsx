@@ -37,7 +37,7 @@ export function BankPortal({ data }: { data: PortalPage }) {
   const ask = async (write: boolean, take: string[] | null, post = true) => {
     const token = await signIn();
     if (!token) return;
-    setBusy(labels.reading);
+    setBusy(labels.portalReading);
     try {
       const body = { ...period, token, take };
       setSeen(write ? await loadPortal(company, account.key, { ...body, post })

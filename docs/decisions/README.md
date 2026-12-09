@@ -281,3 +281,4 @@ docs/decisions`. Новое решение в ветке — `D-new-<slug>.md`, 
 | D269 | «Банк и касса» в браузере: выписка из файла | принято (опирается на D146, D245, D261, D268) | [D269-web-bank-file.md](D269-web-bank-file.md) |
 | D270 | «Банк и касса» в браузере: строка ввода под выпиской | принято (опирается на D78, D261, D268, D269) | [D270-web-bank-line.md](D270-web-bank-line.md) |
 | D271 | Разделы веба: реестр на сервере и маршруты в React | принято (уточняет D258, D261; как D250 для модулей) | [D271-web-sections.md](D271-web-sections.md) |
+| D-new | ƏDV depozit с портала в браузере; вход — от расширения E-Taxes Reporter | принято (опирается на D112–D118, D261, D269, D271) | [D-new-web-vat-deposit.md](D-new-web-vat-deposit.md) |
