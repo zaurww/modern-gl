@@ -4,7 +4,18 @@ that had it. History newest first, as `past_postings` gives it."""
 import pytest
 
 from modern_gl.application.queries import PastPosting
-from modern_gl.application.quick_entry.last_time import last_time
+from modern_gl.application.quick_entry.last_time import last_time as found_last_time
+
+
+def last_time(history, side, account, values) -> PastPosting:
+    found = found_last_time(history, side, account, values)
+    assert found is not None
+    return found
+
+
+def nothing(history, side, account, values) -> bool:
+    return found_last_time(history, side, account, values) is None
+
 
 BANK, SUPPLIERS, GOODS = 221, 531, 201
 A, B, CONTRACT = 1, 2, 9
@@ -23,19 +34,19 @@ def test_the_newest_posting_with_this_side_is_taken():
 
 def test_every_chosen_element_must_match():
     assert last_time(HISTORY, "debit", SUPPLIERS, [A, CONTRACT]).memo == "Оплата A"
-    assert last_time(HISTORY, "debit", SUPPLIERS, [A, 10, None]) is None  # another contract
+    assert nothing(HISTORY, "debit", SUPPLIERS, [A, 10, None])  # another contract
 
 
 def test_the_credit_side_too():
     assert last_time(HISTORY, "credit", SUPPLIERS, [B]).debit == GOODS
-    assert last_time(HISTORY, "credit", SUPPLIERS, [A]) is None  # A was never credited here
+    assert nothing(HISTORY, "credit", SUPPLIERS, [A])  # A was never credited here
 
 
 def test_an_account_alone_brings_nothing():
-    assert last_time(HISTORY, "debit", SUPPLIERS, [None, None, None]) is None
-    assert last_time(HISTORY, "debit", BANK, []) is None
+    assert nothing(HISTORY, "debit", SUPPLIERS, [None, None, None])
+    assert nothing(HISTORY, "debit", BANK, [])
 
 
 def test_a_wrong_side_is_refused():
     with pytest.raises(ValueError, match="both"):
-        last_time(HISTORY, "both", SUPPLIERS, [A])
+        found_last_time(HISTORY, "both", SUPPLIERS, [A])
