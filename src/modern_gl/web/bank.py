@@ -19,6 +19,24 @@ from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
 
 
+def labels() -> dict[str, str]:
+    """The words of the bank's pages."""
+    return {
+        "bank": tr("Банк и касса"),
+        "lastStatement": tr("Последняя выписка"),
+        "withBank": tr("Сверка с банком"),
+        "remainder": tr("Остаток"),
+        "statement": tr("Выписка"),
+        "atStart": tr("На начало"),
+        "moneyIn": tr("Приход"),
+        "moneyOut": tr("Расход"),
+        "atEnd": tr("На конец"),
+        "lines": tr("Строк"),
+        "counterparty": tr("Контрагент"),
+        "purpose": tr("Назначение"),
+    }
+
+
 def _plain(minor: int) -> str:
     return format_minor(minor).replace(" ", "")
 
