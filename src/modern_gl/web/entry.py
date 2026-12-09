@@ -11,11 +11,13 @@ from functools import partial
 from typing import Any
 
 from modern_gl.application.catalog import AccountInfo, Catalog, search
+from modern_gl.application.currencies import amount_at_rate
 from modern_gl.application.journal.pasted import read_pasted
 from modern_gl.application.journal.preview import PreviewPosting, gl_postings
 from modern_gl.application.ledger import Ledger
 from modern_gl.application.queries import (
     DocumentData,
+    PostingData,
     document_by_number,
     load_document,
     past_postings,
@@ -25,9 +27,10 @@ from modern_gl.application.quick_entry.last_time import last_time
 from modern_gl.assistant.companies import Companies
 from modern_gl.domain.errors import LedgerError, PeriodClosedError, ValidationError
 from modern_gl.domain.money import format_minor
+from modern_gl.domain.quantity import QUANTITY_SCALE, format_quantity
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import dry_run
-from modern_gl.web.entry_lines import POSITIONS, postings_of
+from modern_gl.web.entry_lines import POSITIONS, counted, postings_of
 
 LIMIT = 50  # a list shows the first matches; typing narrows it
 
@@ -39,6 +42,8 @@ def account_info(cat: Catalog, account: AccountInfo) -> dict[str, Any]:
         "id": account.id,
         "label": account.label,
         "short": account.short,
+        "currency": account.currency,  # domain.currency: 0 manat, 1 only in currency, 2 either
+        "counted": account.id in cat.counted,  # it may say how many (D199)
         "subconto": [
             {
                 "pos": pos,
@@ -67,7 +72,26 @@ def value_choices(
     if not text.strip() and recent:
         order = {value_id: n for n, value_id in enumerate(recent)}
         found.sort(key=lambda v: order.get(v.id, len(order)))
-    return [{"id": v.id, "label": v.name} for v in found[:LIMIT]]
+    return [
+        {"id": v.id, "label": v.name, "currency": _currency(cat, v.currency_id)}
+        for v in found[:LIMIT]
+    ]
+
+
+def currency_choices(cat: Catalog, text: str) -> list[dict[str, Any]]:
+    """The currencies a currency cell offers: by code or name."""
+    by_label = {c.label: c for c in cat.active_currencies}
+    return [
+        {"id": by_label[label].id, "label": by_label[label].code}
+        for label in search(list(by_label), text)[:LIMIT]
+    ]
+
+
+def _currency(cat: Catalog, currency_id: int | None) -> dict[str, Any] | None:
+    """A currency as its cell keeps it (a USD bank account brings its own); None — manat."""
+    if currency_id is None or currency_id not in cat.currencies:
+        return None
+    return {"id": currency_id, "label": cat.currencies[currency_id].code}
 
 
 def recent_values(cat: Catalog, account: int, position: int) -> list[int]:
@@ -97,12 +121,9 @@ def _side(cat: Catalog, account_id: int, values: Sequence[int | None]) -> dict[s
 
 def editable(doc: DocumentData) -> bool:
     """The form edits a draft of the journal with plain lines: one a module made is changed
-    there; currency, e-qaimə, quantity and ƏDV deposit lines are not in this form yet —
-    saving it would lose them."""
-    plain = all(
-        p.currency_id is None and not p.invoice and p.quantity is None and not p.pays_vat
-        for p in doc.postings
-    )
+    there; e-qaimə and ƏDV deposit lines are not in this form yet — saving it would lose
+    them."""
+    plain = all(not p.invoice and not p.pays_vat for p in doc.postings)
     return doc.status == "draft" and doc.made_by is None and plain
 
 
@@ -128,11 +149,36 @@ def draft_form(cat: Catalog, number: int) -> dict[str, Any] | None:
             {
                 "debit": side(p.debit_account_id, p.debit_subconto),
                 "credit": side(p.credit_account_id, p.credit_subconto),
-                "amount": format_minor(p.amount).replace(" ", ""),
+                "amount": _plain(p.amount),
                 "memo": p.memo,
+                **_in_currency(cat, doc.doc_date, p),
+                "quantity": ""
+                if p.quantity is None
+                else format_quantity(p.quantity, QUANTITY_SCALE),
             }
             for p in doc.postings
         ],
+    }
+
+
+def _plain(minor: int) -> str:
+    return format_minor(minor).replace(" ", "")
+
+
+def _in_currency(cat: Catalog, day: str, p: PostingData) -> dict[str, Any]:
+    """A currency line's cells; the manat amount at the day's rate is left to follow it
+    (empty), one of its own stays."""
+    if p.currency_id is None or p.currency_amount is None:
+        return {"currency": None, "currency_amount": "", "rate": ""}
+    try:
+        at_rate = amount_at_rate(cat.conn, cat.company_id, p.currency_id, day, p.currency_amount)[0]
+    except ValueError:
+        at_rate = None
+    return {
+        "currency": _currency(cat, p.currency_id),
+        "currency_amount": _plain(p.currency_amount),
+        "rate": "",
+        "amount": "" if at_rate == p.amount else _plain(p.amount),
     }
 
 
@@ -146,6 +192,7 @@ def check(ledger: Ledger, company_id: int, body: dict[str, Any]) -> dict[str, An
     """Would the form post, and the postings it would make (F7): posting itself, run and
     rolled back (`dry_run`) — the check and the posting cannot differ. When not, why and
     where: the line and the cell a form marks."""
+    lines = _counted(ledger, company_id, body)
     try:
         with dry_run(ledger.conn):
             postings = gl_postings(
@@ -154,10 +201,19 @@ def check(ledger: Ledger, company_id: int, body: dict[str, Any]) -> dict[str, An
     except PeriodClosedError as e:
         return {"ok": False, "problem": str(e), "line": None, "cell": "date"}
     except ValidationError as e:
-        return {"ok": False, "problem": str(e), "line": e.line, "cell": e.cell}
+        return {"ok": False, "problem": str(e), "line": e.line, "cell": e.cell, **lines}
     except (LedgerError, ValueError) as e:
-        return {"ok": False, "problem": str(e), "line": None, "cell": None}
-    return {"ok": True, "postings": [_shown(p) for p in postings]}
+        return {"ok": False, "problem": str(e), "line": None, "cell": None, **lines}
+    return {"ok": True, "postings": [_shown(p) for p in postings], **lines}
+
+
+def _counted(ledger: Ledger, company_id: int, body: dict[str, Any]) -> dict[str, Any]:
+    """What was counted for the currency lines (`entry_lines.counted`), when the date and
+    the lines can be read."""
+    try:
+        return {"lines": counted(ledger.conn, company_id, _day(body.get("date")), body)}
+    except ValidationError:
+        return {"lines": []}
 
 
 def _shown(p: PreviewPosting) -> dict[str, Any]:
@@ -172,7 +228,7 @@ def _shown(p: PreviewPosting) -> dict[str, Any]:
 def _write(ledger: Ledger, company_id: int, body: dict[str, Any]) -> int:
     day = _day(body.get("date"))
     memo = str(body.get("memo") or "")
-    postings = postings_of(body)
+    postings = postings_of(ledger.conn, company_id, day, body)
     post = body.get("action") == "post"
     number = body.get("number")
     if number is None:

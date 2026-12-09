@@ -198,6 +198,8 @@ def choices(view: View, query: dict[str, str]) -> str:
     text = query.get("q", "")
     if query.get("what") == "account":
         return _json({"items": entry.account_choices(cat, text)})
+    if query.get("what") == "currency":
+        return _json({"items": entry.currency_choices(cat, text)})
     kind, owner = query.get("kind", ""), query.get("owner", "")
     account, pos = query.get("account", ""), query.get("pos", "")
     if not kind.isdecimal() or not all(x.isdecimal() for x in (owner, account, pos) if x):

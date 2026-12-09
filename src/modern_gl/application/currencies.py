@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import date
 from fractions import Fraction
 
-from modern_gl.domain.currency import unit_rate
+from modern_gl.domain.currency import parse_rate, to_base, unit_rate
 from modern_gl.domain.dates import iso_date, ru_date
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection, Row
@@ -67,6 +67,31 @@ def rate_on(conn: Connection, company_id: int, currency_id: int, day: date | str
         (company_id, currency_id, iso_date(day)),
     ).fetchone()
     return _rate(row) if row else None
+
+
+def amount_at_rate(
+    conn: Connection,
+    company_id: int,
+    currency_id: int,
+    day: date | str,
+    currency_minor: int,
+    typed_rate: str = "",
+) -> tuple[int, Fraction]:
+    """A currency amount in manat and the rate (manat per unit): the rate typed ("1,7"),
+    or the day's — the latest set on or before it. ValueError: the rate typed is wrong, or
+    the day has none."""
+    if typed_rate.strip():
+        rate = unit_rate(parse_rate(typed_rate.replace(" ", "")))
+    else:
+        found = rate_on(conn, company_id, currency_id, day)
+        if found is None:
+            row = conn.execute(
+                "SELECT code FROM currencies WHERE company_id = ? AND id = ?",
+                (company_id, currency_id),
+            ).fetchone()
+            raise ValueError(no_rate_text(row["code"] if row else "?", day))
+        rate = found.per_unit
+    return to_base(currency_minor, rate), rate
 
 
 def no_rate_text(code: str, day: date | str) -> str:
