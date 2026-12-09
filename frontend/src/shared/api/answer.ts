@@ -14,16 +14,3 @@ export type Answer = {
   writable: boolean; // started with --write: the journal's documents can be entered
 };
 
-export class Problem extends Error {
-  constructor(message: string, readonly labels: Labels) {
-    super(message);
-  }
-}
-
-/** The figures of the page at `path` (`/c/<company>/<page>`) with the address' query. */
-export async function load(path: string, search: string, signal: AbortSignal): Promise<Answer> {
-  const response = await fetch(`/api${path}${search}`, { signal });
-  const data = await response.json();
-  if (!response.ok) throw new Problem(data.error, data.labels ?? {});
-  return data as Answer;
-}

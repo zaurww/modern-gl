@@ -1,5 +1,6 @@
 /** The trial balance (`/api/c/<company>/osv`) and the rows under a row (`…/split`, D190). */
-import { Problem, type Answer, type Pair } from "../../shared/api/answer.ts";
+import type { Answer, Pair } from "../../shared/api/answer.ts";
+import { get } from "../../shared/api/http.ts";
 
 export type Sums = { opening: Pair; turnover: Pair; closing: Pair };
 export type Row = Sums & { code: string; name: string; group: boolean; depth: number; kinds: Kind[] };
@@ -22,10 +23,5 @@ export type SplitRow = Sums & {
 export type Split = { account: string; steps: Step[]; by: string; rows: SplitRow[]; left_out: number };
 
 /** The rows under a row of the trial balance: `/api/c/<company>/split`. */
-export async function loadSplit(company: string, query: Record<string, string>): Promise<Split> {
-  const search = new URLSearchParams(query).toString();
-  const response = await fetch(`/api/c/${encodeURIComponent(company)}/split?${search}`);
-  const data = await response.json();
-  if (!response.ok) throw new Problem(data.error, data.labels ?? {});
-  return data as Split;
-}
+export const loadSplit = (company: string, query: Record<string, string>) =>
+  get<Split>(company, "split", query);

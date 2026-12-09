@@ -1,7 +1,8 @@
 /** A report page: reads `/api` for its address, keeps the period in the address (back works). */
 import { useEffect, useState, type ReactNode } from "react";
 import { companyPath, type Period } from "../lib/address.ts";
-import { load, Problem, type Answer } from "../api/answer.ts";
+import type { Answer } from "../api/answer.ts";
+import { getPage, Problem } from "../api/http.ts";
 import { PeriodBar } from "./PeriodBar.tsx";
 import { Main, Shell, type Section } from "./Shell.tsx";
 
@@ -47,7 +48,7 @@ export function Report<T extends Answer>(props: Props<T>) {
   const [problem, setProblem] = useState<Problem | null>(null);
   useEffect(() => {
     const request = new AbortController();
-    load(location.pathname, search, request.signal).then(
+    getPage<Answer>(location.pathname, search, request.signal).then(
       (answer) => {
         setData(answer as T);
         setProblem(null);
