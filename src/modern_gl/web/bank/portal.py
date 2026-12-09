@@ -1,9 +1,8 @@
 """«ƏDV depozit с портала» in the browser (D112, D115, D272): the deposit account's
 operations read from the tax portal for a period, what each becomes — nothing written —
-then the ones ticked loaded. The browser signs in as always (the portal's page in
-Chrome, ASAN İmza) and the user's etaxes-ext extension hands the page the portal's token;
-the token is taken only for this company's VÖEN (D113). `application.bank` decides
-everything; here it is said as JSON."""
+then the ones ticked loaded. The portal is signed in by the program's own window on this
+computer, for this company's VÖEN only (D113, D273); the token never reaches the browser.
+`application.bank` decides everything; here it is said as JSON."""
 
 from __future__ import annotations
 
@@ -31,15 +30,10 @@ from modern_gl.application.ledger import Ledger
 from modern_gl.application.queries import company_tax_id, document_numbers
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
-from modern_gl.infrastructure.etaxes import (
-    EtaxesClient,
-    PortalError,
-    company_name,
-    company_tin,
-    token_alive,
-)
+from modern_gl.infrastructure.etaxes import EtaxesClient, PortalError, TokenExpiredError
 from modern_gl.web.bank.places import place_of
 from modern_gl.web.bank.rows import rows_json
+from modern_gl.web.shared.portal import forget, portal_token
 
 
 def deposit_place(conn: Connection, company_id: int, key: str) -> BankPlace:
@@ -59,7 +53,6 @@ def page(conn: Connection, company_id: int, key: str, today: date) -> dict[str, 
     text, again = loaded_text(loads, first, today.isoformat())
     return {
         "account": {"key": key, "title": place.name},
-        "tin": company_tax_id(conn, company_id) or "",
         "period": {"from": first, "to": today.isoformat()},
         "loaded": text,
         "again": again,
@@ -78,40 +71,21 @@ def _period(data: Mapping[str, Any], today: date) -> tuple[date, date]:
     return first, last
 
 
-def _client(conn: Connection, company_id: int, token: str) -> tuple[EtaxesClient, str]:
-    """The portal signed in for this company, not another (D113)."""
-    if not token:
-        raise ValueError(
-            tr(
-                "Нет входа на портал: откройте new.e-taxes.gov.az в Chrome, войдите (ASAN "
-                "İmza) и выберите компанию; нужно расширение E-Taxes Reporter"
-            )
-        )
-    if not token_alive(token):
-        raise ValueError(tr("Вход на портал устарел — обновите страницу портала в Chrome"))
-    own, tin = company_tax_id(conn, company_id), company_tin(token)
-    if not own:
-        raise ValueError(tr("У компании не указан VÖEN — укажите его в настройках компании"))
-    if tin != own:
-        raise ValueError(
-            tr(
-                "Портал открыт для «{name}» · VÖEN {tin}, а у этой компании VÖEN {own}. "
-                "Выберите на портале нужную фирму.",
-                name=company_name(token) or "—",
-                tin=tin or "—",
-                own=own,
-            )
-        )
-    return EtaxesClient(token), tin
-
-
 def _fetch(
     conn: Connection, company_id: int, data: Mapping[str, Any], today: date
 ) -> DepositFetched:
+    """The portal's operations: signed in for this company's VÖEN (D113) by the program's
+    window on this computer when needed (`web.shared.portal`, D273)."""
     first, last = _period(data, today)
-    client, tin = _client(conn, company_id, str(data.get("token") or ""))
+    tin = company_tax_id(conn, company_id) or ""
+    token = portal_token(tin)
     try:
-        return fetch_deposit(client, first, today, tin, lambda _: None, last)
+        return fetch_deposit(EtaxesClient(token), first, today, tin, lambda _: None, last)
+    except TokenExpiredError as e:
+        forget(tin)
+        raise ValueError(
+            tr("Портал не принял вход — нажмите ещё раз, откроется окно портала")
+        ) from e
     except PortalError as e:
         raise ValueError(str(e)) from e
 
