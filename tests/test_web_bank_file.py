@@ -1,0 +1,211 @@
+"""«Выписка из файла» in the browser (D269): the files sent with the request, what each
+line becomes — nothing written — then the lines ticked loaded. Kapital AZN on 51, opening
+5 000.00 (posted), Alfa owes 1 180.00 by e-qaimə MT260800000001. Hand-calculated:
+  03.08  −1 000.00  Alfa, «MT2608 00000001»          → posted: 60.1
+  03.08      −1.00  the bank's fee                    → posted: 91.2
+  03.08    −300.00  Beta, not in the directory        → draft
+  bank's closing 5 000 − 1 000 − 1 − 300 = 3 699.00; the books after posting
+  5 000 − 1 001 = 3 999.00, the draft −300.00 makes it 3 699.00 — agrees.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+
+import pytest
+
+from modern_gl.application.ledger import Ledger
+from modern_gl.application.ledger.inputs import PostingInput
+from modern_gl.application.workspace import Workspace
+from modern_gl.application.workspace.chart_csv import apply_chart_template
+from modern_gl.assistant.companies import Companies
+from modern_gl.i18n import set_language
+from modern_gl.infrastructure.db import connect
+from modern_gl.web.bank import MAX_FILES
+from modern_gl.web.sections import MAX_BODY
+from modern_gl.web.server import body_limit
+from modern_gl.web.site import Site
+from tests.helpers.kapital import AZN_IBAN, OWN_TIN, kapital_file
+from tests.helpers.web import get
+
+BANK = "KAPITAL / 9900003611"
+LINES = [
+    (
+        "2026-08-03",
+        "1001 / 501",
+        "AZ33UBAZ00000000000000000001 / ALFA MMC / 1100000001",
+        "-1000",
+        "-1000",
+        "MT2608 00000001 e-qaimeye esasen",
+    ),
+    (
+        "2026-08-03",
+        "1002 / 501",
+        f"AZ96AIIB00000670130001944290 / {BANK}",
+        "-1",
+        "-1",
+        "501 saylı əməliyyat üzrə xidmət haqqı",
+    ),
+    (
+        "2026-08-03",
+        "1003 / 502",
+        "AZ44AIIB00000000000000000002 / BETA MMC / 2200000002",
+        "-300",
+        "-300",
+        "muqavileye esasen avans",
+    ),
+]
+
+
+@pytest.fixture(autouse=True)
+def russian():
+    set_language("ru")
+    yield
+    set_language("az")
+
+
+@pytest.fixture
+def folder(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    conn = connect(data / "Firm.gl")
+    ledger = Ledger(conn)
+    cid = ledger.create_company("Firm")
+    ledger.set_company_tax_id(cid, OWN_TIN)
+    apply_chart_template(ledger, cid, "1c77", "ru")
+    acc = {c: ledger.account_id(cid, c) for c in ("26", "51", "60.1", "80")}
+    azn = ledger.bank.add_bank_account(cid, "Kapital AZN", acc["51"], "current", iban=AZN_IBAN)
+    counterparty = ledger.subconto_kind_id(cid, "counterparty")
+    alfa = ledger.add_subconto_value(cid, counterparty, "Альфа")
+    ledger.set_subconto_value_tax(cid, alfa, "1100000001")
+    owner = ledger.add_subconto_value(cid, counterparty, "Учредитель")
+    cost = ledger.add_subconto_value(cid, ledger.subconto_kind_id(cid, "cost_item"), "Аренда")
+    ledger.post_new(
+        cid,
+        "2026-08-01",
+        [
+            PostingInput(acc["51"], acc["80"], "5000", [azn], [owner]),
+            PostingInput(acc["26"], acc["60.1"], "1180", [cost], [alfa], invoice="MT260800000001"),
+        ],
+    )
+    conn.close()
+    return data, f"{acc['51']}-{azn}"
+
+
+@pytest.fixture
+def site(folder):
+    companies = Companies(Workspace(folder[0]))
+    yield Site(companies, writable=True)
+    companies.close()
+
+
+@pytest.fixture
+def sent(tmp_path):
+    path = kapital_file(tmp_path / "azn.xlsx", AZN_IBAN, "AZN", "5000", LINES)
+    return [{"name": "azn.xlsx", "data": base64.b64encode(path.read_bytes()).decode()}]
+
+
+def post(site, path, body):
+    reply = site.save(f"/api/c/Firm/{path}", json.dumps(body).encode())
+    return reply.status, json.loads(reply.body)
+
+
+def documents(folder) -> int:
+    conn = connect(folder[0] / "Firm.gl")
+    try:
+        return conn.execute("SELECT COUNT(*) FROM documents").fetchone()[0]
+    finally:
+        conn.close()
+
+
+def by_reference(answer):
+    return {row["reference"]: row for row in answer["rows"]}
+
+
+def test_the_check_says_what_each_line_becomes_and_writes_nothing(site, folder, sent):
+    before = documents(folder)
+    status, seen = post(site, "bank/file/check", {"files": sent})
+    assert status == 200, seen
+    [file] = seen["files"]
+    assert file["chosen"] == folder[1]  # known by its IBAN
+    assert [c["key"] for c in file["choices"]] == [folder[1]]
+    rows = by_reference(seen)
+    assert rows["1001"]["becomes"] == "60.1 · MT260800000001"
+    assert rows["1001"]["state"] == "новая — будет проведена"
+    assert rows["1002"]["becomes"] == "91.2"
+    assert rows["1003"]["state"].startswith("черновик: контрагента нет в справочнике")
+    assert (rows["1003"]["tone"], rows["1001"]["tone"]) == ("amber", None)
+    assert seen["rows"][0]["reference"] == "1003"  # to check — first
+    assert all(r["ticked"] is True for r in seen["rows"])
+    assert rows["1001"]["out"] == "1000.00"
+    assert seen["summary"].startswith("Будет проведено 2, на проверку черновиками 1")
+    assert seen["balances"] == (
+        "Kapital AZN: по выписке 3 699.00 AZN, в программе 3 999.00"
+        " — сойдётся, когда будут проведены черновики (-300.00)."
+    )
+    assert (seen["differs"], seen["canWrite"]) == (False, True)
+    assert documents(folder) == before
+
+
+def test_a_line_unticked_is_said_in_the_balance(site, sent):
+    _, seen = post(site, "bank/file/check", {"files": sent, "take": ["1001", "1002"]})
+    assert by_reference(seen)["1003"]["ticked"] is False
+    assert seen["differs"] is True
+    assert "не загружено строк: 1 на -300.00" in seen["balances"]
+
+
+def test_no_account_chosen_leaves_the_file_waiting(site, sent):
+    _, seen = post(site, "bank/file/check", {"files": sent, "places": {AZN_IBAN: ""}})
+    assert seen["files"][0]["chosen"] is None
+    assert seen["summary"].startswith("Выберите счёт для: azn.xlsx.")
+
+
+def test_the_load_posts_the_lines_ticked_and_again_adds_nothing(site, folder, sent):
+    before = documents(folder)
+    body = {"files": sent, "places": {AZN_IBAN: folder[1]}, "take": ["1001", "1002"]}
+    status, done = post(site, "bank/file", {**body, "post": True})
+    assert status == 200, done
+    rows = by_reference(done)
+    assert rows["1001"]["state"] == "проведена"
+    assert isinstance(rows["1001"]["number"], int)
+    assert rows["1003"]["state"].startswith("не загружена: галочка снята")
+    assert documents(folder) == before + 2
+    assert done["written"] is True
+    _, again = post(site, "bank/file", {**body, "post": True})
+    assert {r["state"] for r in again["rows"] if r["reference"] != "1003"} == {"уже есть"}
+    assert documents(folder) == before + 2
+
+
+def test_drafts_only(site, folder, sent):
+    _, done = post(site, "bank/file", {"files": sent, "post": False})
+    assert {r["reference"]: r["state"] for r in done["rows"]}["1001"].startswith("черновик")
+
+
+def test_a_file_not_a_statement_is_said(site):
+    junk = base64.b64encode(b"a;b\n1;2\n").decode()
+    _, seen = post(site, "bank/file/check", {"files": [{"name": "x.csv", "data": junk}]})
+    assert seen["rows"] == []
+    assert seen["errors"][0].startswith("x.csv: форма выписки не распознана")
+    _, seen = post(site, "bank/file/check", {"files": [{"name": "x.exe", "data": junk}]})
+    assert seen["errors"] == ["файл x.exe: нужен Excel (.xlsx) или CSV"]
+
+
+def test_files_may_be_bigger_than_a_document():
+    assert body_limit("/api/c/Firm/bank/file/check") == MAX_FILES
+    assert body_limit("/api/c/Firm/bank/file") == MAX_FILES
+    assert body_limit("/api/c/Firm/doc") == MAX_BODY
+
+
+def test_nothing_is_loaded_without_writing(folder, sent):
+    companies = Companies(Workspace(folder[0]))
+    try:
+        site = Site(companies)
+        assert post(site, "bank/file", {"files": sent})[0] == 403
+        assert site.answer("/api/c/Firm/bank/file").status == 404
+    finally:
+        companies.close()
+
+
+def test_the_page_is_there_when_writing(site):
+    assert get(site, "/api/c/Firm/bank/file")["labels"]["fromFile"] == "Выписка из файла"

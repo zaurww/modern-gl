@@ -7,32 +7,19 @@ from __future__ import annotations
 
 from typing import Any
 
-from modern_gl.application.bank import bank_accounts, bank_places, bank_statements
+from modern_gl.application.bank import bank_accounts, bank_statements
 from modern_gl.application.bank.accounts import ACCOUNT_KINDS, BankAccount
 from modern_gl.application.bank.places import BankPlace
 from modern_gl.application.bank.statement import StatementLine, statement
 from modern_gl.application.bank.statements import BankStatement
 from modern_gl.application.bank.words import checks_text, checks_tone, status_text, status_tone
-from modern_gl.domain.errors import NotFoundError
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
-from modern_gl.web.sections import Answer, Asked
+from modern_gl.web.bank import file
+from modern_gl.web.bank.places import key_of, place_of
+from modern_gl.web.sections import Answer, Asked, Sent
 from modern_gl.web.shared.money import plain
 from modern_gl.web.view import View
-
-
-def key_of(place: BankPlace) -> str:
-    return (
-        str(place.account_id) if place.value_id is None else f"{place.account_id}-{place.value_id}"
-    )
-
-
-def place_of(conn: Connection, company_id: int, key: str) -> BankPlace:
-    """The bank account of an address's key; NotFoundError — none."""
-    found = next((p for p in bank_places(conn, company_id) if key_of(p) == key), None)
-    if found is None:
-        raise NotFoundError(tr("Такого банковского счёта нет"))
-    return found
 
 
 def accounts(conn: Connection, company_id: int, day: str) -> dict[str, Any]:
@@ -172,3 +159,20 @@ def statement_page(asked: Asked) -> Answer:
 
 def _dates(view: View) -> tuple[str, str]:
     return view.date_from, view.date_to
+
+
+def file_page(asked: Asked) -> Answer:
+    """«Выписка из файла» (D269): only the page around — the files come with its requests."""
+    return {}
+
+
+def file_check(sent: Sent) -> Answer:
+    """What loading the files would do, nothing written (`file.check`)."""
+    with sent.ledger() as (ledger, company_id):
+        return file.check(ledger, company_id, sent.data)
+
+
+def file_load(sent: Sent) -> Answer:
+    """The lines ticked into the books (`file.load`)."""
+    with sent.ledger() as (ledger, company_id):
+        return file.load(ledger, company_id, sent.data)

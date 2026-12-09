@@ -155,6 +155,16 @@ tr.new td:first-child{box-shadow:inset 3px 0 0 var(--amber)}
 .neighbours .off{opacity:.4;cursor:default}
 .list a{display:block;padding:9px 12px;border-bottom:1px solid var(--hairline)}
 .note{color:var(--secondary);margin-top:12px}
+.drop{display:block;border:1.5px dashed var(--header-text);border-radius:10px;padding:56px 24px;
+text-align:center;color:var(--secondary);cursor:pointer}
+.drop:hover,.drop.on{border-color:var(--accent);color:var(--text)}
+.drop input{display:none}
+.files{flex:1}
+.files .file{display:flex;align-items:center;gap:16px;padding:2px 0}
+.files .file span{color:var(--secondary)}
+.files select{font:inherit;color:var(--text);background:var(--field);border:0;border-radius:6px;
+padding:5px 8px}
+td.tick{width:24px}
 @media(max-width:720px){body{display:block}nav{width:auto;border-right:0;
   border-bottom:1px solid var(--hairline);padding:10px}nav .item{display:inline-block}
   nav .company{padding-bottom:6px}main{padding:18px 16px 32px;margin:0;border:0;

@@ -161,8 +161,8 @@
 — горячая строка при переходе на сервер (последовательность на компанию); `tags` `NOCASE`
 сворачивает только ASCII («Ödəniş» ≠ «ödəniş») — уникальность по `i18n.fold`;
 `landed_cost_charges (source_document_id, source_line_no)` → `postings` без FK (возможен
-`DEFERRABLE`); `audit_events.details` без `json_valid`. Открытое аудита 2026-12-08 —
-`history/audit-2026-12-08.md`, «Итог». Веб на React (D258): сборка (~220 КБ) хранится в git —
+`DEFERRABLE`); `audit_events.details` без `json_valid`. Остаток аудита 2026-12-08 —
+`docs/BACKLOG.md`. Веб на React (D258): сборка (~220 КБ) хранится в git —
 каждая пересборка добавляет файл в историю; фронтенд проверяется только на ubuntu.
 
 Исключения, разрешённые тестами, — ровно пункт 5; погасили долг — уберите исключение

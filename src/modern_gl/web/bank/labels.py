@@ -1,4 +1,4 @@
-"""The words of the bank's pages (D268)."""
+"""The words of the bank's pages (D268, D269)."""
 
 from __future__ import annotations
 
@@ -20,4 +20,14 @@ def labels() -> dict[str, str]:
         "lines": tr("Строк"),
         "counterparty": tr("Контрагент"),
         "purpose": tr("Назначение"),
+        "fromFile": tr("Выписка из файла"),
+        "loadFile": tr("Загрузить выписку…"),
+        "chooseFiles": tr("Выберите файлы выписок банка (Excel, CSV) — или перетащите их сюда"),
+        "chooseAccount": tr("— выберите счёт —"),
+        "makeDrafts": tr("Создать черновики"),
+        "done": tr("Готово"),
+        "vat": tr("VÖEN"),
+        "becomes": tr("Станет"),
+        "state": tr("Состояние"),
+        "reading": tr("Читаю файлы…"),
     }

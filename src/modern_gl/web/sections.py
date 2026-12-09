@@ -32,6 +32,7 @@ PACKAGES = {
 }
 
 Answer = dict[str, Any]
+MAX_BODY = 1_000_000  # what a form sends: a document of a few thousand lines
 
 
 @dataclass(frozen=True)
@@ -85,10 +86,12 @@ class Read:
 
 @dataclass(frozen=True)
 class Write:
-    """`POST /api/c/<company>/<path>`: always only with `--write`."""
+    """`POST /api/c/<company>/<path>`: always only with `--write`; `max_body` — the most it
+    may send (statement files are bigger than a document)."""
 
     path: str
     answer: Callable[[Sent], Answer]
+    max_body: int = MAX_BODY
 
 
 @dataclass(frozen=True)
@@ -155,20 +158,36 @@ def match(path: str, parts: Sequence[str]) -> dict[str, str] | None:
     return params
 
 
+def words_first(path: str) -> tuple[bool, ...]:
+    """How exact a route is: a word beats a `{part}` at the same place — "bank/file" is
+    found before "bank/{key}"."""
+    return tuple(not part.startswith("{") for part in path.split("/"))
+
+
 def find_read(parts: Sequence[str]) -> tuple[Section, Read, dict[str, str]] | None:
-    for section in registered():
-        for read in section.reads:
-            if (params := match(read.path, parts)) is not None:
-                return section, read, params
-    return None
+    found = [
+        (section, read, params)
+        for section in registered()
+        for read in section.reads
+        if (params := match(read.path, parts)) is not None
+    ]
+    return max(found, key=lambda f: words_first(f[1].path), default=None)
 
 
 def find_write(parts: Sequence[str]) -> tuple[Section, Write, dict[str, str]] | None:
-    for section in registered():
-        for write in section.writes:
-            if (params := match(write.path, parts)) is not None:
-                return section, write, params
-    return None
+    found = [
+        (section, write, params)
+        for section in registered()
+        for write in section.writes
+        if (params := match(write.path, parts)) is not None
+    ]
+    return max(found, key=lambda f: words_first(f[1].path), default=None)
+
+
+def body_limit(parts: Sequence[str]) -> int:
+    """The most a POST to `/api/c/<company>/<parts>` may send."""
+    found = find_write(parts)
+    return found[1].max_body if found else MAX_BODY
 
 
 def labels() -> dict[str, str]:

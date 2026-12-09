@@ -104,7 +104,9 @@ def test_an_address_has_one_owner(kind):
     routes = [(s.name, r.path) for s in sections.registered() for r in getattr(s, kind)]
     for i, (owner, path) in enumerate(routes):
         for other, path2 in routes[i + 1 :]:
-            assert not _overlap(path, path2), f"{owner}:{path} и {other}:{path2}"
+            # a word beats a `{part}` («bank/file» before «bank/{key}»); the same shape — ambiguous
+            same = sections.words_first(path) == sections.words_first(path2)
+            assert not (_overlap(path, path2) and same), f"{owner}:{path} и {other}:{path2}"
     first = {}
     for owner, path in routes:  # a word at the start of an address belongs to one section
         word = path.split("/")[0]
@@ -153,6 +155,24 @@ def test_the_app_knows_every_route_of_a_feature():
 def ask(site, target):
     reply = site.answer(target)
     return reply.status, json.loads(reply.body)
+
+
+def route_of(*parts: str) -> str | None:
+    found = sections.find_read(parts)
+    return found[1].path if found else None
+
+
+def test_a_word_beats_a_part_of_an_address():
+    assert route_of("bank", "file") == "bank/file"
+    assert route_of("bank", "21-4") == "bank/{key}"
+    assert route_of("doc", "new") == "doc/new"
+    assert route_of("doc", "12") == "doc/{number:int}"
+    assert route_of("doc", "x") is None
+
+
+def test_files_may_be_bigger_than_a_form():
+    assert sections.body_limit(["bank", "file", "check"]) > sections.body_limit(["doc"])
+    assert sections.body_limit(["nothing"]) == sections.MAX_BODY
 
 
 def test_a_page_answer_carries_the_sidebar(site):

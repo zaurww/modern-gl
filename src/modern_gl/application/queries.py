@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 from itertools import chain
@@ -271,6 +272,19 @@ def document_by_number(conn: Connection, company_id: int, number: int) -> int:
     if row is None:
         raise NotFoundError(tr("документ №{n} не найден", n=number))
     return row["id"]
+
+
+def document_numbers(conn: Connection, company_id: int, ids: Iterable[int]) -> dict[int, int]:
+    """The numbers of the GL documents `ids`: id -> number."""
+    wanted = sorted(set(ids))
+    if not wanted:
+        return {}
+    marks = ", ".join("?" * len(wanted))
+    rows = conn.execute(
+        f"SELECT id, number FROM documents WHERE company_id = ? AND id IN ({marks})",
+        (company_id, *wanted),
+    )
+    return {r["id"]: r["number"] for r in rows}
 
 
 def load_document(conn: Connection, company_id: int, doc_id: int) -> DocumentData:

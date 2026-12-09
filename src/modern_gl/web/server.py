@@ -13,14 +13,15 @@ from concurrent.futures import ThreadPoolExecutor
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 from modern_gl import i18n
 from modern_gl.assistant.companies import Companies
 from modern_gl.assistant.server import workspace_from
 from modern_gl.infrastructure.app_settings import read_settings
+from modern_gl.web import sections
 from modern_gl.web.site import Reply, Site
 
-MAX_BODY = 1_000_000  # a document of a few thousand lines
 HEADERS = {
     "Content-Security-Policy": (
         "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; "
@@ -31,6 +32,12 @@ HEADERS = {
     "Referrer-Policy": "no-referrer",
     "Cache-Control": "no-store",
 }
+
+
+def body_limit(target: str) -> int:
+    """The most a POST may send: as its section says (statement files are bigger)."""
+    parts = [unquote(p) for p in urlsplit(target).path.split("/") if p]
+    return sections.body_limit(parts[3:]) if parts[:2] == ["api", "c"] else sections.MAX_BODY
 
 
 def make_handler(site: Site, reader: ThreadPoolExecutor) -> type[BaseHTTPRequestHandler]:
@@ -50,14 +57,15 @@ def make_handler(site: Site, reader: ThreadPoolExecutor) -> type[BaseHTTPRequest
             port = self.connection.getsockname()[1]
             hosts = (f"127.0.0.1:{port}", f"localhost:{port}")
             length = int(self.headers.get("Content-Length") or 0)
+            limit = body_limit(self.path)
             # read before answering, even a refusal: a reply to a request not read through
             # makes Windows reset the connection, and the sender sees no answer at all
-            body = self.rfile.read(length) if 0 < length <= MAX_BODY else b""
+            body = self.rfile.read(length) if 0 < length <= limit else b""
             if (
                 self.headers.get("Host") not in hosts
                 or self.headers.get("Origin") not in {f"http://{h}" for h in hosts}
                 or self.headers.get("Content-Type", "").split(";")[0] != "application/json"
-                or not 0 < length <= MAX_BODY
+                or not 0 < length <= limit
             ):
                 self._send(Reply(HTTPStatus.FORBIDDEN, kind="text/plain"))
                 return

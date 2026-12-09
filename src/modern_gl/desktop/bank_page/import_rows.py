@@ -10,14 +10,8 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QTreeWidget, QTreeWidgetItem, QWidget
 
 from modern_gl.application.bank import IN
-from modern_gl.application.bank.imported import (
-    DRAFT,
-    KNOWN,
-    LINKED,
-    POSTED,
-    SKIPPED,
-    ImportRow,
-)
+from modern_gl.application.bank.file_words import CHOICES, becomes, state
+from modern_gl.application.bank.imported import DRAFT, KNOWN, POSTED, SKIPPED, ImportRow
 from modern_gl.desktop.list_table import fit_tree
 from modern_gl.desktop.theme import P
 from modern_gl.desktop.widgets import money
@@ -34,36 +28,6 @@ COLUMNS = [
     N_("Состояние"),
 ]
 BECOMES, STATE = COLUMNS.index(N_("Станет")), COLUMNS.index(N_("Состояние"))
-CHOICES = (POSTED, DRAFT, LINKED)  # what can be left out; KNOWN is in the books already
-
-
-def becomes(row: ImportRow) -> str:
-    """'62.1 · MT260411000001 540.00; 62.1 · MT260812000002 54.00' — the account, the
-    e-qaimə the money closes, the amount when there is more than one line."""
-    parts = []
-    for code, invoice, amount in row.lines:
-        text = " · ".join(x for x in (code or tr("счёт не определён"), invoice) if x)
-        if len(row.lines) > 1:
-            text += f" {money(amount)}"
-        parts.append(text)
-    return "; ".join(parts)
-
-
-def state(row: ImportRow, written: bool) -> str:
-    """What the import does with the operation — or, `written`, what it did."""
-    if row.state == KNOWN and row.reason:  # deleted there, or another amount than the bank's
-        return tr("уже есть: {why}", why=row.reason)
-    if row.state == KNOWN:
-        return tr("уже есть")
-    if row.state == SKIPPED:  # not in the books: never unsaid
-        return tr("не загружена: {why}", why=row.reason)
-    if row.state == LINKED:
-        return tr("введена вручную — связана") if written else tr("введена вручную — будет связана")
-    if row.state == POSTED and row.reason:  # on the unidentified account: to move later
-        return row.reason
-    if row.state == POSTED:
-        return tr("проведена") if written else tr("новая — будет проведена")
-    return tr("черновик: {why}", why=row.reason)
 
 
 class ImportRows(QTreeWidget):
