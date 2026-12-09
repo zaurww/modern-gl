@@ -195,6 +195,8 @@ export type PortalPage = Answer & {
 };
 
 export type PortalAnswer = {
+  ask?: string; // the company's VÖEN is not known: is the portal's firm this company?
+  askTin?: string;
   rows: FileRow[];
   summary: string;
   balances: string;
@@ -210,6 +212,10 @@ export type PortalRequest = Period & { take?: string[] | null; post?: boolean };
 /** What loading the period would do (nothing written). */
 export const checkPortal = (company: string, key: string, body: PortalRequest, signal: AbortSignal) =>
   post<PortalAnswer>(company, `bank/${key}/portal/check`, body, signal);
+
+/** «Да»: the firm signed in on the portal is this company — its VÖEN remembered (D113). */
+export const bindPortal = (company: string, key: string, tin: string) =>
+  post<{ done: true }>(company, `bank/${key}/portal/tin`, { tin });
 
 /** The operations ticked into the books. */
 export const loadPortal = (company: string, key: string, body: PortalRequest) =>

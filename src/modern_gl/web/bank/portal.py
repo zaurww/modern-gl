@@ -27,13 +27,15 @@ from modern_gl.application.bank.imported import KNOWN, POSTED, ImportRow
 from modern_gl.application.bank.places import BankPlace
 from modern_gl.application.bank.statement import place_balance
 from modern_gl.application.ledger import Ledger
-from modern_gl.application.queries import company_tax_id, document_numbers
+from modern_gl.application.queries import company_name, company_tax_id, document_numbers
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
 from modern_gl.infrastructure.etaxes import EtaxesClient, PortalError, TokenExpiredError
+from modern_gl.infrastructure.etaxes import company_name as firm_name
+from modern_gl.infrastructure.etaxes import company_tin as firm_tin
 from modern_gl.web.bank.places import place_of
 from modern_gl.web.bank.rows import rows_json
-from modern_gl.web.shared.portal import forget, portal_token
+from modern_gl.web.shared.portal import any_firm, forget, portal_token, signed_in
 
 
 def deposit_place(conn: Connection, company_id: int, key: str) -> BankPlace:
@@ -90,12 +92,44 @@ def _fetch(
         raise ValueError(str(e)) from e
 
 
+def _whose(conn: Connection, company_id: int) -> dict[str, Any] | None:
+    """A company whose VÖEN is not known: the portal's window for any firm, then the
+    question whether the firm chosen there is this company (as the program asks, D113);
+    None — the VÖEN is known."""
+    if company_tax_id(conn, company_id):
+        return None
+    token = any_firm()
+    tin = firm_tin(token)
+    question = tr(
+        "Портал открыт для «{name}» · VÖEN {tin}.\n\nЭто компания «{company}»? VÖEN "
+        "запомнится, и данные другой фирмы в неё уже не загрузятся.",
+        name=firm_name(token) or "—",
+        tin=tin,
+        company=company_name(conn, company_id),
+    )
+    return {"ask": question, "askTin": tin}
+
+
+def bind(ledger: Ledger, company_id: int, data: Mapping[str, Any]) -> dict[str, Any]:
+    """«Да»: the firm signed in on the portal is this company — its VÖEN remembered (D113).
+    Only a firm signed in now: the page cannot name any VÖEN it likes."""
+    tin = str(data.get("tin") or "")
+    if not signed_in(tin):
+        raise ValueError(tr("Вход на портал устарел — нажмите ещё раз, откроется окно портала"))
+    ledger.set_company_tax_id(company_id, tin)
+    return {"done": True}
+
+
 def check(
     ledger: Ledger, company_id: int, key: str, data: Mapping[str, Any], today: date
 ) -> dict[str, Any]:
     """What loading the period would do, nothing written; `take` — the references ticked
-    (None — all): the balances are said as they will be."""
+    (None — all): the balances are said as they will be. A company without its VÖEN —
+    the question whose the portal's firm is (`_whose`)."""
     place = deposit_place(ledger.conn, company_id, key)
+    unknown = _whose(ledger.conn, company_id)
+    if unknown:
+        return unknown
     fetched = _fetch(ledger.conn, company_id, data, today)
     period = (fetched.date_from, fetched.date_to)
     seen = ledger.bank.preview_vat_deposit(

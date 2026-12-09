@@ -25,4 +25,7 @@ AZ = {
         "Portal girişi qəbul etmədi — yenidən basın, portal pəncərəsi açılacaq"
     ),
     "Неверный период": "Dövr səhvdir",
+    "Вход на портал устарел — нажмите ещё раз, откроется окно портала": (
+        "Portala girişin vaxtı keçib — yenidən basın, portal pəncərəsi açılacaq"
+    ),
 }

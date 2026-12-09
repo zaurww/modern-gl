@@ -214,3 +214,40 @@ def test_the_window_is_the_program_and_its_last_line_the_token(monkeypatch, toke
     )
     assert signing.window_sign_in(OWN_TIN) is None
     assert ran and ran[0][-3] == OWN_TIN
+
+
+def _without_tin(folder):
+    conn = connect(folder[0] / "Firm.gl")
+    ledger = Ledger(conn)
+    cid = conn.execute("SELECT id FROM companies").fetchone()[0]
+    ledger.set_company_tax_id(cid, None)
+    conn.close()
+
+
+def _tin(folder):
+    conn = connect(folder[0] / "Firm.gl")
+    try:
+        return conn.execute("SELECT tax_id FROM companies").fetchone()[0]
+    finally:
+        conn.close()
+
+
+def test_without_its_vöen_the_company_is_asked_whose_the_firm_is(site, folder, window, token):
+    """As the program asks (D113): the window for any firm, then «Это компания …?»;
+    «Да» remembers the VÖEN, and the portal is read without another window."""
+    _without_tin(folder)
+    status, seen = post(site, f"bank/{folder[1]}/portal/check", PERIOD)
+    assert status == 200, seen
+    assert window.opened == [""]  # any firm
+    assert seen["askTin"] == OWN_TIN and "Это компания «Firm»?" in seen["ask"]
+    assert "rows" not in seen and _tin(folder) is None  # nothing remembered yet
+    status, _done = post(site, f"bank/{folder[1]}/portal/tin", {"tin": OWN_TIN})
+    assert status == 200 and _tin(folder) == OWN_TIN
+    status, seen = post(site, f"bank/{folder[1]}/portal/check", PERIOD)
+    assert status == 200 and seen["rows"] and window.opened == [""]
+
+
+def test_only_a_firm_signed_in_now_can_be_remembered(site, folder, window):
+    _without_tin(folder)
+    status, _seen = post(site, f"bank/{folder[1]}/portal/tin", {"tin": "1999999999"})
+    assert status == 400 and _tin(folder) is None

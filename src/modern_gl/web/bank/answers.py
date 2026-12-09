@@ -212,3 +212,9 @@ def portal_load(sent: Sent) -> Answer:
     """The portal's operations ticked into the books."""
     with sent.ledger() as (ledger, company_id):
         return portal.load(ledger, company_id, sent.params["key"], sent.data, date.today())
+
+
+def portal_tin(sent: Sent) -> Answer:
+    """«Да»: the firm signed in on the portal is this company (`portal.bind`)."""
+    with sent.ledger() as (ledger, company_id):
+        return portal.bind(ledger, company_id, sent.data)

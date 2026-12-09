@@ -23,6 +23,8 @@ def labels() -> dict[str, str]:
         "fromFile": tr("Выписка из файла"),
         "fromPortal": tr("ƏDV depozit с портала"),
         "loadPortal": tr("Загрузить с портала"),
+        "yes": tr("Да"),
+        "no": tr("Нет"),
         "portalWaits": tr(
             "Читаю портал… Если откроется окно портала — войдите (ASAN İmza) и выберите фирму."
         ),

@@ -78,6 +78,26 @@ def portal_token(tin: str) -> str:
         return token
 
 
+def any_firm() -> str:
+    """For a company whose VÖEN is not known yet: the portal's window for whatever firm the
+    user chooses there; its token, kept by its VÖEN — the page then asks whether that firm
+    is this company (as the program does, D113)."""
+    with _LOCK:
+        token = SIGN_IN("")
+        tin = company_tin(token) if token else ""
+        if not token or not tin:
+            raise ValueError(tr("Вход на портал не выполнен — окно портала закрыто"))
+        _TOKENS[tin] = token
+        return token
+
+
+def signed_in(tin: str) -> bool:
+    """The portal is signed in for the firm with the VÖEN `tin` now."""
+    with _LOCK:
+        token = _TOKENS.get(tin)
+        return bool(token and token_alive(token))
+
+
 def forget(tin: str) -> None:
     """The portal refused the token (401): the next request signs in again."""
     with _LOCK:

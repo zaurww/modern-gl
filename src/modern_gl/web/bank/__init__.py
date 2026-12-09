@@ -16,6 +16,7 @@ from modern_gl.web.bank.answers import (
     portal_check,
     portal_load,
     portal_page,
+    portal_tin,
     statement_page,
     statements_page,
 )
@@ -42,6 +43,7 @@ register(
             Write("bank/{key}/line", line_post),
             Write("bank/{key}/portal", portal_load),
             Write("bank/{key}/portal/check", portal_check),
+            Write("bank/{key}/portal/tin", portal_tin),
         ),
         labels=labels,
         nav=True,

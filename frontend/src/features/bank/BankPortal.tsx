@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { Problem } from "../../shared/api/http.ts";
 import { companyPath } from "../../shared/lib/address.ts";
-import { checkPortal, loadPortal, type PortalAnswer, type PortalPage } from "./api.ts";
+import { bindPortal, checkPortal, loadPortal, type PortalAnswer, type PortalPage } from "./api.ts";
 import { Rows } from "./ImportRows.tsx";
 
 const takenOf = (seen: PortalAnswer) => seen.rows.filter((r) => r.ticked).map((r) => r.reference);
@@ -32,6 +32,33 @@ export function BankPortal({ data }: { data: PortalPage }) {
     setBusy("");
   };
 
+  /** «Да» — the portal's firm is this company: remember its VÖEN, then read the portal. */
+  const bind = async (tin: string) => {
+    setBusy(labels.portalWaits);
+    try {
+      await bindPortal(company, account.key, tin);
+      setSeen(null);
+      await ask(false, null);
+    } catch (e) {
+      setProblem(e instanceof Problem ? e.message : String(e));
+      setBusy("");
+    }
+  };
+
+  if (seen?.ask) {
+    const tin = seen.askTin ?? "";
+    return (
+      <>
+        {seen.ask.split("\n\n").map((text) => <p key={text} className="note">{text}</p>)}
+        <div className="bar">
+          <span className="grow" />
+          <button type="button" className="plain" disabled={Boolean(busy)} onClick={() => setSeen(null)}>{labels.no}</button>
+          <button type="button" className="primary" disabled={Boolean(busy)} onClick={() => void bind(tin)}>{labels.yes}</button>
+        </div>
+        {problem && <p className="note tone red" role="alert">{problem}</p>}
+      </>
+    );
+  }
   const written = Boolean(seen?.written);
   const fixed = Boolean(busy) || seen !== null;
   return (
