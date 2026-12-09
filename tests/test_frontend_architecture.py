@@ -1,4 +1,4 @@
-"""The frame of `frontend/` (D-new-web-frontend), checked as `test_architecture.py` checks
+"""The frame of `frontend/` (D-new), checked as `test_architecture.py` checks
 the Python layers: who imports whom, the one way to the server, size, words and colors.
 
     app/            the entry point and the routes — imports everything below

@@ -1,23 +1,22 @@
-/** The entry form of a journal document in the browser (D259, a trial): a new one or a
- * draft. Enter goes to the next cell that applies (an account brings its subconto cells),
- * Enter on the last one starts a new line, Ctrl+Enter posts. Saving is one `Ledger`
- * scenario on the server: a document that does not post leaves nothing. */
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+/** The entry form of a journal document in the browser (D259): a new one or a draft. Enter
+ * goes to the next cell that applies (an account brings its subconto cells), Enter on the
+ * last one starts a new line, Ctrl+Enter posts, F7 shows the postings. While typing the
+ * server says whether it would post and where not (D-new2): the cell is marked once
+ * its row is left, or at once after a refused save. Saving is one `Ledger` scenario. */
+import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
-import { amount } from "../../shared/lib/amount.ts";
-import { companyPath } from "../../shared/lib/address.ts";
 import type { Answer } from "../../shared/api/answer.ts";
-import { choices, saveDocument } from "./api.ts";
-import {
-  body, emptyLine, ownerOf, total, withAccount,
-  type AccountChoice, type Form, type Line, type Side,
-} from "./entryModel.ts";
+import { Problem } from "../../shared/api/http.ts";
+import { companyPath } from "../../shared/lib/address.ts";
+import { amount } from "../../shared/lib/amount.ts";
 import { fromMinor } from "../../shared/lib/money.ts";
-import { Picker, type Choice } from "../../shared/ui/Picker.tsx";
+import { saveDocument } from "./api.ts";
+import { EntryLine } from "./EntryLine.tsx";
+import { body, emptyLine, isEmpty, markOf, total, type Form, type Line, type Mark } from "./entryModel.ts";
+import { Preview } from "./Preview.tsx";
+import { useCheck } from "./useCheck.ts";
 
 export type EntryData = Answer & { form: Form };
-
-const label = (item: Choice) => item.label;
 
 /** The focus to the cell after (or before) `from` — at once: what is typed next goes
  * there, however fast. A cell's choice is already on the page (`flushSync` in `onPick`),
@@ -34,13 +33,18 @@ export function DocumentEntry({ data }: { data: EntryData }) {
   const [date, setDate] = useState(form.date);
   const [memo, setMemo] = useState(form.memo);
   const [lines, setLines] = useState<Line[]>(form.lines.length ? form.lines : [emptyLine()]);
-  const [problem, setProblem] = useState("");
+  const [refused, setRefused] = useState<Mark | null>(null); // the last save's answer
   const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const [row, setRow] = useState<number | null>(null); // the row being typed in
   const dirty = useRef(false); // changed and not saved: leaving asks first
-  const setDirty = (value: boolean) => {
-    dirty.current = value;
-  };
   const sheet = useRef<HTMLFormElement>(null);
+
+  const typed = lines.some((line) => !isEmpty(line));
+  const check = useCheck(company, typed ? body(form, date, memo, lines, "post") : null);
+  const found = check && !check.ok ? markOf(lines, { ...check, message: check.problem }) : null;
+  // the rules' answer is shown when the row is left: not while its cells are being filled
+  const mark = refused ?? (found && (found.row === null || found.row !== row) ? found : null);
 
   useEffect(() => {
     // the first cell is open for typing: a new document starts at its debit
@@ -54,86 +58,67 @@ export function DocumentEntry({ data }: { data: EntryData }) {
     return () => removeEventListener("beforeunload", ask);
   }, []);
 
+  const edited = () => {
+    dirty.current = true;
+    setRefused(null);
+  };
   const change = (i: number, line: Partial<Line>) => {
-    setDirty(true);
+    edited();
     setLines((was) => was.map((l, n) => (n === i ? { ...l, ...line } : l)));
   };
   const addLine = () => {
-    setDirty(true);
+    edited();
     flushSync(() => setLines((was) => [...was, emptyLine()]));
-    const rows = sheet.current?.querySelectorAll("tbody tr");
+    const rows = sheet.current?.querySelectorAll("tbody tr[data-row]");
     rows?.[rows.length - 1]?.querySelector<HTMLElement>("[data-field]")?.focus();
   };
-  const done = (from: Element, back: boolean) => moveFrom(from, back, addLine);
+  const done = (back: boolean) => moveFrom(document.activeElement!, back, addLine);
   const enter = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
-      done(e.currentTarget, e.shiftKey);
+      done(e.shiftKey);
     }
   };
 
   const save = async (action: "post" | "draft") => {
     setBusy(true);
-    setProblem("");
+    setRefused(null);
     try {
       const number = await saveDocument(company, body(form, date, memo, lines, action));
-      setDirty(false);
+      dirty.current = false;
       location.assign(companyPath(company, `doc/${number}`));
     } catch (e) {
-      setProblem(e instanceof Error ? e.message : String(e));
+      const problem = e instanceof Problem ? e : new Problem(String(e), {});
+      setRefused(markOf(lines, problem));
       setBusy(false);
     }
   };
 
-  const sidePickers = (i: number, which: "debit" | "credit") => {
-    const side = lines[i][which];
-    const account = (
-      <Picker<AccountChoice>
-        value={side.account}
-        shown={label}
-        label={which === "debit" ? labels.debitFull : labels.creditFull}
-        placeholder=""
-        nothing={labels.noMatches}
-        load={(q, signal) => choices<AccountChoice>(company, { what: "account", q }, signal)}
-        onPick={(a) => flushSync(() => change(i, { [which]: withAccount(a) }))}
-        onDone={(back) => done(document.activeElement!, back)}
-      />
-    );
-    const subconto = (side.account?.subconto ?? []).map((position) => (
-      <Picker<Choice>
-        key={position.pos}
-        value={side.subconto[position.pos]}
-        shown={label}
-        label={position.name}
-        placeholder={position.name}
-        nothing={labels.noMatches}
-        load={(q, signal) => choices<Choice>(company, {
-          what: "value", kind: String(position.kind), owner: String(ownerOf(side, position) ?? ""), q,
-        }, signal)}
-        onPick={(v) => {
-          const values = side.subconto.map((was, pos) => (pos === position.pos ? v : was));
-          flushSync(() => change(i, { [which]: { ...side, subconto: values } satisfies Side }));
-        }}
-        onDone={(back) => done(document.activeElement!, back)}
-      />
-    ));
-    return [<td key={which}>{account}</td>, <td key={`${which}-sc`} className="sc">{subconto}</td>];
+  const keys = (e: KeyboardEvent<HTMLFormElement>) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      void save("post");
+    } else if (e.key === "F7") {
+      e.preventDefault();
+      setPreview((shown) => !shown);
+    }
+  };
+  // where the row being typed in is: the focus inside a row of the table
+  const follow = (e: FocusEvent<HTMLFormElement>) => {
+    const at = (e.target as HTMLElement).closest("tr[data-row]")?.getAttribute("data-row");
+    setRow(at == null ? null : Number(at));
   };
 
   const sum = total(lines);
+  const general = mark && mark.row === null ? mark : null; // not of a row: under the bar
   return (
-    <form className="entry" ref={sheet} onSubmit={(e) => e.preventDefault()}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-          e.preventDefault();
-          void save("post");
-        }
-      }}>
+    <form className="entry" ref={sheet} onSubmit={(e) => e.preventDefault()} onKeyDown={keys} onFocus={follow}>
       <div className="bar">
         <input data-field type="date" aria-label={labels.date} value={date} onKeyDown={enter}
-          onChange={(e) => { setDirty(true); setDate(e.target.value); }} />
+          className={general?.cell === "date" ? "bad" : undefined}
+          onChange={(e) => { edited(); setDate(e.target.value); }} />
         <input data-field className="memo" aria-label={labels.memo} placeholder={labels.memo} value={memo}
-          onKeyDown={enter} onChange={(e) => { setDirty(true); setMemo(e.target.value); }} />
+          onKeyDown={enter} onChange={(e) => { edited(); setMemo(e.target.value); }} />
         <span className="grow" />
         <button type="button" className="plain" disabled={busy} onClick={() => void save("draft")}>
           {labels.saveDraft}
@@ -142,7 +127,11 @@ export function DocumentEntry({ data }: { data: EntryData }) {
           {labels.post}
         </button>
       </div>
-      {problem && <p className="check bad" role="alert">{problem}</p>}
+      {/* always there: the table does not jump when the answer comes or goes */}
+      <p className={general ? "check status bad" : "check status ok"} role={general ? "alert" : undefined}
+        title={general ? undefined : labels.previewHint}>
+        {general ? general.message : check?.ok ? labels.willPost : ""}
+      </p>
       <div className="wrap">
         <table className="full sheet">
           <thead>
@@ -155,24 +144,10 @@ export function DocumentEntry({ data }: { data: EntryData }) {
           </thead>
           <tbody>
             {lines.map((line, i) => (
-              <tr key={i}>
-                <td className="n">{i + 1}</td>
-                {sidePickers(i, "debit")}
-                {sidePickers(i, "credit")}
-                <td className="num">
-                  <input data-field className="num" inputMode="decimal" aria-label={labels.sum} value={line.amount}
-                    onKeyDown={enter} onChange={(e) => change(i, { amount: e.target.value })} />
-                </td>
-                <td>
-                  <input data-field aria-label={labels.memo} value={line.memo}
-                    onKeyDown={enter} onChange={(e) => change(i, { memo: e.target.value })} />
-                </td>
-                <td className="n">
-                  <button type="button" className="remove" tabIndex={-1} title={labels.removeLine}
-                    aria-label={labels.removeLine} disabled={lines.length === 1}
-                    onClick={() => { setDirty(true); setLines((was) => was.filter((_, n) => n !== i)); }}>×</button>
-                </td>
-              </tr>
+              <EntryLine key={i} company={company} labels={labels} line={line} row={i}
+                single={lines.length === 1} mark={mark?.row === i ? mark : null}
+                change={(part) => change(i, part)} done={done} enter={enter}
+                remove={() => { edited(); setLines((was) => was.filter((_, n) => n !== i)); }} />
             ))}
           </tbody>
           <tfoot>
@@ -186,6 +161,8 @@ export function DocumentEntry({ data }: { data: EntryData }) {
           </tfoot>
         </table>
       </div>
+      {preview && check?.ok && <Preview postings={check.postings} labels={labels} />}
+      {preview && check && !check.ok && <p className="check bad">{labels.wontPost}: {check.problem}</p>}
     </form>
   );
 }

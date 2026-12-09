@@ -1,4 +1,4 @@
-"""The browser's form asks whether a document would post, and what (D-new-web-form): posting
+"""The browser's form asks whether a document would post, and what (D-new2): posting
 itself, rolled back. Figures — the golden example of conftest, as `test_web_entry`: a
 payment of 300 to «Поставщик B», Dt 531 (B) Ct 221 on 2026-03-05.
 """

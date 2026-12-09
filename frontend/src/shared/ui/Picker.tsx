@@ -1,8 +1,10 @@
 /** A cell that picks from a list, as the program's cells (D259): typing narrows the list
  * (the server searches, `i18n.fold`: İ/ı, ə… alike), ↑ ↓ move, Enter or Tab take the
  * highlighted item and go on (Shift — back), Esc gives back what was there. An emptied cell
- * takes nothing. */
+ * takes nothing. Enter before the list came waits for it, holding the keys typed meanwhile
+ * for the next cells (`keyQueue`). */
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { holdKeysUntil } from "./keyQueue.ts";
 
 /** An item of a list: what the cell keeps (its id) and shows. */
 export type Choice = { id: number; label: string };
@@ -16,6 +18,7 @@ type Props<T extends Choice> = {
   placeholder: string;
   nothing: string; // «Ничего не найдено»
   label: string;
+  bad?: boolean; // the rules found this cell wrong: marked, the words are beside it
 };
 
 export function Picker<T extends Choice>(props: Props<T>) {
@@ -31,13 +34,16 @@ export function Picker<T extends Choice>(props: Props<T>) {
   }, [value, shown]);
 
   const ask = useRef<AbortController | null>(null);
+  const waiting = useRef<Promise<unknown>>(Promise.resolve()); // the list being asked
+  const loaded = useRef<{ text: string; items: T[] } | null>(null); // the last list, for what
   const open = (query: string) => {
     ask.current?.abort();
     const request = new AbortController();
     ask.current = request;
-    load(query, request.signal).then(
+    waiting.current = load(query, request.signal).then(
       (found) => {
         if (request.signal.aborted) return;
+        loaded.current = { text: query, items: found };
         setItems(found);
         setCurrent(0);
       },
@@ -48,6 +54,7 @@ export function Picker<T extends Choice>(props: Props<T>) {
 
   const close = () => {
     ask.current?.abort();
+    loaded.current = null;
     setItems(null);
     typed.current = false;
   };
@@ -84,6 +91,19 @@ export function Picker<T extends Choice>(props: Props<T>) {
       setCurrent((i) => Math.max(0, Math.min(items.length - 1, i + step)));
     } else if (e.key === "Enter" || e.key === "Tab") {
       if (e.ctrlKey || e.metaKey) return; // Ctrl+Enter: the form posts
+      const query = e.currentTarget.value;
+      if (typed.current && query.trim() && loaded.current?.text !== query) {
+        // the list of this text has not come yet: wait for it, the keys typed meanwhile kept
+        e.preventDefault();
+        const back = e.shiftKey;
+        holdKeysUntil(waiting.current, () => {
+          const first = loaded.current?.text === query ? loaded.current.items[0] : undefined;
+          if (!first) return; // nothing matches: the cell keeps the text and the focus
+          pick(first);
+          onDone(back);
+        });
+        return;
+      }
       if (!settle()) {
         e.preventDefault();
         return;
@@ -101,12 +121,13 @@ export function Picker<T extends Choice>(props: Props<T>) {
 
   const active = items?.[current];
   return (
-    <div className="picker">
+    <div className={props.bad ? "picker bad" : "picker"}>
       <input
         data-field
         value={text}
         placeholder={props.placeholder}
         aria-label={props.label}
+        aria-invalid={props.bad || undefined}
         role="combobox"
         aria-expanded={items !== null}
         aria-controls={listId}

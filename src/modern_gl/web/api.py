@@ -59,6 +59,10 @@ def labels() -> dict[str, str]:
         "removeLine": tr("Удалить строку"),
         "noMatches": tr("Ничего не найдено"),
         "draft": tr("Черновик"),
+        "preview": tr("Проводки"),
+        "previewHint": tr("F7 — проводки документа"),
+        "willPost": tr("Проведётся  ✓"),
+        "wontPost": tr("не проведётся"),
         "leftOut": tr("Ещё {n} строк не показано — выберите период короче", n="{n}"),
     }
 

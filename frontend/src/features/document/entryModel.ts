@@ -38,7 +38,7 @@ export function total(lines: Line[]): number | null {
   return sum;
 }
 
-const isEmpty = (line: Line) => !line.debit.account && !line.credit.account && !line.amount.trim() && !line.memo.trim();
+export const isEmpty = (line: Line) => !line.debit.account && !line.credit.account && !line.amount.trim() && !line.memo.trim();
 
 export function body(form: Form, date: string, memo: string, lines: Line[], action: "post" | "draft") {
   const side = (s: Side) => s.subconto.map((v) => v?.id ?? null);
@@ -56,4 +56,19 @@ export function body(form: Form, date: string, memo: string, lines: Line[], acti
       memo: line.memo,
     })),
   };
+}
+
+/** The row of the form a line of the body is (counted from 1, as the server says): the empty
+ * rows are not sent. null — not a row of this form. */
+export function rowOfLine(lines: Line[], line: number | null): number | null {
+  if (line === null) return null;
+  const kept = lines.flatMap((l, row) => (isEmpty(l) ? [] : [row]));
+  return kept[line - 1] ?? null;
+}
+
+/** Where the rules said the document goes wrong, in this form's rows. */
+export type Mark = { row: number | null; cell: string | null; message: string };
+
+export function markOf(lines: Line[], problem: { line: number | null; cell: string | null; message: string }): Mark {
+  return { row: rowOfLine(lines, problem.line), cell: problem.cell, message: problem.message };
 }

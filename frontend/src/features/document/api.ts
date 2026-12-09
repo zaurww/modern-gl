@@ -26,3 +26,15 @@ export async function choices<T>(company: string, query: Record<string, string>,
 export async function saveDocument(company: string, body: object): Promise<number> {
   return (await post<{ number: number }>(company, "doc", body)).number;
 }
+
+/** A posting the form would make (F7): the account's code and name, the subconto's names. */
+export type PreviewSide = { account: string; name: string; subconto: string[] };
+export type PreviewPosting = { debit: PreviewSide; credit: PreviewSide; amount: string; memo: string };
+
+/** Would the form post (`…/doc/check`: posting run and rolled back on the server). */
+export type Check =
+  | { ok: true; postings: PreviewPosting[] }
+  | { ok: false; problem: string; line: number | null; cell: string | null };
+
+export const checkDocument = (company: string, body: object, signal: AbortSignal) =>
+  post<Check>(company, "doc/check", body, signal);

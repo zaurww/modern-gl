@@ -65,6 +65,7 @@ a.primary:hover{color:#fff;filter:brightness(1.08)}
 .check{margin:0 0 12px;color:var(--secondary)}
 .check.ok{color:var(--green)}
 .check.bad{color:var(--red)}
+.check.status{min-height:1.4em}
 .wrap{overflow-x:auto}
 table{border-collapse:collapse;font-variant-numeric:tabular-nums}
 table.full{width:100%}
@@ -103,6 +104,11 @@ table.sheet input.num{text-align:right;font-variant-numeric:tabular-nums}
 table.sheet input:focus{outline:2px solid var(--accent);outline-offset:-2px;
   background:var(--canvas)}
 table.sheet input::placeholder{color:var(--header-text)}
+form.entry .bar input.bad,table.sheet td.bad input,table.sheet .picker.bad input{
+  outline:1px solid var(--red);outline-offset:-1px}
+table.sheet tr.why td{padding:2px 8px 6px;color:var(--red);border:0}
+.preview{margin-top:20px}
+.preview h2{font-size:inherit;font-weight:600;margin:0 0 6px}
 table.sheet td.sc .picker+.picker{border-top:1px dashed var(--hairline)}
 table.sheet tfoot td{padding:4px 8px;border:0}
 table.sheet tfoot tr.total td{border-top:1px solid var(--text)}
