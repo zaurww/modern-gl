@@ -11,6 +11,7 @@ from PySide6.QtGui import QFontMetrics, QMouseEvent
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableView
 
 from modern_gl.desktop.reports_page.column_choice import ColumnChoice, column_id, width_id
+from modern_gl.desktop.reports_page.frozen import FrozenColumns
 from modern_gl.desktop.reports_page.table import (
     GROUP_GAP,
     NAME_MAX,
@@ -67,6 +68,10 @@ class ReportTable(QTableView):
             signal.connect(lambda *_: self._measured.clear())
         # a narrow window: amounts give up some width
         self.viewport().installEventFilter(self)
+        # the names stay when the figures scroll sideways; by pixels — scrolled by whole
+        # columns, a figure would stand half under them
+        self.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.frozen = FrozenColumns(self)
 
     def as_list(self, row_height: int = 34) -> None:
         """A list of documents or elements on a report page (D133, D249): no grid and no
@@ -76,6 +81,7 @@ class ReportTable(QTableView):
         self.verticalHeader().setDefaultSectionSize(row_height)
         self.report.bands = False
         self.fill_room = True
+        self.frozen.fit_rows()
 
     @property
     def choice(self) -> ColumnChoice | None:
@@ -162,6 +168,7 @@ class ReportTable(QTableView):
         self._fit_groups()
         self.remembered_widths()
         self._fitted_rows = fit_rows(self, self.report, self._fitted_rows)
+        self.frozen.fit_rows()
         hh.updateGeometry()
         self.fit_columns()
 
@@ -232,6 +239,14 @@ class ReportTable(QTableView):
         for i, width in fitted.items():
             self.setColumnWidth(i, width)
 
+    def scrollTo(self, index, hint=QAbstractItemView.ScrollHint.EnsureVisible) -> None:
+        """A row chosen by the keys is scrolled to up or down only: its frozen name is in
+        sight, the figures stay where the user scrolled them."""
+        sideways = self.horizontalScrollBar().value()
+        super().scrollTo(index, hint)
+        if index.isValid() and index.column() < self.frozen.count:
+            self.horizontalScrollBar().setValue(sideways)
+
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
         if double_click_ticks(self, event):
             self.mousePressEvent(event)
@@ -241,4 +256,5 @@ class ReportTable(QTableView):
     def eventFilter(self, watched, event) -> bool:
         if watched is self.viewport() and event.type() == QEvent.Type.Resize:
             self.fit_columns()
+            self.frozen.place()
         return super().eventFilter(watched, event)

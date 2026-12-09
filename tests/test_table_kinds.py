@@ -18,6 +18,7 @@ DESKTOP = Path(__file__).parent.parent / "src" / "modern_gl" / "desktop"
 KINDS = {
     "list_table.py": "список",
     "reports_page/report_table.py": "отчёт",
+    "reports_page/frozen.py": "отчёт",  # its frozen columns: a view over its left edge
     # entry tables: cells edited from the keyboard as in 1C
     "postings/table.py": "ввод",
     "inventory_document_page/lines_table.py": "ввод",
