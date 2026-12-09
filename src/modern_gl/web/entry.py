@@ -13,7 +13,7 @@ from typing import Any
 from modern_gl.application.catalog import AccountInfo, Catalog, search
 from modern_gl.application.journal.pasted import read_pasted
 from modern_gl.application.journal.preview import PreviewPosting, gl_postings
-from modern_gl.application.ledger import Ledger, PostingInput
+from modern_gl.application.ledger import Ledger
 from modern_gl.application.queries import (
     DocumentData,
     document_by_number,
@@ -24,12 +24,12 @@ from modern_gl.application.queries import (
 from modern_gl.application.quick_entry.last_time import last_time
 from modern_gl.assistant.companies import Companies
 from modern_gl.domain.errors import LedgerError, PeriodClosedError, ValidationError
-from modern_gl.domain.money import format_minor, to_minor
+from modern_gl.domain.money import format_minor
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import dry_run
+from modern_gl.web.entry_lines import POSITIONS, postings_of
 
 LIMIT = 50  # a list shows the first matches; typing narrows it
-POSITIONS = 3
 
 
 def account_info(cat: Catalog, account: AccountInfo) -> dict[str, Any]:
@@ -134,60 +134,6 @@ def draft_form(cat: Catalog, number: int) -> dict[str, Any] | None:
             for p in doc.postings
         ],
     }
-
-
-def postings_of(body: dict[str, Any]) -> list[PostingInput]:
-    """The lines the form sent: account and element ids, the amount as text ("1200.50")."""
-    lines = body.get("lines")
-    if not isinstance(lines, list) or not lines:
-        raise ValidationError(tr("нет проводок"))
-    return [_posting(i, line) for i, line in enumerate(lines, start=1)]
-
-
-def _posting(i: int, line: object) -> PostingInput:
-    if not isinstance(line, dict):
-        raise ValidationError(tr("строка {line}: неверные данные", line=i))
-    debit, credit = line.get("debit"), line.get("credit")
-    if type(debit) is not int:
-        raise ValidationError(
-            tr("строка {line}: не указан счёт дебета", line=i), line=i, cell="debit"
-        )
-    if type(credit) is not int:
-        raise ValidationError(
-            tr("строка {line}: не указан счёт кредита", line=i), line=i, cell="credit"
-        )
-    return PostingInput(
-        debit,
-        credit,
-        _amount(i, line.get("amount")),
-        _values(i, line.get("debit_subconto")),
-        _values(i, line.get("credit_subconto")),
-        str(line.get("memo") or ""),
-    )
-
-
-def _amount(i: int, typed: object) -> str:
-    """The amount as typed ("1 200,50"), said wrong at its own cell."""
-    text = str(typed or "").replace(" ", "").replace(",", ".")
-    if not text:
-        raise ValidationError(tr("строка {line}: не указана сумма", line=i), line=i, cell="amount")
-    try:
-        to_minor(text)
-    except ValueError as e:
-        raise ValidationError(
-            tr("строка {line}: {error}", line=i, error=e), line=i, cell="amount"
-        ) from e
-    return text
-
-
-def _values(i: int, values: object) -> list[int | None]:
-    if values is None:
-        return []
-    if not isinstance(values, list) or len(values) > POSITIONS:
-        raise ValidationError(tr("строка {line}: неверные данные", line=i))
-    if any(v is not None and type(v) is not int for v in values):
-        raise ValidationError(tr("строка {line}: неверные данные", line=i))
-    return list(values)
 
 
 def save(ledger: Ledger, company_id: int, body: dict[str, Any]) -> int:
