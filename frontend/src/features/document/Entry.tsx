@@ -1,7 +1,7 @@
 /** The entry form of a journal document in the browser (D259): a new one or a draft. Enter
  * goes to the next cell that applies (an account brings its subconto cells), Enter on the
  * last one starts a new line, Ctrl+Enter posts, F7 shows the postings. While typing the
- * server says whether it would post and where not (D-new2): the cell is marked once
+ * server says whether it would post and where not (D262): the cell is marked once
  * its row is left, or at once after a refused save. Ctrl+Z / Ctrl+Y step back and forth;
  * what is typed is kept in the browser until saved (`useDraft`). Saving is one `Ledger`
  * scenario. */

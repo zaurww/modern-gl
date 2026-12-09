@@ -1,4 +1,4 @@
-"""Lines pasted from Excel into a document's form (D-new2): accounts by code or name, the
+"""Lines pasted from Excel into a document's form (D262): accounts by code or name, the
 elements by name, the amount as Excel writes it. With a header line the columns go by their
 names (as the journal import reads them, `importing.header`); without one — in the form's
 order: Дт, its subconto, Кт, its subconto, Сумма, Содержание. Nothing is written: what is

@@ -1,4 +1,4 @@
-/** Nothing typed is lost (D-new2): the form keeps what it holds in the browser's storage
+/** Nothing typed is lost (D262): the form keeps what it holds in the browser's storage
  * until it is saved; opened again — the same document as the server had it then — it comes
  * back. The server's document changed since: the kept typing is not put over it. */
 import type { Draft } from "./entryModel.ts";

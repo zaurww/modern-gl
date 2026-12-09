@@ -1,4 +1,4 @@
-"""«As the last time» in a form (D-new2): a side chosen — an account with a counterparty, an
+"""«As the last time» in a form (D262): a side chosen — an account with a counterparty, an
 item… — brings the other side and the memo of the latest posting that had this side."""
 
 from __future__ import annotations

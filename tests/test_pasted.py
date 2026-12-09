@@ -1,4 +1,4 @@
-"""Lines pasted from Excel into the browser's form (D-new2). The golden example's chart:
+"""Lines pasted from Excel into the browser's form (D262). The golden example's chart:
 531 Поставщики (Контрагенты: Поставщик A, B), 221 Банк 1, 201 Материалы, 721 Адм. расходы."""
 
 import json

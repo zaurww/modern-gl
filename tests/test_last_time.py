@@ -1,4 +1,4 @@
-"""«As the last time» (D-new2): a side chosen brings the other side of the latest posting
+"""«As the last time» (D262): a side chosen brings the other side of the latest posting
 that had it. History newest first, as `past_postings` gives it."""
 
 import pytest

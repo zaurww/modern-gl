@@ -1,4 +1,4 @@
-"""«As the last time» and the recent elements in the browser's form (D-new2). The golden
+"""«As the last time» and the recent elements in the browser's form (D262). The golden
 example: 2026-01-10 Dt 201 Ct 531 (A) 1 200; 01-15 Dt 531 (A) Ct 221 1 000; 02-03 Dt 201
 Ct 531 (B) 500. Then the form posts 2026-03-05 Dt 531 (B) Ct 221 300 «Оплата B»."""
 
