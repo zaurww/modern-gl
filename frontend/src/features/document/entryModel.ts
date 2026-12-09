@@ -81,3 +81,11 @@ export type Mark = { row: number | null; cell: string | null; message: string };
 export function markOf(lines: Line[], problem: { line: number | null; cell: string | null; message: string }): Mark {
   return { row: rowOfLine(lines, problem.line), cell: problem.cell, message: problem.message };
 }
+
+/** The line with what the last such posting had (`…/last`): the other side and the memo —
+ * only where nothing is chosen or typed yet. null — nothing to add. */
+export function withLastTime(line: Line, chosen: "debit" | "credit", other: Side, memo: string): Line | null {
+  const to = chosen === "debit" ? "credit" : "debit";
+  if (line[to].account !== null) return null;
+  return { ...line, [to]: other, memo: line.memo.trim() ? line.memo : memo };
+}

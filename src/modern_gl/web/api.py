@@ -199,7 +199,27 @@ def choices(view: View, query: dict[str, str]) -> str:
     if query.get("what") == "account":
         return _json({"items": entry.account_choices(cat, text)})
     kind, owner = query.get("kind", ""), query.get("owner", "")
-    if not kind.isdecimal() or (owner and not owner.isdecimal()):
+    account, pos = query.get("account", ""), query.get("pos", "")
+    if not kind.isdecimal() or not all(x.isdecimal() for x in (owner, account, pos) if x):
         raise ValueError(tr("Неверный запрос списка"))
-    found = entry.value_choices(cat, int(kind), int(owner) if owner else None, text)
+    recent = entry.recent_values(cat, int(account), int(pos)) if account and pos else []
+    found = entry.value_choices(cat, int(kind), int(owner) if owner else None, text, recent)
     return _json({"items": found})
+
+
+def last_time(view: View, query: dict[str, str]) -> str:
+    """«As the last time» for a side of a line: `?side=debit&account=7&subconto=[12,null]`."""
+    side, account = query.get("side", ""), query.get("account", "")
+    try:
+        values = json.loads(query.get("subconto") or "[]")
+    except ValueError:
+        values = None
+    if (
+        side not in ("debit", "credit")
+        or not account.isdecimal()
+        or not isinstance(values, list)
+        or len(values) > entry.POSITIONS
+        or not all(v is None or type(v) is int for v in values)
+    ):
+        raise ValueError(tr("Неверный запрос списка"))
+    return _json(entry.last_line(Catalog(view.conn, view.company_id), side, int(account), values))

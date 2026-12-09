@@ -4,13 +4,15 @@
 
 type Held = { key: string; shift: boolean };
 
+const HELD = new Set(["Enter", "Tab", "Backspace", "ArrowDown", "ArrowUp", "Escape"]);
+
 let holding: Held[] | null = null; // the keys held while a cell waits; null — none waits
 
 const printable = (e: KeyboardEvent) => e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey;
 
 function hold(e: KeyboardEvent) {
   if (holding === null) return;
-  if (printable(e) || e.key === "Enter" || e.key === "Tab" || e.key === "Backspace") {
+  if (printable(e) || HELD.has(e.key)) {
     holding.push({ key: e.key, shift: e.shiftKey });
     e.preventDefault();
     e.stopPropagation();

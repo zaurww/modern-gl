@@ -12,9 +12,12 @@ import { Problem } from "../../shared/api/http.ts";
 import { companyPath } from "../../shared/lib/address.ts";
 import { amount } from "../../shared/lib/amount.ts";
 import { fromMinor } from "../../shared/lib/money.ts";
-import { saveDocument } from "./api.ts";
+import { lastTime, saveDocument } from "./api.ts";
 import { EntryLine } from "./EntryLine.tsx";
-import { body, emptyLine, isEmpty, markOf, total, type Draft, type Form, type Line, type Mark } from "./entryModel.ts";
+import {
+  body, emptyLine, isEmpty, markOf, total, withLastTime,
+  type Draft, type Form, type Line, type Mark, type Side,
+} from "./entryModel.ts";
 import { Preview } from "./Preview.tsx";
 import { useCheck } from "./useCheck.ts";
 import { useDraft } from "./useDraft.ts";
@@ -68,9 +71,25 @@ export function DocumentEntry({ data }: { data: EntryData }) {
     state.change(to, group);
   };
   const setLines = (to: (was: Line[]) => Line[], group: string | null = null) =>
-    update((d) => ({ ...d, lines: to(d.lines) }), group);
+    update((d) => {
+      const lines = to(d.lines);
+      return lines === d.lines ? d : { ...d, lines }; // nothing changed: no step
+    }, group);
   const change = (i: number, line: Partial<Line>, group: string | null) =>
     setLines((was) => was.map((l, n) => (n === i ? { ...l, ...line } : l)), group);
+  /** An element chosen on a side: the other side and the memo as the last time, if the
+   * line has none yet when the answer comes (one step: Ctrl+Z takes it back). */
+  const picked = (i: number, which: "debit" | "credit", side: Side) => {
+    if (!side.account) return;
+    const values = side.subconto.map((v) => v?.id ?? null);
+    lastTime(company, which, side.account.id, values).then((answer) => {
+      if (!answer.found) return;
+      setLines((was) => {
+        const filled = was[i] && withLastTime(was[i], which, answer.other, answer.memo);
+        return filled ? was.map((l, n) => (n === i ? filled : l)) : was;
+      });
+    }, () => undefined);
+  };
   const addLine = () => {
     flushSync(() => setLines((was) => [...was, emptyLine()]));
     const rows = sheet.current?.querySelectorAll("tbody tr[data-row]");
@@ -159,6 +178,7 @@ export function DocumentEntry({ data }: { data: EntryData }) {
               <EntryLine key={i} company={company} labels={labels} line={line} row={i}
                 single={lines.length === 1} mark={mark?.row === i ? mark : null}
                 change={(part, group) => change(i, part, group)} done={done} enter={enter}
+                picked={(which, side) => picked(i, which, side)}
                 remove={() => setLines((was) => was.filter((_, n) => n !== i))} />
             ))}
           </tbody>

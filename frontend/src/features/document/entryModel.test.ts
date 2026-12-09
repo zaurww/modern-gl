@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { emptyLine, markOf, rowOfLine, type Line } from "./entryModel.ts";
+import { emptyLine, markOf, rowOfLine, withLastTime, type Line, type Side } from "./entryModel.ts";
 
 const filled = (amount: string): Line => ({ ...emptyLine(), amount });
 
@@ -15,4 +15,18 @@ test("a line the server names is the row of the form, empty rows skipped", () =>
 test("a mark keeps the cell and the words", () => {
   const mark = markOf([emptyLine(), filled("5")], { line: 1, cell: "amount", message: "m" });
   assert.deepEqual(mark, { row: 1, cell: "amount", message: "m" });
+});
+
+const side = (id: number): Side => ({
+  account: { id, label: String(id), short: String(id), subconto: [] },
+  subconto: [null, null, null],
+});
+
+test("the last time fills the other side and the memo, never over what is there", () => {
+  const line: Line = { ...emptyLine(), debit: side(531) };
+  const filled = withLastTime(line, "debit", side(221), "Оплата B");
+  assert.equal(filled?.credit.account?.id, 221);
+  assert.equal(filled?.memo, "Оплата B");
+  assert.equal(withLastTime({ ...line, credit: side(222) }, "debit", side(221), "x"), null);
+  assert.equal(withLastTime({ ...line, memo: "свой" }, "debit", side(221), "x")?.memo, "свой");
 });

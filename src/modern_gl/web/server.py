@@ -136,6 +136,8 @@ class Site:
                 return api.document(view, int(number))
             case ["choices"] if view.writable:
                 return api.choices(view, query)
+            case ["last"] if view.writable:
+                return api.last_time(view, query)
         raise NotFoundError(tr("Такой страницы нет"))
 
     def _view(self, name: str, query: dict[str, str], names: list[str]) -> pages.View:

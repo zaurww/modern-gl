@@ -17,6 +17,7 @@ type Props = {
   change: (line: Partial<Line>, group: string | null) => void; // group: the cell typed in (Ctrl+Z)
   remove: () => void;
   done: (back: boolean) => void; // on to the next cell
+  picked: (which: "debit" | "credit", side: Side) => void; // an element chosen: «as the last time»
   enter: (e: KeyboardEvent<HTMLElement>) => void;
 };
 
@@ -53,10 +54,13 @@ export function EntryLine(props: Props) {
         bad={bad(`${which}_sc${position.pos + 1}`)}
         load={(q, signal) => choices<Choice>(company, {
           what: "value", kind: String(position.kind), owner: String(ownerOf(s, position) ?? ""), q,
+          account: String(s.account?.id ?? ""), pos: String(position.pos + 1), // its recent first
         }, signal)}
         onPick={(v) => {
           const values = s.subconto.map((was, pos) => (pos === position.pos ? v : was));
-          flushSync(() => change({ [which]: { ...s, subconto: values } satisfies Side }, null));
+          const chosen = { ...s, subconto: values } satisfies Side;
+          flushSync(() => change({ [which]: chosen }, null));
+          if (v) props.picked(which, chosen);
         }}
         onDone={next}
       />

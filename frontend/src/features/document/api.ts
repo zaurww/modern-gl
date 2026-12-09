@@ -2,7 +2,7 @@
  * and saving (D259). */
 import type { Answer } from "../../shared/api/answer.ts";
 import { get, post } from "../../shared/api/http.ts";
-import type { Form } from "./entryModel.ts";
+import type { Form, Side as FormSide } from "./entryModel.ts";
 
 export type Side = { account: string; subconto: string[] };
 export type Posting = { debit: Side; credit: Side; amount: string; memo: string };
@@ -38,3 +38,9 @@ export type Check =
 
 export const checkDocument = (company: string, body: object, signal: AbortSignal) =>
   post<Check>(company, "doc/check", body, signal);
+
+/** «As the last time»: the other side and the memo of the latest posting with this side. */
+export type LastTime = { found: false } | { found: true; other: FormSide; memo: string };
+
+export const lastTime = (company: string, side: "debit" | "credit", account: number, subconto: (number | null)[]) =>
+  get<LastTime>(company, "last", { side, account: String(account), subconto: JSON.stringify(subconto) });

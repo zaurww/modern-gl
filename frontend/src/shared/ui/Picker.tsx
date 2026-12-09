@@ -27,16 +27,25 @@ export function Picker<T extends Choice>(props: Props<T>) {
   const [items, setItems] = useState<T[] | null>(null); // null: the list is closed
   const [current, setCurrent] = useState(0);
   const typed = useRef(false); // the text was typed: it names something to pick
+  const walked = useRef(false); // ↑ ↓ moved in the list: the highlighted item is the choice
   const listId = useId();
 
+  const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (!typed.current) setText(value ? shown(value) : "");
+    if (typed.current) return;
+    setText(value ? shown(value) : "");
+    // filled from elsewhere (as the last time) while the cell is in focus: typing replaces it
+    // (asked again a frame later: `select()` would take the focus back from the next cell)
+    const own = () => document.activeElement === input.current;
+    if (own()) requestAnimationFrame(() => own() && input.current?.select());
   }, [value, shown]);
 
   const ask = useRef<AbortController | null>(null);
   const waiting = useRef<Promise<unknown>>(Promise.resolve()); // the list being asked
   const loaded = useRef<{ text: string; items: T[] } | null>(null); // the last list, for what
+  const asked = useRef<string | null>(null); // the text of the last list asked
   const open = (query: string) => {
+    asked.current = query;
     ask.current?.abort();
     const request = new AbortController();
     ask.current = request;
@@ -54,9 +63,11 @@ export function Picker<T extends Choice>(props: Props<T>) {
 
   const close = () => {
     ask.current?.abort();
+    asked.current = null;
     loaded.current = null;
     setItems(null);
     typed.current = false;
+    walked.current = false;
   };
   const pick = (item: T | null) => {
     close();
@@ -68,7 +79,7 @@ export function Picker<T extends Choice>(props: Props<T>) {
   const settle = (): boolean => {
     if (!typed.current) return true;
     if (!text.trim()) {
-      pick(null);
+      pick(walked.current ? (items?.[current] ?? null) : null); // emptied: nothing
       return true;
     }
     const item = items?.[current];
@@ -82,6 +93,7 @@ export function Picker<T extends Choice>(props: Props<T>) {
   const keys = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
+      walked.current = true; // the list opened or walked by ↓ ↑: Enter takes the highlighted
       if (items === null) {
         typed.current = true;
         open(text === (value ? shown(value) : "") ? "" : text);
@@ -91,15 +103,16 @@ export function Picker<T extends Choice>(props: Props<T>) {
       setCurrent((i) => Math.max(0, Math.min(items.length - 1, i + step)));
     } else if (e.key === "Enter" || e.key === "Tab") {
       if (e.ctrlKey || e.metaKey) return; // Ctrl+Enter: the form posts
-      const query = e.currentTarget.value;
-      if (typed.current && query.trim() && loaded.current?.text !== query) {
-        // the list of this text has not come yet: wait for it, the keys typed meanwhile kept
+      const query = asked.current;
+      if (typed.current && query !== null && loaded.current?.text !== query) {
+        // the list asked last has not come yet: wait for it, the keys typed meanwhile kept
         e.preventDefault();
         const back = e.shiftKey;
+        const emptied = !e.currentTarget.value.trim() && !walked.current;
         holdKeysUntil(waiting.current, () => {
           const first = loaded.current?.text === query ? loaded.current.items[0] : undefined;
-          if (!first) return; // nothing matches: the cell keeps the text and the focus
-          pick(first);
+          if (!emptied && !first) return; // nothing matches: the cell keeps the text and the focus
+          pick(emptied ? null : (first ?? null));
           onDone(back);
         });
         return;
@@ -123,6 +136,7 @@ export function Picker<T extends Choice>(props: Props<T>) {
   return (
     <div className={props.bad ? "picker bad" : "picker"}>
       <input
+        ref={input}
         data-field
         value={text}
         placeholder={props.placeholder}
@@ -135,6 +149,7 @@ export function Picker<T extends Choice>(props: Props<T>) {
         aria-activedescendant={active ? `${listId}-${active.id}` : undefined}
         onChange={(e) => {
           typed.current = true;
+          walked.current = false;
           setText(e.target.value);
           open(e.target.value);
         }}

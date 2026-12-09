@@ -4,15 +4,23 @@ program, one transaction each. Nothing about accounting is decided here."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import date
+from functools import partial
 from typing import Any
 
 from modern_gl.application.catalog import AccountInfo, Catalog, search
 from modern_gl.application.journal.preview import PreviewPosting, gl_postings
 from modern_gl.application.ledger import Ledger, PostingInput
-from modern_gl.application.queries import DocumentData, document_by_number, load_document
+from modern_gl.application.queries import (
+    DocumentData,
+    document_by_number,
+    load_document,
+    past_postings,
+    recent_subconto,
+)
+from modern_gl.application.quick_entry.last_time import last_time
 from modern_gl.assistant.companies import Companies
 from modern_gl.domain.errors import LedgerError, PeriodClosedError, ValidationError
 from modern_gl.domain.money import format_minor, to_minor
@@ -48,13 +56,42 @@ def account_choices(cat: Catalog, text: str) -> list[dict[str, Any]]:
     return [account_info(cat, by_label[label]) for label in search(list(by_label), text)[:LIMIT]]
 
 
-def value_choices(cat: Catalog, kind: int, owner: int | None, text: str) -> list[dict[str, Any]]:
-    """The elements of a directory a subconto cell offers (a contract — its owner's)."""
+def value_choices(
+    cat: Catalog, kind: int, owner: int | None, text: str, recent: Sequence[int] = ()
+) -> list[dict[str, Any]]:
+    """The elements of a directory a subconto cell offers (a contract — its owner's); before
+    anything is typed, the ones this account had lately come first."""
     by_label = {v.label: v for v in cat.values(kind, owner)}
-    return [
-        {"id": by_label[label].id, "label": by_label[label].name}
-        for label in search(list(by_label), text)[:LIMIT]
-    ]
+    found = [by_label[label] for label in search(list(by_label), text)]
+    if not text.strip() and recent:
+        order = {value_id: n for n, value_id in enumerate(recent)}
+        found.sort(key=lambda v: order.get(v.id, len(order)))
+    return [{"id": v.id, "label": v.name} for v in found[:LIMIT]]
+
+
+def recent_values(cat: Catalog, account: int, position: int) -> list[int]:
+    """The elements an account's subconto position (1..3) had lately, newest first."""
+    return recent_subconto(cat.conn, cat.company_id, account, position, limit=LIMIT)
+
+
+def last_line(cat: Catalog, side: str, account: int, values: list[int | None]) -> dict[str, Any]:
+    """«As the last time»: the other side and the memo of the latest posting with this side
+    (`application.quick_entry.last_time`); {"found": False} — none."""
+    past = last_time(past_postings(cat.conn, cat.company_id), side, account, values)
+    if past is None:
+        return {"found": False}
+    other, elements = (
+        (past.credit, past.credit_sc) if side == "debit" else (past.debit, past.debit_sc)
+    )
+    return {"found": True, "other": _side(cat, other, elements), "memo": past.memo}
+
+
+def _side(cat: Catalog, account_id: int, values: Sequence[int | None]) -> dict[str, Any]:
+    padded = [*values, *[None] * POSITIONS][:POSITIONS]
+    return {
+        "account": account_info(cat, cat.accounts[account_id]),
+        "subconto": [None if v is None else {"id": v, "label": cat.value(v).name} for v in padded],
+    }
 
 
 def editable(doc: DocumentData) -> bool:
@@ -81,15 +118,7 @@ def draft_form(cat: Catalog, number: int) -> dict[str, Any] | None:
     if not editable(doc):
         return None
 
-    def side(account_id: int, values: tuple[int | None, ...]) -> dict[str, Any]:
-        padded = [*values, *[None] * POSITIONS][:POSITIONS]
-        return {
-            "account": account_info(cat, cat.accounts[account_id]),
-            "subconto": [
-                None if v is None else {"id": v, "label": cat.value(v).name} for v in padded
-            ],
-        }
-
+    side = partial(_side, cat)
     return {
         "number": doc.number,
         "date": doc.doc_date,
