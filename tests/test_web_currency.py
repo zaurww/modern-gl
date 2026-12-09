@@ -1,4 +1,4 @@
-"""The browser's form with currency and quantity (D-new-web-currency): the manat amount of
+"""The browser's form with currency and quantity (D263): the manat amount of
 a currency line is counted on the server — at the rate typed, or the document day's; the
 quantity of a counted account is passed on. Figures by hand:
 USD on 2026-03-01 — 1.7000: 1 000.00 USD = 1 700.00; at 1.6995 — 1 699.50;
