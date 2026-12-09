@@ -8,14 +8,13 @@ from datetime import date
 
 from modern_gl.application.bank import (
     ACCOUNT_KINDS,
-    DIFF,
     KIND_NAMES,
-    OK,
     BankAccount,
     BankStatement,
     Statement,
     StatementLine,
 )
+from modern_gl.application.bank.words import checks_text, checks_tone, status_text, status_tone
 from modern_gl.desktop.reports_page import Column
 from modern_gl.desktop.widgets import bank_status_icon, ru_date
 from modern_gl.domain.dates import date_range
@@ -82,30 +81,6 @@ def account_rows(accounts: list[BankAccount]) -> list[GroupRow | BankAccount]:
     return rows
 
 
-def checks_text(a: BankAccount) -> str:
-    """What is left to check against the bank; a cash desk has no bank."""
-    if a.place.is_cash:
-        return ""
-    parts = []
-    if a.differences:
-        parts.append(tr("расхождение: {n}", n=a.differences))
-    if a.unchecked:
-        parts.append(tr("без остатка банка: {n}", n=a.unchecked))
-    if not parts and a.last_statement:
-        return tr("всё сверено")
-    return "  ·  ".join(parts)
-
-
-def checks_tone(a: BankAccount) -> str | None:
-    if a.place.is_cash:
-        return None
-    if a.differences:
-        return "red"
-    if a.unchecked:
-        return "amber"
-    return "green" if a.last_statement else None
-
-
 def account_columns() -> list[Column]:
     def on_account(get):
         return lambda r: get(r) if isinstance(r, BankAccount) else ""
@@ -135,27 +110,6 @@ def account_columns() -> list[Column]:
 
 
 # ---- the statements of an account -----------------------------------------------------
-
-
-def status_text(s: BankStatement) -> str:
-    if s.removed:  # the bank moved this money: the books lack it, whatever the balances
-        return tr("удалено строк банка: {n}", n=s.removed)
-    if s.status == OK:
-        return tr("сверена")
-    if s.status == DIFF and s.drafts:  # the drafts do not move the balance: say so
-        return tr(
-            "расхождение {amount} · черновиков {n}",
-            amount=format_minor(s.difference or 0),
-            n=s.drafts,
-        )
-    if s.status == DIFF:
-        return tr("расхождение {amount}", amount=format_minor(s.difference or 0))
-    return tr("остаток банка не введён")
-
-
-def status_tone(s: BankStatement) -> str:
-    # the bank's lines deleted: amber, waiting — not red all over after a deletion
-    return "amber" if s.removed else {OK: "green", DIFF: "red"}.get(s.status, "amber")
 
 
 def statement_columns(cash: bool = False) -> list[Column]:

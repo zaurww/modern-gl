@@ -1,0 +1,55 @@
+"""What the bank's lists say of an account and a statement (D78): how far it agrees with
+the bank, in words and a tone (green, amber, red) — the program's page and the browser's
+say the same."""
+
+from __future__ import annotations
+
+from modern_gl.application.bank.accounts import BankAccount
+from modern_gl.application.bank.statements import DIFF, OK, BankStatement
+from modern_gl.domain.money import format_minor
+from modern_gl.i18n import tr
+
+
+def checks_text(a: BankAccount) -> str:
+    """What is left to check against the bank; a cash desk has no bank."""
+    if a.place.is_cash:
+        return ""
+    parts = []
+    if a.differences:
+        parts.append(tr("расхождение: {n}", n=a.differences))
+    if a.unchecked:
+        parts.append(tr("без остатка банка: {n}", n=a.unchecked))
+    if not parts and a.last_statement:
+        return tr("всё сверено")
+    return "  ·  ".join(parts)
+
+
+def checks_tone(a: BankAccount) -> str | None:
+    if a.place.is_cash:
+        return None
+    if a.differences:
+        return "red"
+    if a.unchecked:
+        return "amber"
+    return "green" if a.last_statement else None
+
+
+def status_text(s: BankStatement) -> str:
+    if s.removed:  # the bank moved this money: the books lack it, whatever the balances
+        return tr("удалено строк банка: {n}", n=s.removed)
+    if s.status == OK:
+        return tr("сверена")
+    if s.status == DIFF and s.drafts:  # the drafts do not move the balance: say so
+        return tr(
+            "расхождение {amount} · черновиков {n}",
+            amount=format_minor(s.difference or 0),
+            n=s.drafts,
+        )
+    if s.status == DIFF:
+        return tr("расхождение {amount}", amount=format_minor(s.difference or 0))
+    return tr("остаток банка не введён")
+
+
+def status_tone(s: BankStatement) -> str:
+    # the bank's lines deleted: amber, waiting — not red all over after a deletion
+    return "amber" if s.removed else {OK: "green", DIFF: "red"}.get(s.status, "amber")

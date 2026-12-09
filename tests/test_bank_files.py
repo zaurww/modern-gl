@@ -702,7 +702,7 @@ def test_the_statement_says_why_a_line_waits(ledger, firm, files):
     two drafts (Beta −300.00, Alfa −100.00)."""
     from modern_gl.application.bank.statement import statement
     from modern_gl.application.bank.statements import bank_statements
-    from modern_gl.desktop.bank_page.levels import status_text
+    from modern_gl.application.bank.words import status_text
     from modern_gl.domain.money import format_minor
 
     cid = firm["cid"]
