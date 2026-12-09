@@ -23,7 +23,7 @@ from modern_gl.application import queries
 from modern_gl.assistant.companies import Companies
 from modern_gl.assistant.server import workspace_from
 from modern_gl.domain.company import STOCK_ONLY
-from modern_gl.domain.errors import LedgerError, NotFoundError
+from modern_gl.domain.errors import LedgerError, NotFoundError, ValidationError
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.app_settings import read_settings
 from modern_gl.infrastructure.backup import BackupError
@@ -61,23 +61,30 @@ class Site:
         self.writable = writable
 
     def save(self, target: str, body: bytes) -> Reply:
-        """A document of the journal sent by the form (D259): `POST /api/c/<company>/doc`."""
+        """A document of the journal sent by the form (D259): `POST /api/c/<company>/doc`
+        saves it, `…/doc/check` says whether it would post and what (nothing written)."""
         parts = [unquote(p) for p in urlsplit(target).path.split("/") if p]
         try:
             if not self.writable:
                 raise PermissionError(tr("Запись выключена: запустите modern-gl-web --write"))
-            if len(parts) != 4 or parts[:2] != ["api", "c"] or parts[3] != "doc":
+            if parts[:2] != ["api", "c"] or parts[3:] not in (["doc"], ["doc", "check"]):
                 raise NotFoundError(tr("Такой страницы нет"))
             data = json.loads(body.decode("utf-8"))
             if not isinstance(data, dict):
                 raise ValueError(tr("Неверные данные формы"))
             with entry.writing(self.companies, parts[2]) as (ledger, company_id):
+                if parts[4:]:
+                    return Reply(
+                        HTTPStatus.OK, api.as_json(entry.check(ledger, company_id, data)), JSON
+                    )
                 number = entry.save(ledger, company_id, data)
             return Reply(HTTPStatus.OK, json.dumps({"number": number}), JSON)
         except PermissionError as e:
             return Reply(HTTPStatus.FORBIDDEN, api.problem(str(e)), JSON)
         except NotFoundError as e:
             return Reply(HTTPStatus.NOT_FOUND, api.problem(str(e)), JSON)
+        except ValidationError as e:
+            return Reply(HTTPStatus.BAD_REQUEST, api.problem(str(e), e.line, e.cell), JSON)
         except (LedgerError, BackupError, ValueError, UnicodeDecodeError) as e:
             return Reply(HTTPStatus.BAD_REQUEST, api.problem(str(e)), JSON)
 
@@ -174,6 +181,9 @@ def make_handler(site: Site, reader: ThreadPoolExecutor) -> type[BaseHTTPRequest
             port = self.connection.getsockname()[1]
             hosts = (f"127.0.0.1:{port}", f"localhost:{port}")
             length = int(self.headers.get("Content-Length") or 0)
+            # read before answering, even a refusal: a reply to a request not read through
+            # makes Windows reset the connection, and the sender sees no answer at all
+            body = self.rfile.read(length) if 0 < length <= MAX_BODY else b""
             if (
                 self.headers.get("Host") not in hosts
                 or self.headers.get("Origin") not in {f"http://{h}" for h in hosts}
@@ -182,7 +192,6 @@ def make_handler(site: Site, reader: ThreadPoolExecutor) -> type[BaseHTTPRequest
             ):
                 self._send(Reply(HTTPStatus.FORBIDDEN, kind="text/plain"))
                 return
-            body = self.rfile.read(length)
             self._send(reader.submit(site.save, self.path, body).result())
 
         def _send(self, reply: Reply) -> None:

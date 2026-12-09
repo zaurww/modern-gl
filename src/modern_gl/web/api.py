@@ -155,8 +155,13 @@ def subconto_values(text: str) -> tuple[int | None, ...]:
     return tuple(values)
 
 
-def problem(message: str) -> str:
-    return _json({"error": message, "labels": labels()})
+def problem(message: str, line: int | None = None, cell: str | None = None) -> str:
+    """An error as JSON; `line` and `cell` — where in the form, when the rules say."""
+    return _json({"error": message, "line": line, "cell": cell, "labels": labels()})
+
+
+def as_json(data: dict[str, Any]) -> str:
+    return _json(data)
 
 
 def _json(data: dict[str, Any]) -> str:

@@ -10,12 +10,14 @@ from datetime import date
 from typing import Any
 
 from modern_gl.application.catalog import AccountInfo, Catalog, search
+from modern_gl.application.journal.preview import PreviewPosting, gl_postings
 from modern_gl.application.ledger import Ledger, PostingInput
 from modern_gl.application.queries import DocumentData, document_by_number, load_document
 from modern_gl.assistant.companies import Companies
-from modern_gl.domain.errors import ValidationError
-from modern_gl.domain.money import format_minor
+from modern_gl.domain.errors import LedgerError, PeriodClosedError, ValidationError
+from modern_gl.domain.money import format_minor, to_minor
 from modern_gl.i18n import tr
+from modern_gl.infrastructure.db import dry_run
 
 LIMIT = 50  # a list shows the first matches; typing narrows it
 POSITIONS = 3
@@ -116,16 +118,36 @@ def _posting(i: int, line: object) -> PostingInput:
     if not isinstance(line, dict):
         raise ValidationError(tr("строка {line}: неверные данные", line=i))
     debit, credit = line.get("debit"), line.get("credit")
-    if type(debit) is not int or type(credit) is not int:
-        raise ValidationError(tr("строка {line}: укажите счета дебета и кредита", line=i))
+    if type(debit) is not int:
+        raise ValidationError(
+            tr("строка {line}: не указан счёт дебета", line=i), line=i, cell="debit"
+        )
+    if type(credit) is not int:
+        raise ValidationError(
+            tr("строка {line}: не указан счёт кредита", line=i), line=i, cell="credit"
+        )
     return PostingInput(
         debit,
         credit,
-        str(line.get("amount") or "").replace(" ", "").replace(",", "."),
+        _amount(i, line.get("amount")),
         _values(i, line.get("debit_subconto")),
         _values(i, line.get("credit_subconto")),
         str(line.get("memo") or ""),
     )
+
+
+def _amount(i: int, typed: object) -> str:
+    """The amount as typed ("1 200,50"), said wrong at its own cell."""
+    text = str(typed or "").replace(" ", "").replace(",", ".")
+    if not text:
+        raise ValidationError(tr("строка {line}: не указана сумма", line=i), line=i, cell="amount")
+    try:
+        to_minor(text)
+    except ValueError as e:
+        raise ValidationError(
+            tr("строка {line}: {error}", line=i, error=e), line=i, cell="amount"
+        ) from e
+    return text
 
 
 def _values(i: int, values: object) -> list[int | None]:
@@ -141,6 +163,37 @@ def _values(i: int, values: object) -> list[int | None]:
 def save(ledger: Ledger, company_id: int, body: dict[str, Any]) -> int:
     """The form saved: a new document or a draft's edits, kept as a draft or posted —
     one `Ledger` scenario each. Returns the document's number."""
+    return load_document(ledger.conn, company_id, _write(ledger, company_id, body)).number
+
+
+def check(ledger: Ledger, company_id: int, body: dict[str, Any]) -> dict[str, Any]:
+    """Would the form post, and the postings it would make (F7): posting itself, run and
+    rolled back (`dry_run`) — the check and the posting cannot differ. When not, why and
+    where: the line and the cell a form marks."""
+    try:
+        with dry_run(ledger.conn):
+            postings = gl_postings(
+                ledger.conn, company_id, _write(ledger, company_id, {**body, "action": "post"})
+            )
+    except PeriodClosedError as e:
+        return {"ok": False, "problem": str(e), "line": None, "cell": "date"}
+    except ValidationError as e:
+        return {"ok": False, "problem": str(e), "line": e.line, "cell": e.cell}
+    except (LedgerError, ValueError) as e:
+        return {"ok": False, "problem": str(e), "line": None, "cell": None}
+    return {"ok": True, "postings": [_shown(p) for p in postings]}
+
+
+def _shown(p: PreviewPosting) -> dict[str, Any]:
+    return {
+        "debit": {"account": p.debit, "name": p.debit_name, "subconto": list(p.debit_subconto)},
+        "credit": {"account": p.credit, "name": p.credit_name, "subconto": list(p.credit_subconto)},
+        "amount": format_minor(p.amount),
+        "memo": p.memo,
+    }
+
+
+def _write(ledger: Ledger, company_id: int, body: dict[str, Any]) -> int:
     day = _day(body.get("date"))
     memo = str(body.get("memo") or "")
     postings = postings_of(body)
@@ -158,7 +211,7 @@ def save(ledger: Ledger, company_id: int, body: dict[str, Any]) -> int:
         doc_id = doc.id
     else:
         raise ValidationError(tr("неверный номер документа"))
-    return load_document(ledger.conn, company_id, doc_id).number
+    return doc_id
 
 
 def _day(text: object) -> str:

@@ -21,7 +21,6 @@ AZ = {
     "Добавить строку": "Sətir əlavə et",
     "Удалить строку": "Sətri sil",
     "строка {line}: неверные данные": "sətir {line}: məlumat səhvdir",
-    "строка {line}: укажите счета дебета и кредита": "sətir {line}: debet və kredit hesablarını göstərin",
     "неверный номер документа": "sənədin nömrəsi səhvdir",
     "укажите дату документа": "sənədin tarixini göstərin",
     "документ №{n} в браузере не изменить": "№{n} sənədini brauzerdə dəyişmək olmaz",

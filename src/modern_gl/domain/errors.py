@@ -6,7 +6,15 @@ class LedgerError(Exception):
 
 
 class ValidationError(LedgerError):
-    """Input or a document that breaks a rule of accounting; the message is for the user."""
+    """Input or a document that breaks a rule of accounting; the message is for the user.
+    `line` and `cell` — where, when it is one cell of a document's line (counted from 1;
+    "debit", "credit", "debit_sc2", "amount", "currency", "quantity"): a form shows the
+    message beside it."""
+
+    def __init__(self, message: str, *, line: int | None = None, cell: str | None = None):
+        super().__init__(message)
+        self.line = line
+        self.cell = cell
 
 
 class PeriodClosedError(LedgerError):

@@ -106,11 +106,15 @@ def typed_posting(
     """Line `n` of a form as the ledger's input; `currency` / `invoice` — whether its
     accounts keep them (else what was typed there is not passed on)."""
     if line.debit is None:
-        raise ValidationError(tr("строка {line}: не указан счёт дебета", line=n))
+        raise ValidationError(
+            tr("строка {line}: не указан счёт дебета", line=n), line=n, cell="debit"
+        )
     if line.credit is None:
-        raise ValidationError(tr("строка {line}: не указан счёт кредита", line=n))
+        raise ValidationError(
+            tr("строка {line}: не указан счёт кредита", line=n), line=n, cell="credit"
+        )
     if line.amount is None:
-        raise ValidationError(tr("строка {line}: не указана сумма", line=n))
+        raise ValidationError(tr("строка {line}: не указана сумма", line=n), line=n, cell="amount")
     in_currency = currency and line.currency_id is not None
     number = line.invoice if invoice else ""
     return PostingInput(

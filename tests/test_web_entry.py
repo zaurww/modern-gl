@@ -6,7 +6,6 @@ Dt 531 (B) Ct 221: B closes March at Ct 500 − 300 = Ct 200, 221 at Dt 6 700.
 """
 
 import http.client
-import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from http.server import ThreadingHTTPServer
@@ -16,9 +15,8 @@ import pytest
 from modern_gl.application.workspace import Workspace
 from modern_gl.assistant.companies import Companies
 from modern_gl.i18n import set_language
-from modern_gl.web.server import JSON, Site, make_handler
-
-MARCH = "from=2026-03-01&to=2026-03-31"
+from modern_gl.web.server import Site, make_handler
+from tests.helpers.web import account, closing, get, journal, payment, save, supplier_b
 
 
 @pytest.fixture(autouse=True)
@@ -26,56 +24,6 @@ def russian():
     set_language("ru")
     yield
     set_language("az")
-
-
-@pytest.fixture
-def site(web_folder):
-    companies = Companies(Workspace(web_folder))
-    yield Site(companies, writable=True)
-    companies.close()
-
-
-def get(site, target):
-    reply = site.answer(target)
-    assert (reply.status, reply.kind) == (200, JSON), reply.body
-    return json.loads(reply.body)
-
-
-def save(site, body):
-    reply = site.save("/api/c/Alfa/doc", json.dumps(body).encode())
-    return reply.status, json.loads(reply.body)
-
-
-def account(site, code):
-    found = get(site, f"/api/c/Alfa/choices?what=account&q={code}")["items"]
-    return next(a for a in found if a["short"] == code)
-
-
-def supplier_b(site):
-    kind = account(site, "531")["subconto"][0]["kind"]
-    found = get(site, f"/api/c/Alfa/choices?what=value&kind={kind}&q=b")["items"]
-    return next(v["id"] for v in found if v["label"] == "Поставщик B")
-
-
-def payment(site, **extra):
-    line = {
-        "debit": account(site, "531")["id"],
-        "debit_subconto": [supplier_b(site)],
-        "credit": account(site, "221")["id"],
-        "credit_subconto": [],
-        "amount": "300,00",
-        "memo": "",
-    }
-    return {"date": "2026-03-05", "memo": "Оплата B", "lines": [line], **extra}
-
-
-def closing(site, code, subconto=""):
-    query = f"&subconto=[{subconto}]" if subconto else ""
-    return get(site, f"/api/c/Alfa/card?account={code}&{MARCH}{query}")["card"]["closing_balance"]
-
-
-def journal(site):
-    return [d["number"] for d in get(site, f"/api/c/Alfa/journal?{MARCH}")["documents"]]
 
 
 def test_the_lists_offer_accounts_with_their_subconto_and_the_elements(site):

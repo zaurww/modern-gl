@@ -145,10 +145,16 @@ class PostingChecks(SubcontoCommands):
         line = p["line_no"]
         if is_reversal and p["amount"] >= 0:
             raise ValidationError(
-                tr("строка {line}: сумма сторно должна быть отрицательной", line=line)
+                tr("строка {line}: сумма сторно должна быть отрицательной", line=line),
+                line=line,
+                cell="amount",
             )
         if not is_reversal and p["amount"] <= 0:
-            raise ValidationError(tr("строка {line}: сумма должна быть положительной", line=line))
+            raise ValidationError(
+                tr("строка {line}: сумма должна быть положительной", line=line),
+                line=line,
+                cell="amount",
+            )
         for side, prefix in SIDES:
             acc = accounts[p[f"{side}_account_id"]]
             label = tr(
@@ -158,9 +164,15 @@ class PostingChecks(SubcontoCommands):
                 code=account_label(acc),
             )
             if acc["is_group"]:
-                raise ValidationError(tr("{label}: нельзя проводить на группу счетов", label=label))
+                raise ValidationError(
+                    tr("{label}: нельзя проводить на группу счетов", label=label),
+                    line=line,
+                    cell=side,
+                )
             if not acc["active"] and not is_reversal and not posted:
-                raise ValidationError(tr("{label}: счёт не активен", label=label))
+                raise ValidationError(
+                    tr("{label}: счёт не активен", label=label), line=line, cell=side
+                )
             self._validate_subconto(acc, p, prefix, label, values, optional)
             if not is_reversal:
                 self._validate_owners(p, prefix, label, values)
@@ -188,12 +200,18 @@ class PostingChecks(SubcontoCommands):
         """Each subconto position of the account is filled with a value of its kind; one
         of an `optional` kind (a contract) may be left empty, and so may a position added
         when the account already had postings (D61)."""
+        side = "debit" if prefix == "dt" else "credit"
         for i in range(1, MAX_SUBCONTO + 1):
             kind_id = acc[f"sc{i}_kind_id"]
             value_id = p[f"{prefix}_sc{i}"]
+            line, cell = p["line_no"], f"{side}_sc{i}"
             if kind_id is None:
                 if value_id is not None:
-                    raise ValidationError(tr("{label}: у счёта нет субконто {i}", label=label, i=i))
+                    raise ValidationError(
+                        tr("{label}: у счёта нет субконто {i}", label=label, i=i),
+                        line=line,
+                        cell=cell,
+                    )
                 continue
             if value_id is None:
                 if kind_id in optional or acc["sc_optional"] & (1 << (i - 1)):
@@ -202,22 +220,32 @@ class PostingChecks(SubcontoCommands):
                     "SELECT name FROM subconto_kinds WHERE company_id = ? AND id = ?",
                     (acc["company_id"], kind_id),
                 ).fetchone()["name"]
-                raise ValidationError(tr("{label}: не заполнено «{kind}»", label=label, kind=kind))
+                raise ValidationError(
+                    tr("{label}: не заполнено «{kind}»", label=label, kind=kind),
+                    line=line,
+                    cell=cell,
+                )
             if values[value_id]["kind_id"] != kind_id:
-                raise ValidationError(tr("{label}: субконто {i} не того вида", label=label, i=i))
+                raise ValidationError(
+                    tr("{label}: субконто {i} не того вида", label=label, i=i), line=line, cell=cell
+                )
             if values[value_id]["is_group"]:
                 raise ValidationError(
                     tr(
                         "{label}: «{name}» — группа, выберите элемент из неё",
                         label=label,
                         name=values[value_id]["name"],
-                    )
+                    ),
+                    line=line,
+                    cell=cell,
                 )
 
     @staticmethod
     def _validate_owners(p: Row, prefix: str, label: str, values: dict[int, Row]) -> None:
         """A contract of a counterparty goes only next to that counterparty."""
         side = [values[v] for i in range(1, MAX_SUBCONTO + 1) if (v := p[f"{prefix}_sc{i}"])]
+        positions = {p[f"{prefix}_sc{i}"]: i for i in range(1, MAX_SUBCONTO + 1)}
+        cell = "debit" if prefix == "dt" else "credit"
         for value in side:
             if value["owner_id"] is None:
                 continue
@@ -234,7 +262,9 @@ class PostingChecks(SubcontoCommands):
                         name=value["name"],
                         owner=owner["name"],
                         other=other["name"],
-                    )
+                    ),
+                    line=p["line_no"],
+                    cell=f"{cell}_sc{positions[value['id']]}",
                 )
 
     @staticmethod
@@ -257,7 +287,9 @@ class PostingChecks(SubcontoCommands):
         if not currency_sides:
             if p["currency_id"] is not None:
                 raise ValidationError(
-                    tr("строка {line}: валюта указана, но счета без валютного учёта", line=line)
+                    tr("строка {line}: валюта указана, но счета без валютного учёта", line=line),
+                    line=line,
+                    cell="currency",
                 )
             return
         for side, prefix in currency_sides:
@@ -279,7 +311,9 @@ class PostingChecks(SubcontoCommands):
                             label=label,
                             name=value["name"],
                             expected=currencies.get(value["currency_id"], "?"),
-                        )
+                        ),
+                        line=line,
+                        cell="currency",
                     )
                 if value["currency_id"] != p["currency_id"]:
                     raise ValidationError(
@@ -289,16 +323,22 @@ class PostingChecks(SubcontoCommands):
                             name=value["name"],
                             expected=currencies.get(value["currency_id"], "?"),
                             actual=currencies[p["currency_id"]],
-                        )
+                        ),
+                        line=line,
+                        cell="currency",
                     )
             if p["currency_id"] is None and not optional:
-                raise ValidationError(tr("{label}: не указана валюта", label=label))
+                raise ValidationError(
+                    tr("{label}: не указана валюта", label=label), line=line, cell="currency"
+                )
         if p["currency_id"] is not None and p["currency_amount"] * p["amount"] < 0:
             raise ValidationError(
                 tr(
                     "строка {line}: сумма в валюте и сумма в манатах разных знаков",
                     line=line,
-                )
+                ),
+                line=line,
+                cell="currency",
             )
 
 
@@ -309,9 +349,13 @@ def _validate_quantity(p: Row, counted: set[int]) -> None:
     line = p["line_no"]
     if not {p["debit_account_id"], p["credit_account_id"]} & counted:
         raise ValidationError(
-            tr("строка {line}: количество — только у счёта объектов (ОС, малоценные…)", line=line)
+            tr("строка {line}: количество — только у счёта объектов (ОС, малоценные…)", line=line),
+            line=line,
+            cell="quantity",
         )
     if p["quantity"] * p["amount"] < 0:
         raise ValidationError(
-            tr("строка {line}: у количества и суммы должен быть один знак", line=line)
+            tr("строка {line}: у количества и суммы должен быть один знак", line=line),
+            line=line,
+            cell="quantity",
         )
