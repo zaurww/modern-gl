@@ -44,3 +44,8 @@ export type LastTime = { found: false } | { found: true; other: FormSide; memo: 
 
 export const lastTime = (company: string, side: "debit" | "credit", account: number, subconto: (number | null)[]) =>
   get<LastTime>(company, "last", { side, account: String(account), subconto: JSON.stringify(subconto) });
+
+/** Lines pasted from Excel, read on the server (`…/doc/paste`): as the form keeps them. */
+export type Pasted = { lines: Form["lines"]; errors: string[] };
+
+export const readPasted = (company: string, text: string) => post<Pasted>(company, "doc/paste", { text });

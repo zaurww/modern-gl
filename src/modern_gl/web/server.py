@@ -20,6 +20,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from modern_gl import i18n
 from modern_gl.application import queries
+from modern_gl.application.catalog import Catalog
 from modern_gl.assistant.companies import Companies
 from modern_gl.assistant.server import workspace_from
 from modern_gl.domain.company import STOCK_ONLY
@@ -67,11 +68,16 @@ class Site:
         try:
             if not self.writable:
                 raise PermissionError(tr("Запись выключена: запустите modern-gl-web --write"))
-            if parts[:2] != ["api", "c"] or parts[3:] not in (["doc"], ["doc", "check"]):
+            routes = (["doc"], ["doc", "check"], ["doc", "paste"])
+            if parts[:2] != ["api", "c"] or parts[3:] not in routes:
                 raise NotFoundError(tr("Такой страницы нет"))
             data = json.loads(body.decode("utf-8"))
             if not isinstance(data, dict):
                 raise ValueError(tr("Неверные данные формы"))
+            if parts[4:] == ["paste"]:  # read only: the snapshot the lists come from
+                conn, company_id = self.companies.open(parts[2])
+                found = entry.pasted(Catalog(conn, company_id), str(data.get("text") or ""))
+                return Reply(HTTPStatus.OK, api.as_json(found), JSON)
             with entry.writing(self.companies, parts[2]) as (ledger, company_id):
                 if parts[4:]:
                     return Reply(

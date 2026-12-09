@@ -11,6 +11,7 @@ from functools import partial
 from typing import Any
 
 from modern_gl.application.catalog import AccountInfo, Catalog, search
+from modern_gl.application.journal.pasted import read_pasted
 from modern_gl.application.journal.preview import PreviewPosting, gl_postings
 from modern_gl.application.ledger import Ledger, PostingInput
 from modern_gl.application.queries import (
@@ -259,3 +260,25 @@ def writing(companies: Companies, name: str) -> Iterator[tuple[Ledger, int]]:
         yield Ledger(conn), company_id
     finally:
         conn.close()
+
+
+def pasted(cat: Catalog, text: str) -> dict[str, Any]:
+    """Lines pasted from Excel as the form keeps them, and why some cells stayed empty."""
+    lines, errors = [], []
+    for n, line in enumerate(read_pasted(cat, text), start=1):
+        lines.append(
+            {
+                "debit": _side_of(cat, line.debit, line.debit_sc),
+                "credit": _side_of(cat, line.credit, line.credit_sc),
+                "amount": line.amount,
+                "memo": line.memo,
+            }
+        )
+        errors += [tr("строка {line}: {error}", line=n, error=e) for e in line.errors]
+    return {"lines": lines, "errors": errors}
+
+
+def _side_of(cat: Catalog, account: AccountInfo | None, values: list[int | None]) -> dict[str, Any]:
+    if account is None:
+        return {"account": None, "subconto": [None] * POSITIONS}
+    return _side(cat, account.id, values)

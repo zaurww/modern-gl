@@ -5,17 +5,17 @@
  * its row is left, or at once after a refused save. Ctrl+Z / Ctrl+Y step back and forth;
  * what is typed is kept in the browser until saved (`useDraft`). Saving is one `Ledger`
  * scenario. */
-import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent, type FocusEvent, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import type { Answer } from "../../shared/api/answer.ts";
 import { Problem } from "../../shared/api/http.ts";
 import { companyPath } from "../../shared/lib/address.ts";
 import { amount } from "../../shared/lib/amount.ts";
 import { fromMinor } from "../../shared/lib/money.ts";
-import { lastTime, saveDocument } from "./api.ts";
+import { lastTime, readPasted, saveDocument } from "./api.ts";
 import { EntryLine } from "./EntryLine.tsx";
 import {
-  body, emptyLine, isEmpty, markOf, total, withLastTime,
+  body, emptyLine, isEmpty, markOf, pasteInto, total, withLastTime,
   type Draft, type Form, type Line, type Mark, type Side,
 } from "./entryModel.ts";
 import { Preview } from "./Preview.tsx";
@@ -134,6 +134,17 @@ export function DocumentEntry({ data }: { data: EntryData }) {
       else state.redo();
     }
   };
+  /** Lines copied in Excel (cells with tabs, or several lines): read on the server, put in
+   * from the row being typed in — one step; one value goes into the cell as usual. */
+  const paste = (e: ClipboardEvent<HTMLFormElement>) => {
+    const text = e.clipboardData.getData("text/plain");
+    if (!text.trim().includes("\t") && !text.trim().includes("\n")) return;
+    e.preventDefault();
+    readPasted(company, text).then((found) => {
+      setLines((was) => pasteInto(was, row, found.lines));
+      if (found.errors.length) setRefused({ row: null, cell: null, message: found.errors.join(" · ") });
+    }, (problem) => setRefused({ row: null, cell: null, message: String(problem.message ?? problem) }));
+  };
   // where the row being typed in is: the focus inside a row of the table
   const follow = (e: FocusEvent<HTMLFormElement>) => {
     const at = (e.target as HTMLElement).closest("tr[data-row]")?.getAttribute("data-row");
@@ -143,7 +154,8 @@ export function DocumentEntry({ data }: { data: EntryData }) {
   const sum = total(lines);
   const general = mark && mark.row === null ? mark : null; // not of a row: under the bar
   return (
-    <form className="entry" ref={sheet} onSubmit={(e) => e.preventDefault()} onKeyDown={keys} onFocus={follow}>
+    <form className="entry" ref={sheet} onSubmit={(e) => e.preventDefault()} onKeyDown={keys} onFocus={follow}
+      onPaste={paste}>
       <div className="bar">
         <input data-field type="date" aria-label={labels.date} value={date} onKeyDown={enter}
           className={general?.cell === "date" ? "bad" : undefined}

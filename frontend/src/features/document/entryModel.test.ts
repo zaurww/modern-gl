@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { emptyLine, markOf, rowOfLine, withLastTime, type Line, type Side } from "./entryModel.ts";
+import { emptyLine, markOf, pasteInto, rowOfLine, withLastTime, type Line, type Side } from "./entryModel.ts";
 
 const filled = (amount: string): Line => ({ ...emptyLine(), amount });
 
@@ -29,4 +29,11 @@ test("the last time fills the other side and the memo, never over what is there"
   assert.equal(filled?.memo, "Оплата B");
   assert.equal(withLastTime({ ...line, credit: side(222) }, "debit", side(221), "x"), null);
   assert.equal(withLastTime({ ...line, memo: "свой" }, "debit", side(221), "x")?.memo, "свой");
+});
+
+test("pasted lines fill the empty rows from the current one, the rest come after", () => {
+  const a = filled("1"), b = filled("2"), x = filled("x"), y = filled("y");
+  assert.deepEqual(pasteInto([a, emptyLine()], 1, [x, y]), [a, x, y]);
+  assert.deepEqual(pasteInto([a, b], 0, [x]), [a, b, x]); // nothing typed over
+  assert.deepEqual(pasteInto([emptyLine()], null, [x]), [x]); // the empty last row is taken
 });

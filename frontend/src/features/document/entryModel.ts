@@ -89,3 +89,19 @@ export function withLastTime(line: Line, chosen: "debit" | "credit", other: Side
   if (line[to].account !== null) return null;
   return { ...line, [to]: other, memo: line.memo.trim() ? line.memo : memo };
 }
+
+/** Pasted lines into the form at row `at` (the row being typed in; null — at the end): an
+ * empty row there and the empty ones after it are filled first, the rest come after. */
+export function pasteInto(lines: Line[], at: number | null, pasted: Line[]): Line[] {
+  let from = at ?? lines.length;
+  while (from > 0 && from === lines.length && isEmpty(lines[from - 1])) from -= 1; // the trailing empty row
+  const result = [...lines];
+  let row = from;
+  for (const line of pasted) {
+    while (row < result.length && !isEmpty(result[row])) row += 1;
+    if (row < result.length) result[row] = line;
+    else result.push(line);
+    row += 1;
+  }
+  return result;
+}
