@@ -128,6 +128,10 @@ table.sheet td.sc .picker+.picker{border-top:1px dashed var(--hairline)}
 table.sheet tfoot td{padding:4px 8px;border:0}
 table.sheet tfoot tr.total td{border-top:1px solid var(--text)}
 .picker{position:relative}
+.bankline{margin-top:16px}
+.bankline table.sheet{background:var(--field);border-radius:8px}
+.bankline td.memo{width:28%}
+.bankline td.day input{min-width:130px}
 ul.choices{position:absolute;z-index:10;left:0;top:100%;min-width:260px;max-height:280px;
   overflow:auto;margin:2px 0 0;padding:4px;list-style:none;background:var(--canvas);
   border:1px solid var(--pages-border);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12)}

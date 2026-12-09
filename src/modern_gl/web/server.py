@@ -29,7 +29,7 @@ from modern_gl.domain.errors import LedgerError, NotFoundError, ValidationError
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.app_settings import read_settings
 from modern_gl.infrastructure.backup import BackupError
-from modern_gl.web import api, bank_file, bundle, entry, pages
+from modern_gl.web import api, bank_entry, bank_file, bundle, entry, pages
 from modern_gl.web.layout import CSS, company_path
 
 HTML = "text/html; charset=utf-8"
@@ -81,7 +81,8 @@ class Site:
         try:
             if not self.writable:
                 raise PermissionError(tr("Запись выключена: запустите modern-gl-web --write"))
-            if parts[:2] != ["api", "c"] or parts[3:] not in WRITES:
+            line = len(parts) == 6 and parts[3] == "bank" and parts[5] == "line"
+            if parts[:2] != ["api", "c"] or (parts[3:] not in WRITES and not line):
                 raise NotFoundError(tr("Такой страницы нет"))
             data = json.loads(body.decode("utf-8"))
             if not isinstance(data, dict):
@@ -107,6 +108,8 @@ class Site:
                     return _json(bank_file.check(ledger, company_id, data))
                 case ["bank", "file"]:
                     return _json(bank_file.load(ledger, company_id, data))
+                case ["bank", key, "line"]:  # a statement's line typed (D270)
+                    return _json(bank_entry.post_line(ledger, company_id, key, data))
                 case ["doc", ("unpost" | "delete") as what]:
                     entry.change(ledger, company_id, what, data)
                     return _json({"done": True})
@@ -160,7 +163,7 @@ class Site:
             case ["journal"]:
                 return api.journal(view)
             case ["bank", *_]:
-                return _bank(view, rest[1:])
+                return _bank(view, rest[1:], query)
             case ["doc", "new"] if view.writable:
                 return api.new_document(view, query)
             case ["doc", number] if number.isdecimal():
@@ -194,7 +197,7 @@ def _json(data: dict[str, Any]) -> Reply:
     return Reply(HTTPStatus.OK, api.as_json(data), JSON)
 
 
-def _bank(view: pages.View, rest: list[str]) -> str:
+def _bank(view: pages.View, rest: list[str], query: dict[str, str]) -> str:
     """«Банк и касса» (D268): the accounts, one's statements, a statement; loading a file."""
     match rest:
         case []:
@@ -205,6 +208,8 @@ def _bank(view: pages.View, rest: list[str]) -> str:
             return api.bank_statements(view, key)
         case [key, "statement"]:
             return api.bank_statement(view, key)
+        case [key, ("accounts" | "last" | "invoices") as what] if view.writable:
+            return api.as_json(bank_entry.lists(view.conn, view.company_id, key, what, query))
     raise NotFoundError(tr("Такой страницы нет"))
 
 

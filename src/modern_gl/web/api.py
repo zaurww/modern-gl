@@ -12,7 +12,7 @@ from modern_gl.application.catalog import Catalog
 from modern_gl.i18n import tr
 from modern_gl.reporting import answers
 from modern_gl.reporting.reports import CORR, MONTH, SUBCONTO_KINDS, Step
-from modern_gl.web import bank, bank_file, entry, entry_invoices
+from modern_gl.web import bank, bank_entry, bank_file, entry, entry_invoices
 from modern_gl.web.pages import View, book_names
 
 
@@ -86,6 +86,7 @@ def labels() -> dict[str, str]:
         "restored": tr("Восстановлен несохранённый ввод — Ctrl+Z вернёт сохранённое"),
         **bank.labels(),
         **bank_file.labels(),
+        **bank_entry.labels(),
         "leftOut": tr("Ещё {n} строк не показано — выберите период короче", n="{n}"),
     }
 
@@ -212,7 +213,10 @@ def bank_statements(view: View, key: str) -> str:
 
 def bank_statement(view: View, key: str) -> str:
     """One statement (`?from=…&to=…`) with its lines."""
-    return _page(view, **bank.one_statement(view.conn, view.company_id, key, *_dates(view)))
+    shown = bank.one_statement(view.conn, view.company_id, key, *_dates(view))
+    if view.writable:  # a line can be typed under it (D270)
+        shown["entry"] = bank_entry.entry_frame(Catalog(view.conn, view.company_id))
+    return _page(view, **shown)
 
 
 def _dates(view: View) -> tuple[str, str]:

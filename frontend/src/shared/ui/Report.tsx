@@ -38,7 +38,7 @@ type Props<T extends Answer> = {
   subtitle?: (data: T) => string;
   barExtra?: (data: T, tools: Tools) => ReactNode;
   action?: (data: T) => ReactNode;
-  children: (data: T) => ReactNode;
+  children: (data: T, reload: () => void) => ReactNode; // reload: read the page again
 };
 
 export function Report<T extends Answer>(props: Props<T>) {
@@ -46,6 +46,7 @@ export function Report<T extends Answer>(props: Props<T>) {
   const [search, go] = useAddress();
   const [data, setData] = useState<T | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
+  const [round, setRound] = useState(0); // a new one — the page read again (after a change)
   useEffect(() => {
     const request = new AbortController();
     getPage<Answer>(location.pathname, search, request.signal).then(
@@ -61,7 +62,7 @@ export function Report<T extends Answer>(props: Props<T>) {
     );
     return () => request.abort();
     // `title` is the page's own function: a new one each render, the same words
-  }, [search]);
+  }, [search, round]);
   if (problem) {
     return (
       <Main title={problem.labels.failed ?? "Modern GL"} subtitle={problem.message}>
@@ -87,7 +88,7 @@ export function Report<T extends Answer>(props: Props<T>) {
           {props.barExtra?.(data, { address, go })}
         </PeriodBar>
       )}
-      {props.children(data)}
+      {props.children(data, () => setRound((n) => n + 1))}
     </Shell>
   );
 }

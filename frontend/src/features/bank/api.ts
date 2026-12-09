@@ -1,7 +1,7 @@
 /** «Банк» as the server reads it (`web/bank.py`): accounts by group, the statements of one,
  * a statement with its lines. Amounts are text in the account's currency ("1200.50"). */
 import type { Answer } from "../../shared/api/answer.ts";
-import { post } from "../../shared/api/http.ts";
+import { get, post } from "../../shared/api/http.ts";
 
 export type Tone = "green" | "amber" | "red" | null;
 
@@ -61,6 +61,7 @@ type Period = { from: string; to: string };
 
 export type OneStatement = Answer & {
   account: Place;
+  entry?: { counterpartyKind: number | null; counterpartyName: string }; // a line can be typed
   before: Period | null; // the statement before it (Alt+←), null — none
   after: Period | null;
   statement: Partial<BankStatement> & { from: string; to: string; opening: string; closing: string; lines: StatementLine[] };
@@ -118,3 +119,68 @@ export const checkFiles = (company: string, body: FilesRequest, signal: AbortSig
 
 /** The lines ticked into the books: posted when sure (`post`), or all drafts. */
 export const loadFiles = (company: string, body: FilesRequest) => post<FilesAnswer>(company, "bank/file", body);
+
+/** An account the typed line offers (`web/bank_entry.py`): `id` — the account, or minus
+ * the bank account of a transfer; what it brings — the analytics cell, e-qaimə. */
+export type LineAccount = {
+  id: number;
+  account: number;
+  bank: number | null;
+  label: string;
+  analytics: { kind: number; name: string; optional: boolean } | null;
+  invoice: boolean;
+  direction: "in" | "out"; // the way money usually goes on it
+};
+export type LineValue = { id: number; label: string };
+export type LineInvoice = { id: number; label: string; date: string; amount: string };
+
+type Items<T> = { items: T[] };
+
+/** The list a cell of the line offers; one that does not answer offers nothing. */
+async function listed<T>(request: Promise<Items<T>>, signal: AbortSignal): Promise<T[]> {
+  try {
+    return (await request).items;
+  } catch (e) {
+    if (signal.aborted) throw e;
+    return [];
+  }
+}
+
+export const lineAccounts = (company: string, key: string, q: string, signal: AbortSignal) =>
+  listed(get<Items<LineAccount>>(company, `bank/${key}/accounts`, { q }, signal), signal);
+
+export const lineValues = (company: string, kind: number, q: string, signal: AbortSignal) =>
+  listed(get<Items<LineValue>>(company, "choices", { what: "value", kind: String(kind), q }, signal), signal);
+
+export const lineInvoices = (company: string, key: string, query: Record<string, string>, signal: AbortSignal) =>
+  listed(get<Items<LineInvoice>>(company, `bank/${key}/invoices`, query, signal), signal);
+
+/** The account and analytics of the counterparty's money last time; null — none. */
+export async function lastTime(company: string, key: string, counterparty: number) {
+  try {
+    const answer = await get<{ last: { account: LineAccount; analytics: LineValue | null } | null }>(
+      company, `bank/${key}/last`, { counterparty: String(counterparty) });
+    return answer.last;
+  } catch {
+    return null;
+  }
+}
+
+/** A name the directory lacks, added (or the one entered already); null — refused. */
+export async function newCounterparty(company: string, kind: number, name: string): Promise<LineValue | null> {
+  try {
+    return await post<LineValue>(company, "value", { kind, name, owner: null });
+  } catch {
+    return null;
+  }
+}
+
+export type TypedLine = {
+  date: string; from: string; to: string;
+  counterparty: number | null; account: number | null; bank: number | null; analytics: number | null;
+  invoice: string; in: string; out: string; memo: string;
+};
+
+/** The line posted as a bank operation (one `Ledger` scenario); a refusal — `Problem`. */
+export const postLine = (company: string, key: string, line: TypedLine) =>
+  post<{ done: true }>(company, `bank/${key}/line`, line);
