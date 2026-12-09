@@ -20,6 +20,7 @@ from modern_gl.application.queries import (
     DocumentData,
     PostingData,
     document_by_number,
+    is_opening_document,
     load_document,
     past_postings,
     recent_subconto,
@@ -128,6 +129,11 @@ def editable(doc: DocumentData) -> bool:
     return doc.status == "draft" and doc.made_by is None and plain
 
 
+def load(cat: Catalog, number: int) -> DocumentData:
+    """Document №`number` with its postings; NotFoundError — none."""
+    return _document(cat, number)
+
+
 def _document(cat: Catalog, number: int) -> DocumentData:
     return load_document(
         cat.conn, cat.company_id, document_by_number(cat.conn, cat.company_id, number)
@@ -140,12 +146,32 @@ def draft_form(cat: Catalog, number: int) -> dict[str, Any] | None:
     doc = _document(cat, number)
     if not editable(doc):
         return None
+    return {"number": doc.number, "date": doc.doc_date, "memo": doc.memo, **_lines_of(cat, doc)}
 
+
+def copyable(cat: Catalog, doc: DocumentData) -> bool:
+    """A document the form copies: the journal's own — a module's is copied in its place,
+    the opening balances are entered once; an ƏDV deposit payment is the bank's."""
+    return (
+        doc.made_by is None
+        and not is_opening_document(cat.conn, cat.company_id, doc.id)
+        and not any(p.pays_vat for p in doc.postings)
+    )
+
+
+def copy_form(cat: Catalog, number: int) -> dict[str, Any]:
+    """A new document with the lines of document №`number`, dated today; the e-qaimə
+    numbers stay with the old one."""
+    doc = _document(cat, number)
+    if not copyable(cat, doc):
+        raise ValidationError(tr("документ №{n} в браузере не скопировать", n=number))
+    today = date.today().isoformat()
+    return {"number": None, "date": today, "memo": doc.memo, **_lines_of(cat, doc)}
+
+
+def _lines_of(cat: Catalog, doc: DocumentData) -> dict[str, Any]:
     side = partial(_side, cat)
     return {
-        "number": doc.number,
-        "date": doc.doc_date,
-        "memo": doc.memo,
         "lines": [
             {
                 "debit": side(p.debit_account_id, p.debit_subconto),
@@ -158,7 +184,7 @@ def draft_form(cat: Catalog, number: int) -> dict[str, Any] | None:
                 else format_quantity(p.quantity, QUANTITY_SCALE),
             }
             for p in doc.postings
-        ],
+        ]
     }
 
 

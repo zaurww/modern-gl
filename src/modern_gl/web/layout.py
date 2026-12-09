@@ -52,6 +52,7 @@ h1{font-size:24px;line-height:1.25;font-weight:700;margin:0}
 .primary{background:var(--accent);color:#fff}
 a.primary:hover{color:#fff;filter:brightness(1.08)}
 .plain{background:var(--field);color:var(--text)}
+a.plain{text-decoration:none;display:inline-block}
 .primary:disabled,.plain:disabled{opacity:.6;cursor:default}
 .grow{flex:1}
 .sub{color:var(--secondary);margin:4px 0 18px}

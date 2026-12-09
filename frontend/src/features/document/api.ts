@@ -11,6 +11,7 @@ export type Posting = { debit: Side; credit: Side; amount: string; memo: string 
 export type Document = Answer & {
   document: { number: number; date: string; memo: string; status: string; postings: Posting[] };
   form: Form | null; // a draft the entry form edits
+  copyable: boolean; // «Копировать»: a new form with its lines
 };
 
 /** What a cell of the entry form offers for the text typed (`/api/c/<company>/choices`). */

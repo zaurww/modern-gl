@@ -140,7 +140,7 @@ class Site:
             case ["journal"]:
                 return api.journal(view)
             case ["doc", "new"] if view.writable:
-                return api.new_document(view)
+                return api.new_document(view, query)
             case ["doc", number] if number.isdecimal():
                 return api.document(view, int(number))
             case ["choices"] if view.writable:

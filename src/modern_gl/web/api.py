@@ -53,6 +53,7 @@ def labels() -> dict[str, str]:
         "newDocument": tr("Новый документ"),
         "addDocument": tr("+ Документ"),
         "post": tr("Провести"),
+        "copy": tr("Копировать"),
         "saveDraft": tr("Сохранить черновик"),
         "subconto": tr("Субконто"),
         "quantity": tr("Кол-во"),
@@ -185,12 +186,18 @@ def journal(view: View) -> str:
 
 def document(view: View, number: int) -> str:
     doc = answers.document(view.conn, view.company_id, number)
-    form = entry.draft_form(Catalog(view.conn, view.company_id), number) if view.writable else None
-    return _page(view, document=doc, form=form)
+    cat = Catalog(view.conn, view.company_id)
+    form = entry.draft_form(cat, number) if view.writable else None
+    copy = view.writable and entry.copyable(cat, entry.load(cat, number))
+    return _page(view, document=doc, form=form, copyable=copy)
 
 
-def new_document(view: View) -> str:
-    """The form of a new document of the journal: today, one empty line."""
+def new_document(view: View, query: dict[str, str]) -> str:
+    """The form of a new document of the journal: today, one empty line — or (`?copy=<n>`)
+    the lines of document №n."""
+    copy = query.get("copy", "")
+    if copy.isdecimal():
+        return _page(view, form=entry.copy_form(Catalog(view.conn, view.company_id), int(copy)))
     return _page(
         view, form={"number": None, "date": date.today().isoformat(), "memo": "", "lines": []}
     )
