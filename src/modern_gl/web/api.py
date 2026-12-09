@@ -62,6 +62,7 @@ def labels() -> dict[str, str]:
         "addLine": tr("Добавить строку"),
         "removeLine": tr("Удалить строку"),
         "noMatches": tr("Ничего не найдено"),
+        "addValue": tr("+ Добавить «{name}» в «{kind}»", name="{name}", kind="{kind}"),
         "draft": tr("Черновик"),
         "preview": tr("Проводки"),
         "previewHint": tr("F7 — проводки документа"),

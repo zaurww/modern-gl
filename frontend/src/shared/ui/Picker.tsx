@@ -19,6 +19,10 @@ type Props<T extends Choice> = {
   nothing: string; // «Ничего не найдено»
   label: string;
   bad?: boolean; // the rules found this cell wrong: marked, the words are beside it
+  /** A name the list lacks may be added: the last row offers it (`offer(text)` — its
+   * words), taking it asks the server (`make`), which gives the element (or the one
+   * entered already). null — the server refused: the cell keeps the text. */
+  create?: { offer: (text: string) => string; make: (text: string) => Promise<T | null> };
 };
 
 export function Picker<T extends Choice>(props: Props<T>) {
@@ -90,6 +94,20 @@ export function Picker<T extends Choice>(props: Props<T>) {
     return false; // nothing matches: the cell keeps the text and the focus
   };
 
+  /** The typed name added (or found) by the server, then the cell moves on. */
+  const add = (name: string, then: () => void) => {
+    const made = props.create!.make(name.trim()).then((item) => {
+      if (item) pick(item);
+      return item;
+    });
+    holdKeysUntil(made, () => {
+      if (document.activeElement === input.current && !typed.current) then();
+    });
+  };
+  // the row «+ add» after the list's items: a typed name, a list that offers adding
+  const adding = Boolean(props.create && typed.current && text.trim());
+  const last = (items?.length ?? 0) + (adding ? 1 : 0) - 1;
+
   const keys = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
@@ -100,7 +118,7 @@ export function Picker<T extends Choice>(props: Props<T>) {
         return;
       }
       const step = e.key === "ArrowDown" ? 1 : -1;
-      setCurrent((i) => Math.max(0, Math.min(items.length - 1, i + step)));
+      setCurrent((i) => Math.max(0, Math.min(last, i + step)));
     } else if (e.key === "Enter" || e.key === "Tab") {
       if (e.ctrlKey || e.metaKey) return; // Ctrl+Enter: the form posts
       const query = asked.current;
@@ -111,6 +129,7 @@ export function Picker<T extends Choice>(props: Props<T>) {
         const emptied = !e.currentTarget.value.trim() && !walked.current;
         holdKeysUntil(waiting.current, () => {
           const first = loaded.current?.text === query ? loaded.current.items[0] : undefined;
+          if (!emptied && !first && props.create) return add(query, () => onDone(back));
           if (!emptied && !first) return; // nothing matches: the cell keeps the text and the focus
           pick(emptied ? null : (first ?? null));
           onDone(back);
@@ -119,6 +138,8 @@ export function Picker<T extends Choice>(props: Props<T>) {
       }
       if (!settle()) {
         e.preventDefault();
+        const back = e.shiftKey;
+        if (adding) add(text, () => onDone(back)); // the row «+ add» (or the only one)
         return;
       }
       // the form moves the focus itself: a chosen account brings its subconto cells,
@@ -133,6 +154,7 @@ export function Picker<T extends Choice>(props: Props<T>) {
   };
 
   const active = items?.[current];
+  const activeId = active ? `${listId}-${active.id}` : adding && current === items?.length ? `${listId}-new` : undefined;
   return (
     <div className={props.bad ? "picker bad" : "picker"}>
       <input
@@ -146,7 +168,7 @@ export function Picker<T extends Choice>(props: Props<T>) {
         aria-expanded={items !== null}
         aria-controls={listId}
         aria-autocomplete="list"
-        aria-activedescendant={active ? `${listId}-${active.id}` : undefined}
+        aria-activedescendant={activeId}
         onChange={(e) => {
           typed.current = true;
           walked.current = false;
@@ -164,7 +186,7 @@ export function Picker<T extends Choice>(props: Props<T>) {
       />
       {items !== null && (
         <ul className="choices" id={listId} role="listbox">
-          {items.length === 0 && <li className="none">{props.nothing}</li>}
+          {items.length === 0 && !adding && <li className="none">{props.nothing}</li>}
           {items.map((item, i) => (
             <li key={item.id} id={`${listId}-${item.id}`} role="option" aria-selected={i === current}
               className={i === current ? "on" : ""}
@@ -175,6 +197,16 @@ export function Picker<T extends Choice>(props: Props<T>) {
               {item.label}
             </li>
           ))}
+          {adding && (
+            <li id={`${listId}-new`} role="option" aria-selected={current === items.length}
+              className={current === items.length ? "new on" : "new"}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                add(text, () => undefined);
+              }}>
+              {props.create!.offer(text.trim())}
+            </li>
+          )}
         </ul>
       )}
     </div>

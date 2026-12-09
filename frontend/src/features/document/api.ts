@@ -23,6 +23,16 @@ export async function choices<T>(company: string, query: Record<string, string>,
   }
 }
 
+/** A name typed in a subconto cell, added to its directory — or the counterparty entered
+ * already under another spelling (`…/value`); null — refused (the cell keeps the text). */
+export async function newValue<T>(company: string, kind: number, name: string, owner: number | null): Promise<T | null> {
+  try {
+    return await post<T>(company, "value", { kind, name, owner });
+  } catch {
+    return null;
+  }
+}
+
 /** The form sent: the document's number, or why it was not saved. */
 export async function saveDocument(company: string, body: object): Promise<number> {
   return (await post<{ number: number }>(company, "doc", body)).number;

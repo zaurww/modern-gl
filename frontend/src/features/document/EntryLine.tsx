@@ -6,7 +6,7 @@ import type { KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import type { Labels } from "../../shared/api/answer.ts";
 import { Picker, type Choice } from "../../shared/ui/Picker.tsx";
-import { choices } from "./api.ts";
+import { choices, newValue } from "./api.ts";
 import { ownerOf, withAccount, type AccountChoice, type Line, type Mark, type Side, type ValueChoice } from "./entryModel.ts";
 import { counts, currencyAfter, currencyCells, type Counted } from "./lineCells.ts";
 
@@ -69,6 +69,10 @@ export function EntryLine(props: Props) {
           if (v) props.picked(which, chosen);
         }}
         onDone={next}
+        create={{
+          offer: (name) => labels.addValue.replace("{name}", name).replace("{kind}", position.name),
+          make: (name) => newValue<ValueChoice>(company, position.kind, name, ownerOf(s, position)),
+        }}
       />
     ));
     return [<td key={which}>{account}</td>, <td key={`${which}-sc`} className="sc">{subconto}</td>];
