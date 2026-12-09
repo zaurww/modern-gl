@@ -7,9 +7,7 @@ data folder, so a second sign-in within the portal session is quick."""
 
 from __future__ import annotations
 
-import base64
 import json
-import time
 from collections.abc import Callable
 
 from PySide6.QtCore import QStandardPaths, QTimer, QUrl
@@ -18,24 +16,16 @@ from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QMessageBox, QVBoxLa
 from modern_gl.desktop.theme import fonts
 from modern_gl.desktop.widgets import button, caption
 from modern_gl.i18n import N_, tr
-from modern_gl.infrastructure.etaxes import BASE_URL, PORTAL_TOKEN_KEY
+from modern_gl.infrastructure.etaxes import (
+    BASE_URL,
+    PORTAL_TOKEN_KEY,
+    company_name,
+    company_tin,
+    token_alive,
+    token_payload,
+)
 
-
-def token_payload(token: str) -> dict:
-    """The JWT's payload (VÖEN, name, expiry); {} if it is not one."""
-    try:
-        part = token.split(".")[1]
-        return json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
-    except (IndexError, ValueError):
-        return {}
-
-
-def token_alive(token: str | None, margin: int = 60) -> bool:
-    """A token that will still work for a minute (it lives 10)."""
-    if not token:
-        return False
-    expires = token_payload(token).get("exp")
-    return isinstance(expires, int) and expires - margin > time.time()
+__all__ = ["company_name", "company_tin", "token_alive", "token_payload"]
 
 
 class PortalLoginDialog(QDialog):
@@ -105,7 +95,7 @@ def waiting_for(token: str | None, company: str = "") -> str:
         return tr("Ждём входа на портал…")
     if not token_alive(token):
         return tr("Вход на портал устарел — войдите ещё раз или обновите страницу")
-    tin = _company_of(token)
+    tin = company_tin(token)
     if not tin:
         return tr("Вход выполнен — выберите на портале компанию")
     if company and tin != company:
@@ -166,25 +156,6 @@ def _profile():
     return _PROFILE[0]
 
 
-def _company_of(token: str) -> str:
-    payload = token_payload(token)
-    return "".join(
-        ch for ch in str(payload.get("voen") or payload.get("tin") or "") if ch.isdigit()
-    )
-
-
-def company_name(token: str) -> str:
-    payload = token_payload(token)
-    for key in ("organizationName", "orgName", "taxpayerName", "name", "fullName"):
-        if payload.get(key):
-            return str(payload[key])
-    return ""
-
-
-def company_tin(token: str) -> str:
-    return _company_of(token)
-
-
 def sign_in(parent: QWidget | None = None, company: str = "") -> str | None:
     """Open the portal and wait for the user to sign in (for the firm with the VÖEN
     `company`, if given); the token, or None."""
@@ -209,7 +180,7 @@ def portal_token(
     """The token of the portal session open in the program, or a sign-in: the portal's
     page, which closes by itself at once while the portal still knows the browser (D112).
     `company`: the VÖEN wanted — a token of another firm is not taken (D113)."""
-    if _TOKEN and token_alive(_TOKEN[0]) and company in ("", _company_of(_TOKEN[0])):
+    if _TOKEN and token_alive(_TOKEN[0]) and company in ("", company_tin(_TOKEN[0])):
         return _TOKEN[0]
     token = ask(parent) if ask else sign_in(parent, company)
     if token:

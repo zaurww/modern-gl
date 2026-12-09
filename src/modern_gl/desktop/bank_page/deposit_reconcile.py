@@ -22,9 +22,9 @@ from modern_gl.application.bank.deposit_reconciliation import (
     reconcile_deposit,
     reconciled_periods,
 )
+from modern_gl.application.bank.deposit_words import summary
 from modern_gl.desktop.bank_page.deposit_fetch import DepositFetch, reconciled_changes
 from modern_gl.desktop.bank_page.deposit_reconcile_rows import ReconciledRows
-from modern_gl.desktop.bank_page.portal import summary
 from modern_gl.desktop.import_window import FiguresGrid, ImportWindow, say
 from modern_gl.desktop.period_field import portal_period
 from modern_gl.desktop.session import Session

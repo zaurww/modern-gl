@@ -8,7 +8,9 @@ as JSON numbers: they are read as Decimal, never float."""
 
 from __future__ import annotations
 
+import base64
 import json
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterator
@@ -201,3 +203,41 @@ class EtaxesClient:
             if not data.get("hasMore") or not page:
                 break
             offset += PAGE_SIZE
+
+
+# ---- the token (a JWT): whose it is, how long it lives ---------------------------
+
+
+def token_payload(token: str) -> dict[str, Any]:
+    """The JWT's payload (VÖEN, name, expiry); {} if it is not one."""
+    try:
+        part = token.split(".")[1]
+        found = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+    except (IndexError, ValueError):
+        return {}
+    return cast("dict[str, Any]", found) if isinstance(found, dict) else {}
+
+
+def token_alive(token: str | None, margin: int = 60) -> bool:
+    """A token that will still work for a minute (it lives 10)."""
+    if not token:
+        return False
+    expires = token_payload(token).get("exp")
+    return isinstance(expires, int) and expires - margin > time.time()
+
+
+def company_tin(token: str) -> str:
+    """The VÖEN of the firm chosen on the portal ("" — none yet)."""
+    payload = token_payload(token)
+    return "".join(
+        ch for ch in str(payload.get("voen") or payload.get("tin") or "") if ch.isdigit()
+    )
+
+
+def company_name(token: str) -> str:
+    """The name of the firm chosen on the portal."""
+    payload = token_payload(token)
+    for key in ("organizationName", "orgName", "taxpayerName", "name", "fullName"):
+        if payload.get(key):
+            return str(payload[key])
+    return ""

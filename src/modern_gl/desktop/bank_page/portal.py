@@ -17,12 +17,16 @@ from modern_gl.application.bank.deposit_commands import DepositImported
 from modern_gl.application.bank.deposit_import import (
     DepositFetched,
     loaded_already,
-    loaded_spans,
     next_to_load,
     portal_loads,
-    unfinished_days,
 )
-from modern_gl.application.bank.imported import DRAFT, POSTED
+from modern_gl.application.bank.deposit_words import (
+    balance_text,
+    loaded_text,
+    preview_summary,
+    summary,
+)
+from modern_gl.application.bank.imported import POSTED
 from modern_gl.application.bank.statement import place_balance
 from modern_gl.desktop.bank_page.deposit_fetch import DepositFetch, reconciled_changes
 from modern_gl.desktop.bank_page.import_rows import ImportRows
@@ -31,7 +35,6 @@ from modern_gl.desktop.period_field import portal_period
 from modern_gl.desktop.session import Session
 from modern_gl.domain.dates import date_range
 from modern_gl.domain.errors import LedgerError
-from modern_gl.domain.money import format_minor
 from modern_gl.i18n import N_, tr
 
 TITLE = N_("ƏDV depozit с портала")
@@ -144,18 +147,11 @@ class DepositDialog(ImportWindow):
             self._show_step(PERIOD)
 
     def _show_loaded(self) -> None:
-        spans = loaded_spans(self.loads)
-        if not self.loads:
-            say(self.loaded, tr("С портала в этот счёт ещё ничего не загружалось."))
-        else:
-            text = " ".join(self._loaded_texts(spans))
-            first, last = self.period()
-            again = self.step != DONE and loaded_already(
-                self.loads, first.isoformat(), last.isoformat()
-            )
-            if again:
-                text += " " + tr("Выбранный период уже загружен.")
-            say(self.loaded, text, "warning" if again else "secondary")
+        first, last = self.period()
+        text, again = loaded_text(
+            self.loads, first.isoformat(), last.isoformat(), asked=self.step != DONE
+        )
+        say(self.loaded, text, "warning" if again else "secondary")
 
     def _show_changes(self) -> None:
         """A reconciled period that changed since — in the books at once, on the portal
@@ -163,24 +159,6 @@ class DepositDialog(ImportWindow):
         changes = reconciled_changes(self.s, self.place, self.fetched)
         self.changes.setText(" ".join(f"{text}." for text in changes))
         self.changes.setVisible(bool(changes))
-
-    def _loaded_texts(self, spans: list[tuple[str, str]]) -> list[str]:
-        texts = []
-        if spans:
-            periods = (date_range(a, b, "–") for a, b in spans)
-            texts.append(tr("Уже загружено с портала: {periods}.", periods=", ".join(periods)))
-        unfinished = [
-            date.fromisoformat(d).strftime("%d.%m.%Y") for d in unfinished_days(self.loads)
-        ]
-        if unfinished:
-            texts.append(
-                tr(
-                    "{days} загружено, пока день не кончился: поздние операции этого дня "
-                    "возьмутся при следующей загрузке.",
-                    days=", ".join(unfinished),
-                )
-            )
-        return texts
 
     # ---- loading -------------------------------------------------------------------
 
@@ -272,54 +250,13 @@ class DepositDialog(ImportWindow):
         if self.fetched is None:
             return
         books = place_balance(self.s.conn, self.s.company_id, self.place, self.today.isoformat())
-        portal = self.fetched.balance
-        text = tr(
-            "На портале сейчас {portal} ₼, в программе {books} ₼",
-            portal=format_minor(portal),
-            books=format_minor(books),
-        )
-        after = books
+        after = None
         if self.step == PREVIEW:
-            after += sum(r.op.net for r in self.rows.rows(ticked_only=True) if r.state == POSTED)
-            text += tr(", после загрузки будет {after} ₼", after=format_minor(after))
-        if after != portal:
-            text += tr(" — разница {diff} ₼", diff=format_minor(portal - after))
-        say(self.balances, text + ".", "warning" if after != portal else "secondary")
+            ticked = self.rows.rows(ticked_only=True)
+            after = books + sum(r.op.net for r in ticked if r.state == POSTED)
+        text, differs = balance_text(books, self.fetched.balance, after)
+        say(self.balances, text, "warning" if differs else "secondary")
 
     def _open_document(self, document_id: int) -> None:
         self.chosen_document = document_id
         self.accept()
-
-
-def preview_summary(seen: DepositImported) -> str:
-    """What the import is about to do, in one line over the rows."""
-    posted = sum(1 for row in seen.rows if row.state == POSTED)
-    drafts = sum(1 for row in seen.rows if row.state == DRAFT)
-    if not (posted or drafts or seen.linked):
-        return tr("Новых операций нет — запишутся только остатки дней по порталу.")
-    text = tr(
-        "Будет проведено {posted}, черновиками {drafts} (причина — в строке)",
-        posted=posted,
-        drafts=drafts,
-    )
-    if seen.linked:
-        text += tr(", введённых вручную будет связано {n}", n=seen.linked)
-    if seen.known:
-        text += tr(", уже есть {n}", n=seen.known)
-    if seen.counterparties:
-        text += tr(", новых контрагентов {n}", n=seen.counterparties)
-    return text + ". " + tr("Снимите галочку с того, что загружать не нужно.")
-
-
-def summary(done: DepositImported) -> str:
-    """What the import did, in one line after it."""
-    text = tr(
-        "С портала: проведено {posted}, не разнесено {drafts}",
-        posted=done.posted,
-        drafts=len(done.drafts),
-    )
-    if done.counterparties:
-        text += tr(", новых контрагентов {n}", n=done.counterparties)
-    if not (done.posted or done.drafts or done.linked):
-        text += tr(" — новых операций нет")
-    return text
