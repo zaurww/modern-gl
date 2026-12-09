@@ -12,7 +12,7 @@ from modern_gl.application.catalog import Catalog
 from modern_gl.i18n import tr
 from modern_gl.reporting import answers
 from modern_gl.reporting.reports import CORR, MONTH, SUBCONTO_KINDS, Step
-from modern_gl.web import entry
+from modern_gl.web import entry, entry_invoices
 from modern_gl.web.pages import View, book_names
 
 
@@ -223,6 +223,8 @@ def choices(view: View, query: dict[str, str]) -> str:
     text = query.get("q", "")
     if query.get("what") == "account":
         return _json({"items": entry.account_choices(cat, text)})
+    if query.get("what") == "invoice":
+        return _json({"items": _invoice_choices(cat, query)})
     if query.get("what") == "currency":
         return _json({"items": entry.currency_choices(cat, text)})
     kind, owner = query.get("kind", ""), query.get("owner", "")
@@ -232,6 +234,24 @@ def choices(view: View, query: dict[str, str]) -> str:
     recent = entry.recent_values(cat, int(account), int(pos)) if account and pos else []
     found = entry.value_choices(cat, int(kind), int(owner) if owner else None, text, recent)
     return _json({"items": found})
+
+
+def _invoice_choices(cat: Catalog, query: dict[str, str]) -> list[dict[str, Any]]:
+    """`?what=invoice&side=debit&account=7&subconto=[12]&date=2026-03-10&q=`."""
+    side, account = query.get("side", ""), query.get("account", "")
+    try:
+        values = json.loads(query.get("subconto") or "[]")
+        day = date.fromisoformat(query.get("date", "")).isoformat()
+    except ValueError:
+        values, day = None, ""
+    if (
+        side not in ("debit", "credit")
+        or not account.isdecimal()
+        or not isinstance(values, list)
+        or not all(v is None or type(v) is int for v in values)
+    ):
+        raise ValueError(tr("Неверный запрос списка"))
+    return entry_invoices.invoice_choices(cat, side, int(account), values, day, query.get("q", ""))
 
 
 def last_time(view: View, query: dict[str, str]) -> str:

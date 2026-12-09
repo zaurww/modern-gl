@@ -46,6 +46,7 @@ def account_info(cat: Catalog, account: AccountInfo) -> dict[str, Any]:
         "short": account.short,
         "currency": account.currency,  # domain.currency: 0 manat, 1 only in currency, 2 either
         "counted": account.id in cat.counted,  # it may say how many (D199)
+        "invoice": cat.takes_invoice(account.id),  # its lines may name an e-qaimə (D38)
         "subconto": [
             {
                 "pos": pos,
@@ -124,8 +125,9 @@ def _side(cat: Catalog, account_id: int, values: Sequence[int | None]) -> dict[s
 def editable(doc: DocumentData) -> bool:
     """The form edits a document of the journal with plain lines — a draft, or a posted one
     of an open period in place (`DocumentData.editable`, D32): one a module made is changed
-    there; e-qaimə and ƏDV deposit lines are not in this form yet — saving would lose them."""
-    plain = all(not p.invoice and not p.pays_vat for p in doc.postings)
+    there; a customs declaration's number (a warehouse receipt's) and ƏDV deposit lines are
+    not in this form yet — saving would lose them."""
+    plain = all(p.invoice_kind != "customs" and not p.pays_vat for p in doc.postings)
     return doc.editable and plain
 
 
@@ -198,7 +200,10 @@ def copy_form(cat: Catalog, number: int) -> dict[str, Any]:
     if not copyable(cat, doc):
         raise ValidationError(tr("документ №{n} в браузере не скопировать", n=number))
     today = date.today().isoformat()
-    return {"number": None, "date": today, "memo": doc.memo, **_lines_of(cat, doc)}
+    copied = _lines_of(cat, doc)
+    for line in copied["lines"]:
+        line["invoice"] = ""  # a new operation is not the same e-qaimə
+    return {"number": None, "date": today, "memo": doc.memo, **copied}
 
 
 def _lines_of(cat: Catalog, doc: DocumentData) -> dict[str, Any]:
@@ -210,6 +215,7 @@ def _lines_of(cat: Catalog, doc: DocumentData) -> dict[str, Any]:
                 "credit": side(p.credit_account_id, p.credit_subconto),
                 "amount": _plain(p.amount),
                 "memo": p.memo,
+                "invoice": p.invoice or "",
                 **_in_currency(cat, doc.doc_date, p),
                 "quantity": ""
                 if p.quantity is None

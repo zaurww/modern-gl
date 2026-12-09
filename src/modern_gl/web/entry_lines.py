@@ -8,6 +8,7 @@ from __future__ import annotations
 from fractions import Fraction
 from typing import Any
 
+from modern_gl.application.catalog import Catalog
 from modern_gl.application.currencies import amount_at_rate
 from modern_gl.application.ledger import PostingInput
 from modern_gl.domain.currency import format_unit_rate
@@ -16,6 +17,7 @@ from modern_gl.domain.money import format_minor, to_minor
 from modern_gl.domain.quantity import to_quantity
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
+from modern_gl.web import entry_invoices
 
 POSITIONS = 3
 
@@ -32,8 +34,11 @@ def postings_of(
 ) -> list[PostingInput]:
     """The lines the form sent: account and element ids, the amount as text ("1200.50");
     a currency line — its currency, the amount in it, the rate typed or none."""
+    lines = _lines(body)
+    named = entry_invoices.numbers(Catalog(conn, company_id), lines)[0]
     return [
-        _posting(conn, company_id, day, i, line) for i, line in enumerate(_lines(body), start=1)
+        _posting(conn, company_id, day, i, line, named[i - 1])
+        for i, line in enumerate(lines, start=1)
     ]
 
 
@@ -41,12 +46,19 @@ def counted(conn: Connection, company_id: int, day: str, body: dict[str, Any]) -
     """What the server counted for each line of a currency (the form shows it in grey): the
     manat amount when none was typed, and the rate; None — a line in manat, or one not
     counted (what is wrong the check says)."""
+    try:
+        named, inherited = entry_invoices.numbers(Catalog(conn, company_id), _lines(body))
+    except ValidationError:
+        named, inherited = [], []
     result: list[Any] = []
     for i, line in enumerate(_lines(body), start=1):
         try:
-            result.append(_counted(conn, company_id, day, i, line))
+            found = _counted(conn, company_id, day, i, line)
         except ValidationError:
-            result.append(None)
+            found = None
+        if i <= len(inherited) and inherited[i - 1]:  # the companions' number, in grey
+            found = {"amount": None, "rate": None, **(found or {}), "invoice": named[i - 1]}
+        result.append(found)
     return result
 
 
@@ -63,7 +75,9 @@ def _counted(
     }
 
 
-def _posting(conn: Connection, company_id: int, day: str, i: int, line: object) -> PostingInput:
+def _posting(
+    conn: Connection, company_id: int, day: str, i: int, line: object, invoice: str = ""
+) -> PostingInput:
     if not isinstance(line, dict):
         raise ValidationError(tr("строка {line}: неверные данные", line=i))
     debit, credit = line.get("debit"), line.get("credit")
@@ -92,6 +106,7 @@ def _posting(conn: Connection, company_id: int, day: str, i: int, line: object) 
         str(line.get("memo") or ""),
         currency,
         currency_amount,
+        invoice,
         quantity=_quantity(i, line.get("quantity")),
     )
 
