@@ -11,8 +11,12 @@ export type Posting = { debit: Side; credit: Side; amount: string; memo: string 
 export type Document = Answer & {
   document: { number: number; date: string; memo: string; status: string; postings: Posting[] };
   form: Form | null; // a draft the entry form edits
-  copyable: boolean; // «Копировать»: a new form with its lines
+  actions: { copy: boolean; unpost: boolean; delete: boolean }; // what «⋯» offers
 };
+
+/** «Отменить проведение» or «Удалить», with the reason told (one `Ledger` scenario). */
+export const changeDocument = (company: string, what: "unpost" | "delete", number: number, reason: string) =>
+  post<{ done: true }>(company, `doc/${what}`, { number, reason });
 
 /** What a cell of the entry form offers for the text typed (`/api/c/<company>/choices`). */
 export async function choices<T>(company: string, query: Record<string, string>, signal: AbortSignal): Promise<T[]> {

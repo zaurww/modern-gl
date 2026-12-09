@@ -53,6 +53,20 @@ h1{font-size:24px;line-height:1.25;font-weight:700;margin:0}
 a.primary:hover{color:#fff;filter:brightness(1.08)}
 .plain{background:var(--field);color:var(--text)}
 a.plain{text-decoration:none;display:inline-block}
+.danger{font:inherit;font-weight:500;border:0;border-radius:7px;padding:6px 14px;cursor:pointer;
+  background:var(--red);color:#fff}
+.more{position:relative;display:inline-block}
+.more .pop{position:absolute;z-index:20;right:0;top:100%;margin-top:4px;min-width:220px;padding:4px;
+  background:var(--canvas);border:1px solid var(--pages-border);border-radius:8px;
+  box-shadow:0 8px 24px rgba(0,0,0,.12)}
+.more .item{display:block;width:100%;text-align:left;font:inherit;color:var(--text);
+  background:none;border:0;border-radius:5px;padding:6px 10px;cursor:pointer}
+.more .item:hover{background:var(--sidebar-selection)}
+.more .ask{width:340px;padding:8px}
+.more .ask p{margin:0 0 8px}
+.more .ask input{width:100%;box-sizing:border-box;font:inherit;padding:5px 8px;margin-bottom:8px;
+  border:1px solid var(--pages-border);border-radius:6px;background:var(--canvas);color:var(--text)}
+.more .ask .buttons{display:flex;justify-content:flex-end;gap:8px}
 .primary:disabled,.plain:disabled{opacity:.6;cursor:default}
 .grow{flex:1}
 .sub{color:var(--secondary);margin:4px 0 18px}

@@ -8,6 +8,7 @@ import type { AccountCard } from "../features/card/api.ts";
 import type { Document } from "../features/document/api.ts";
 import type { Journal } from "../features/journal/api.ts";
 import type { TrialBalance } from "../features/osv/api.ts";
+import { DocumentMenu } from "../features/document/DocumentMenu.tsx";
 import { DocumentTable } from "../features/document/DocumentView.tsx";
 import { JournalTable, Search } from "../features/journal/Journal.tsx";
 import { Report } from "../shared/ui/Report.tsx";
@@ -47,12 +48,8 @@ function Page({ company, page, rest }: { company: string; page: string; rest: st
       return (
         <Report<Document> company={company} page={`doc/${rest[0]}`} current="journal" bar="none"
           title={(d) => `${d.labels.document} №${d.document.number}`}
-          subtitle={(d) => [d.form ? d.labels.draft : "", d.document.date, d.document.memo].filter(Boolean).join(" · ")}
-          action={(d) => d.copyable && (
-            <a className="plain" href={companyPath(company, "doc/new", { copy: String(d.document.number) })}>
-              {d.labels.copy}
-            </a>
-          )}>
+          subtitle={(d) => [d.document.status === "draft" ? d.labels.draft : "", d.document.date, d.document.memo].filter(Boolean).join(" · ")}
+          action={(d) => <DocumentMenu data={d} />}>
           {(d) => (d.form ? <DocumentEntry data={{ ...d, form: d.form }} /> : <DocumentTable data={d} />)}
         </Report>
       );

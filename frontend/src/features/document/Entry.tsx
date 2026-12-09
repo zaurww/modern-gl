@@ -168,9 +168,11 @@ export function DocumentEntry({ data }: { data: EntryData }) {
         <input data-field className="memo" aria-label={labels.memo} placeholder={labels.memo} value={memo}
           onKeyDown={enter} onChange={(e) => update((d) => ({ ...d, memo: e.target.value }), "memo")} />
         <span className="grow" />
-        <button type="button" className="plain" disabled={busy} onClick={() => void save("draft")}>
-          {labels.saveDraft}
-        </button>
+        {!form.posted && (
+          <button type="button" className="plain" disabled={busy} onClick={() => void save("draft")}>
+            {labels.saveDraft}
+          </button>
+        )}
         <button type="button" className="primary" disabled={busy} onClick={() => void save("post")}>
           {labels.post}
         </button>

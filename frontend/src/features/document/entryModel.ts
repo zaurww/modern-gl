@@ -26,6 +26,7 @@ export type Line = {
 /** What the server gives the form: a new document (number null) or a draft's lines. */
 export type Form = {
   number: number | null;
+  posted?: boolean; // a posted document edited in place: saved by posting it again
   date: string;
   memo: string;
   lines: Partial<Line>[];
