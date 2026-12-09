@@ -2,19 +2,33 @@
  * body `POST /api/c/<company>/doc` takes. Nothing about accounting is decided here. */
 import { toMinor } from "../../shared/lib/money.ts";
 import type { Choice } from "../../shared/ui/Picker.tsx";
+import { counts, currencyCells } from "./lineCells.ts";
 
 export type { Choice };
 export type Position = { pos: number; kind: number; name: string; owner: number | null };
-export type AccountChoice = Choice & { short: string; subconto: Position[] };
-export type Side = { account: AccountChoice | null; subconto: (Choice | null)[] };
-export type Line = { debit: Side; credit: Side; amount: string; memo: string };
+/** An account as the server gives it: its subconto, its currency mode (0 manat, 1 only in
+ * a currency, 2 either) and whether it counts how many. */
+export type AccountChoice = Choice & { short: string; subconto: Position[]; currency: number; counted: boolean };
+/** An element: a USD bank account, a contract in EUR brings its currency. */
+export type ValueChoice = Choice & { currency?: Choice | null };
+export type Side = { account: AccountChoice | null; subconto: (ValueChoice | null)[] };
+export type Line = {
+  debit: Side;
+  credit: Side;
+  amount: string; // empty on a currency line: the server counts it at the rate
+  memo: string;
+  currency: Choice | null;
+  currency_amount: string;
+  rate: string; // empty: the day's
+  quantity: string;
+};
 
 /** What the server gives the form: a new document (number null) or a draft's lines. */
 export type Form = {
   number: number | null;
   date: string;
   memo: string;
-  lines: { debit: Side; credit: Side; amount: string; memo: string }[];
+  lines: Partial<Line>[];
 };
 
 /** What the form holds and Ctrl+Z steps through: the head and the lines. */
@@ -23,11 +37,16 @@ export type Draft = { date: string; memo: string; lines: Line[] };
 export const draftOf = (form: Form): Draft => ({
   date: form.date,
   memo: form.memo,
-  lines: form.lines.length ? form.lines : [emptyLine()],
+  lines: form.lines.length ? form.lines.map(lineOf) : [emptyLine()],
 });
 
 export const emptySide = (): Side => ({ account: null, subconto: [null, null, null] });
-export const emptyLine = (): Line => ({ debit: emptySide(), credit: emptySide(), amount: "", memo: "" });
+export const emptyLine = (): Line => ({
+  debit: emptySide(), credit: emptySide(), amount: "", memo: "",
+  currency: null, currency_amount: "", rate: "", quantity: "",
+});
+/** A line as the server (or a draft kept before) gave it: the cells it had not are empty. */
+export const lineOf = (line: Partial<Line>): Line => ({ ...emptyLine(), ...line });
 
 /** The side with another account: its elements go — they belong to the old one's kinds. */
 export const withAccount = (account: AccountChoice | null): Side => ({ account, subconto: [null, null, null] });
@@ -37,17 +56,31 @@ export function ownerOf(side: Side, position: Position): number | null {
   return position.owner === null ? null : side.subconto[position.owner]?.id ?? null;
 }
 
-export function total(lines: Line[]): number | null {
+/** The sum of the form: an amount the server counted (a currency line) where none is typed. */
+export function total(lines: Line[], counted: (row: number) => string | null = () => null): number | null {
   let sum = 0;
-  for (const line of lines) {
-    const minor = toMinor(line.amount);
+  for (const [row, line] of lines.entries()) {
+    const minor = toMinor(line.amount || (counted(row) ?? ""));
     if (minor === null) return null;
     sum += minor;
   }
   return sum;
 }
 
-export const isEmpty = (line: Line) => !line.debit.account && !line.credit.account && !line.amount.trim() && !line.memo.trim();
+export const isEmpty = (line: Line) =>
+  !line.debit.account && !line.credit.account && !line.amount.trim() && !line.memo.trim() &&
+  !line.currency_amount.trim() && !line.quantity.trim();
+
+/** The cells of a line's accounts that are sent: what a cell not shown holds is not. */
+function extras(line: Line) {
+  const currency = currencyCells(line) === "none" ? null : line.currency;
+  return {
+    currency: currency?.id ?? null,
+    currency_amount: currency ? line.currency_amount : "",
+    rate: currency ? line.rate : "",
+    quantity: counts(line) ? line.quantity : "",
+  };
+}
 
 export function body(form: Form, date: string, memo: string, lines: Line[], action: "post" | "draft") {
   const side = (s: Side) => s.subconto.map((v) => v?.id ?? null);
@@ -63,6 +96,7 @@ export function body(form: Form, date: string, memo: string, lines: Line[], acti
       credit_subconto: side(line.credit),
       amount: line.amount,
       memo: line.memo,
+      ...extras(line),
     })),
   };
 }
@@ -71,9 +105,11 @@ export function body(form: Form, date: string, memo: string, lines: Line[], acti
  * rows are not sent. null — not a row of this form. */
 export function rowOfLine(lines: Line[], line: number | null): number | null {
   if (line === null) return null;
-  const kept = lines.flatMap((l, row) => (isEmpty(l) ? [] : [row]));
-  return kept[line - 1] ?? null;
+  return rowsSent(lines)[line - 1] ?? null;
 }
+
+/** The rows of the form the body sends, in order: the empty ones are not. */
+export const rowsSent = (lines: Line[]) => lines.flatMap((l, row) => (isEmpty(l) ? [] : [row]));
 
 /** Where the rules said the document goes wrong, in this form's rows. */
 export type Mark = { row: number | null; cell: string | null; message: string };

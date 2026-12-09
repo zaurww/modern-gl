@@ -15,9 +15,10 @@ import { fromMinor } from "../../shared/lib/money.ts";
 import { lastTime, readPasted, saveDocument } from "./api.ts";
 import { EntryLine } from "./EntryLine.tsx";
 import {
-  body, emptyLine, isEmpty, markOf, pasteInto, total, withLastTime,
+  body, emptyLine, isEmpty, lineOf, markOf, pasteInto, rowsSent, total, withLastTime,
   type Draft, type Form, type Line, type Mark, type Side,
 } from "./entryModel.ts";
+import { counts, countedByRow, currencyCells } from "./lineCells.ts";
 import { Preview } from "./Preview.tsx";
 import { useCheck } from "./useCheck.ts";
 import { useDraft } from "./useDraft.ts";
@@ -141,7 +142,7 @@ export function DocumentEntry({ data }: { data: EntryData }) {
     if (!text.trim().includes("\t") && !text.trim().includes("\n")) return;
     e.preventDefault();
     readPasted(company, text).then((found) => {
-      setLines((was) => pasteInto(was, row, found.lines));
+      setLines((was) => pasteInto(was, row, found.lines.map(lineOf)));
       if (found.errors.length) setRefused({ row: null, cell: null, message: found.errors.join(" · ") });
     }, (problem) => setRefused({ row: null, cell: null, message: String(problem.message ?? problem) }));
   };
@@ -151,7 +152,11 @@ export function DocumentEntry({ data }: { data: EntryData }) {
     setRow(at == null ? null : Number(at));
   };
 
-  const sum = total(lines);
+  // the extra columns, when a line of the document has such cells; the server's counting
+  const columns = { quantity: lines.some(counts), currency: lines.some((l) => currencyCells(l) !== "none") };
+  const extra = (columns.quantity ? 1 : 0) + (columns.currency ? 3 : 0);
+  const counted = countedByRow(rowsSent(lines), check?.lines ?? []);
+  const sum = total(lines, (i) => counted.get(i)?.amount ?? null);
   const general = mark && mark.row === null ? mark : null; // not of a row: under the bar
   return (
     <form className="entry" ref={sheet} onSubmit={(e) => e.preventDefault()} onKeyDown={keys} onFocus={follow}
@@ -182,6 +187,11 @@ export function DocumentEntry({ data }: { data: EntryData }) {
               <th className="n">№</th>
               <th>{labels.debitFull}</th><th>{labels.subconto}</th>
               <th>{labels.creditFull}</th><th>{labels.subconto}</th>
+              {columns.quantity && <th className="num">{labels.quantity}</th>}
+              {columns.currency && <>
+                <th>{labels.currency}</th><th className="num">{labels.inCurrency}</th>
+                <th className="num">{labels.rate}</th>
+              </>}
               <th className="num">{labels.sum}</th><th>{labels.memo}</th><th />
             </tr>
           </thead>
@@ -189,6 +199,7 @@ export function DocumentEntry({ data }: { data: EntryData }) {
             {lines.map((line, i) => (
               <EntryLine key={i} company={company} labels={labels} line={line} row={i}
                 single={lines.length === 1} mark={mark?.row === i ? mark : null}
+                columns={columns} width={7 + extra} counted={counted.get(i) ?? null}
                 change={(part, group) => change(i, part, group)} done={done} enter={enter}
                 picked={(which, side) => picked(i, which, side)}
                 remove={() => setLines((was) => was.filter((_, n) => n !== i))} />
@@ -196,7 +207,7 @@ export function DocumentEntry({ data }: { data: EntryData }) {
           </tbody>
           <tfoot>
             <tr className="total">
-              <td colSpan={5}>
+              <td colSpan={5 + extra}>
                 <button type="button" className="add" onClick={addLine}>{labels.addLine}</button>
               </td>
               <td className="num">{sum === null ? "?" : amount(fromMinor(sum))}</td>

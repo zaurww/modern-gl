@@ -3,6 +3,7 @@
 import type { Answer } from "../../shared/api/answer.ts";
 import { get, post } from "../../shared/api/http.ts";
 import type { Form, Side as FormSide } from "./entryModel.ts";
+import type { Counted } from "./lineCells.ts";
 
 export type Side = { account: string; subconto: string[] };
 export type Posting = { debit: Side; credit: Side; amount: string; memo: string };
@@ -32,9 +33,10 @@ export type PreviewSide = { account: string; name: string; subconto: string[] };
 export type PreviewPosting = { debit: PreviewSide; credit: PreviewSide; amount: string; memo: string };
 
 /** Would the form post (`…/doc/check`: posting run and rolled back on the server). */
-export type Check =
+export type Check = { lines: Counted[] } & (
   | { ok: true; postings: PreviewPosting[] }
-  | { ok: false; problem: string; line: number | null; cell: string | null };
+  | { ok: false; problem: string; line: number | null; cell: string | null }
+);
 
 export const checkDocument = (company: string, body: object, signal: AbortSignal) =>
   post<Check>(company, "doc/check", body, signal);

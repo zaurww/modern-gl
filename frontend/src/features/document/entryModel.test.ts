@@ -18,7 +18,7 @@ test("a mark keeps the cell and the words", () => {
 });
 
 const side = (id: number): Side => ({
-  account: { id, label: String(id), short: String(id), subconto: [] },
+  account: { id, label: String(id), short: String(id), subconto: [], currency: 0, counted: false },
   subconto: [null, null, null],
 });
 

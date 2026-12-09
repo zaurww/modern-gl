@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { record, redo, start, undo, type History } from "../../shared/lib/history.ts";
 import { keyOf, kept, restored, storage } from "./autosave.ts";
-import { draftOf, type Draft, type Form } from "./entryModel.ts";
+import { draftOf, lineOf, type Draft, type Form } from "./entryModel.ts";
 
 export type DraftState = {
   draft: Draft;
@@ -20,7 +20,8 @@ export function useDraft(company: string, form: Form): DraftState {
   const base = JSON.stringify(form);
   const [first] = useState(() => {
     const saved = draftOf(form);
-    const back = restored(storage.read(key), base);
+    const kept = restored(storage.read(key), base);
+    const back = kept && { ...kept, lines: kept.lines.map(lineOf) }; // kept before new cells came
     return { back: back !== null, history: back ? record(start(saved), back, null, 0) : start(saved) };
   });
   const [history, setHistory] = useState<History<Draft>>(first.history);

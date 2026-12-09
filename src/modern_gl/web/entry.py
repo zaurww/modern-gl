@@ -199,7 +199,7 @@ def check(ledger: Ledger, company_id: int, body: dict[str, Any]) -> dict[str, An
                 ledger.conn, company_id, _write(ledger, company_id, {**body, "action": "post"})
             )
     except PeriodClosedError as e:
-        return {"ok": False, "problem": str(e), "line": None, "cell": "date"}
+        return {"ok": False, "problem": str(e), "line": None, "cell": "date", **lines}
     except ValidationError as e:
         return {"ok": False, "problem": str(e), "line": e.line, "cell": e.cell, **lines}
     except (LedgerError, ValueError) as e:
