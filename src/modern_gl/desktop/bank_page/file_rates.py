@@ -9,13 +9,13 @@ from collections.abc import Callable, Sequence
 
 from PySide6.QtWidgets import QLabel, QPushButton, QWidget
 
+from modern_gl.application.bank.file_words import rates_text
 from modern_gl.application.bank.files import BankFile
 from modern_gl.application.currencies import days_without_rate
 from modern_gl.desktop.cbar_rates import load_rates
 from modern_gl.desktop.import_window import say
 from modern_gl.desktop.portal_worker import PortalRun
 from modern_gl.desktop.session import Session
-from modern_gl.i18n import tr
 
 
 class FileRates:
@@ -38,19 +38,9 @@ class FileRates:
         """«Нет курса ЦБА: EUR — 17 дней»; nothing missing — nothing shown."""
         needs = [(f.currency, line.day) for f in self.files for line in f.lines]
         self.missing = days_without_rate(self.s.conn, self.s.company_id, needs)
-        parts = [
-            tr("{code} — дней: {n}", code=code, n=len(days)) for code, days in self.missing.items()
-        ]
-        text = (
-            tr(
-                "Нет курса ЦБА: {what}. Без курса строки этих дней не проводятся.",
-                what=", ".join(parts),
-            )
-            if parts
-            else ""
-        )
+        text = rates_text(self.missing)
         say(self.note, text, "warning")
-        self.button.setVisible(bool(parts) and not self.s.read_only)
+        self.button.setVisible(bool(self.missing) and not self.s.read_only)
 
     def load(self) -> None:
         days = sorted({day for days in self.missing.values() for day in days})

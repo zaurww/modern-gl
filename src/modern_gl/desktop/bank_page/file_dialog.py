@@ -16,10 +16,14 @@ from modern_gl.application.bank.file_accounts import NewFileAccount
 from modern_gl.application.bank.file_balances import file_balances
 from modern_gl.application.bank.file_commands import FileImported
 from modern_gl.application.bank.file_places import file_places
-from modern_gl.application.bank.file_words import drafts_first, preview_summary, summary
+from modern_gl.application.bank.file_words import (
+    drafts_first,
+    eqaime_advice,
+    preview_summary,
+    summary,
+)
 from modern_gl.application.bank.files import BankFile, read_bank_file
 from modern_gl.application.bank.imported import KNOWN, ImportRow
-from modern_gl.application.invoices import eqaime_known
 from modern_gl.desktop.bank_page.fee_account import FeeAccountChoice
 from modern_gl.desktop.bank_page.file_openings import FileOpeningsOffer
 from modern_gl.desktop.bank_page.file_rates import FileRates
@@ -158,26 +162,15 @@ class BankFileDialog(ImportWindow):
             self._show_rows([], text=str(e))
             return
         self.seen = seen
-        say(self.eqaime_note, self._eqaime_advice(seen), "warning")
+        say(
+            self.eqaime_note,
+            eqaime_advice(self.s.conn, self.s.company_id, self.files, seen),
+            "warning",
+        )
         text = preview_summary(seen)
         if waiting:
             text = tr("Выберите счёт для: {files}.", files=", ".join(waiting)) + " " + text
         self._show_rows(drafts_first(seen.rows), text)
-
-    def _eqaime_advice(self, seen: FileImported) -> str:
-        """Senders the directory lacks and no e-qaimə of the file's months known: the
-        names and the unpaid come from the portal — better loaded first (D205, D206)."""
-        if not seen.unknown_parties or not self.files:
-            return ""
-        first = min(f.date_from for f in self.files)
-        last = max(f.date_to for f in self.files)
-        if eqaime_known(self.s.conn, self.s.company_id, first[:8] + "01", last):
-            return ""
-        return tr(
-            "За {period} e-qaimə не загружены: контрагентов и неоплаченные программа берёт "
-            "из них. Лучше сначала загрузить e-qaimə с портала, потом выписку.",
-            period=date_range(first, last, "–"),
-        )
 
     def _show_rows(self, rows: list[ImportRow], text: str) -> None:
         self.rows.blockSignals(True)

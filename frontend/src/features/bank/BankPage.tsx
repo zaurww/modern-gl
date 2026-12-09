@@ -1,16 +1,33 @@
 /** The pages of «Банк» (D78): the accounts, an account's statements, a statement. */
 import { Report } from "../../shared/ui/Report.tsx";
+import type { Answer } from "../../shared/api/answer.ts";
+import { companyPath } from "../../shared/lib/address.ts";
 import type { BankAccounts, BankStatements, OneStatement } from "./api.ts";
 import { BankAccountsTable } from "./BankAccounts.tsx";
+import { BankFile } from "./BankFile.tsx";
 import { BankStatementsTable, period } from "./BankStatements.tsx";
 import { Neighbours, StatementTable } from "./Statement.tsx";
 
 export function BankPage({ company, rest }: { company: string; rest: string[] }) {
   const [key, what] = rest;
+  /** «Загрузить выписку…» — the one blue button of the bank's pages, when writing. */
+  const load = (d: Answer, account?: string) => d.writable && (
+    <a className="primary" href={companyPath(company, "bank/file", account ? { account } : undefined)}>
+      {d.labels.loadFile}
+    </a>
+  );
+  if (key === "file") {
+    return (
+      <Report<Answer> company={company} page="bank/file" current="bank" bar="none"
+        title={(d) => d.labels.fromFile} subtitle={() => ""}>
+        {(d) => <BankFile data={d} />}
+      </Report>
+    );
+  }
   if (!key) {
     return (
       <Report<BankAccounts> company={company} page="bank" current="bank" bar="none"
-        title={(d) => d.labels.bank} subtitle={() => ""}>
+        title={(d) => d.labels.bank} subtitle={() => ""} action={(d) => load(d)}>
         {(d) => <BankAccountsTable data={d} />}
       </Report>
     );
@@ -26,7 +43,8 @@ export function BankPage({ company, rest }: { company: string; rest: string[] })
   }
   return (
     <Report<BankStatements> company={company} page={`bank/${key}`} current="bank" bar="dates"
-      title={(d) => d.account.title} subtitle={(d) => [d.account.currency, d.account.code].filter(Boolean).join(" · ")}>
+      title={(d) => d.account.title} subtitle={(d) => [d.account.currency, d.account.code].filter(Boolean).join(" · ")}
+      action={(d) => !d.account.cash && load(d, d.account.key)}>
       {(d) => <BankStatementsTable data={d} />}
     </Report>
   );

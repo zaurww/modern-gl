@@ -12,7 +12,7 @@ from modern_gl.application.catalog import Catalog
 from modern_gl.i18n import tr
 from modern_gl.reporting import answers
 from modern_gl.reporting.reports import CORR, MONTH, SUBCONTO_KINDS, Step
-from modern_gl.web import bank, entry, entry_invoices
+from modern_gl.web import bank, bank_file, entry, entry_invoices
 from modern_gl.web.pages import View, book_names
 
 
@@ -85,6 +85,7 @@ def labels() -> dict[str, str]:
         "wontPost": tr("не проведётся"),
         "restored": tr("Восстановлен несохранённый ввод — Ctrl+Z вернёт сохранённое"),
         **bank.labels(),
+        **bank_file.labels(),
         "leftOut": tr("Ещё {n} строк не показано — выберите период короче", n="{n}"),
     }
 
@@ -104,6 +105,11 @@ def _page(view: View, **report: Any) -> str:
             **report,
         }
     )
+
+
+def page(view: View) -> str:
+    """A page that asks its figures itself (a statement file loading): only the page around."""
+    return _page(view)
 
 
 def trial_balance(view: View) -> str:

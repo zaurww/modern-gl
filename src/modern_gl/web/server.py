@@ -16,6 +16,7 @@ from datetime import date
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from modern_gl import i18n
@@ -28,12 +29,24 @@ from modern_gl.domain.errors import LedgerError, NotFoundError, ValidationError
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.app_settings import read_settings
 from modern_gl.infrastructure.backup import BackupError
-from modern_gl.web import api, bundle, entry, pages
+from modern_gl.web import api, bank_file, bundle, entry, pages
 from modern_gl.web.layout import CSS, company_path
 
 HTML = "text/html; charset=utf-8"
 JSON = "application/json; charset=utf-8"
 MAX_BODY = 1_000_000  # a document of a few thousand lines
+# what a POST may write (D259, D269)
+WRITES = (
+    ["doc"],
+    ["doc", "check"],
+    ["doc", "paste"],
+    ["doc", "unpost"],
+    ["doc", "delete"],
+    ["value"],
+    ["bank", "file"],
+    ["bank", "file", "check"],
+)
+MAX_FILES = 30_000_000  # statement files, base64: a year of a busy account in Excel
 HEADERS = {
     "Content-Security-Policy": (
         "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; "
@@ -68,36 +81,12 @@ class Site:
         try:
             if not self.writable:
                 raise PermissionError(tr("Запись выключена: запустите modern-gl-web --write"))
-            routes = (
-                ["doc"],
-                ["doc", "check"],
-                ["doc", "paste"],
-                ["doc", "unpost"],
-                ["doc", "delete"],
-                ["value"],
-            )
-            if parts[:2] != ["api", "c"] or parts[3:] not in routes:
+            if parts[:2] != ["api", "c"] or parts[3:] not in WRITES:
                 raise NotFoundError(tr("Такой страницы нет"))
             data = json.loads(body.decode("utf-8"))
             if not isinstance(data, dict):
                 raise ValueError(tr("Неверные данные формы"))
-            if parts[4:] == ["paste"]:  # read only: the snapshot the lists come from
-                conn, company_id = self.companies.open(parts[2])
-                found = entry.pasted(Catalog(conn, company_id), str(data.get("text") or ""))
-                return Reply(HTTPStatus.OK, api.as_json(found), JSON)
-            with entry.writing(self.companies, parts[2]) as (ledger, company_id):
-                if parts[4:] in (["unpost"], ["delete"]):
-                    entry.change(ledger, company_id, parts[4], data)
-                    return Reply(HTTPStatus.OK, json.dumps({"done": True}), JSON)
-                if parts[3:] == ["value"]:
-                    made = entry.new_value(ledger, company_id, data)
-                    return Reply(HTTPStatus.OK, json.dumps(made, ensure_ascii=False), JSON)
-                if parts[4:]:
-                    return Reply(
-                        HTTPStatus.OK, api.as_json(entry.check(ledger, company_id, data)), JSON
-                    )
-                number = entry.save(ledger, company_id, data)
-            return Reply(HTTPStatus.OK, json.dumps({"number": number}), JSON)
+            return self._write(parts[2], parts[3:], data)
         except PermissionError as e:
             return Reply(HTTPStatus.FORBIDDEN, api.problem(str(e)), JSON)
         except NotFoundError as e:
@@ -106,6 +95,27 @@ class Site:
             return Reply(HTTPStatus.BAD_REQUEST, api.problem(str(e), e.line, e.cell), JSON)
         except (LedgerError, BackupError, ValueError, UnicodeDecodeError) as e:
             return Reply(HTTPStatus.BAD_REQUEST, api.problem(str(e)), JSON)
+
+    def _write(self, name: str, rest: list[str], data: dict[str, Any]) -> Reply:
+        if rest == ["doc", "paste"]:  # read only: the snapshot the lists come from
+            conn, company_id = self.companies.open(name)
+            found = entry.pasted(Catalog(conn, company_id), str(data.get("text") or ""))
+            return Reply(HTTPStatus.OK, api.as_json(found), JSON)
+        with entry.writing(self.companies, name) as (ledger, company_id):
+            match rest:
+                case ["bank", "file", "check"]:  # a bank's statement files (D269)
+                    return _json(bank_file.check(ledger, company_id, data))
+                case ["bank", "file"]:
+                    return _json(bank_file.load(ledger, company_id, data))
+                case ["doc", ("unpost" | "delete") as what]:
+                    entry.change(ledger, company_id, what, data)
+                    return _json({"done": True})
+                case ["value"]:
+                    return _json(entry.new_value(ledger, company_id, data))
+                case ["doc", "check"]:
+                    return _json(entry.check(ledger, company_id, data))
+                case _:
+                    return _json({"number": entry.save(ledger, company_id, data)})
 
     def answer(self, target: str) -> Reply:
         address = urlsplit(target)
@@ -149,12 +159,8 @@ class Site:
                 return api.account_card(view, query["account"], query.get("subconto", ""))
             case ["journal"]:
                 return api.journal(view)
-            case ["bank"]:
-                return api.bank_accounts(view)
-            case ["bank", key]:
-                return api.bank_statements(view, key)
-            case ["bank", key, "statement"]:
-                return api.bank_statement(view, key)
+            case ["bank", *_]:
+                return _bank(view, rest[1:])
             case ["doc", "new"] if view.writable:
                 return api.new_document(view, query)
             case ["doc", number] if number.isdecimal():
@@ -184,12 +190,36 @@ class Site:
         )
 
 
+def _json(data: dict[str, Any]) -> Reply:
+    return Reply(HTTPStatus.OK, api.as_json(data), JSON)
+
+
+def _bank(view: pages.View, rest: list[str]) -> str:
+    """«Банк и касса» (D268): the accounts, one's statements, a statement; loading a file."""
+    match rest:
+        case []:
+            return api.bank_accounts(view)
+        case ["file"] if view.writable:
+            return api.page(view)
+        case [key]:
+            return api.bank_statements(view, key)
+        case [key, "statement"]:
+            return api.bank_statement(view, key)
+    raise NotFoundError(tr("Такой страницы нет"))
+
+
 def _is_page(rest: list[str]) -> bool:
     """The pages of a company; what they show — `Site._report`."""
     return rest in (["osv"], ["card"], ["journal"], ["doc", "new"], ["bank"]) or (
         (len(rest) == 2 and rest[0] == "doc" and rest[1].isdecimal())
         or (len(rest) in (2, 3) and rest[0] == "bank" and rest[2:] in ([], ["statement"]))
     )
+
+
+def body_limit(target: str) -> int:
+    """The most a POST may send: statement files are bigger than a document."""
+    parts = [unquote(p) for p in urlsplit(target).path.split("/") if p]
+    return MAX_FILES if parts[3:5] == ["bank", "file"] else MAX_BODY
 
 
 def make_handler(site: Site, reader: ThreadPoolExecutor) -> type[BaseHTTPRequestHandler]:
@@ -209,14 +239,15 @@ def make_handler(site: Site, reader: ThreadPoolExecutor) -> type[BaseHTTPRequest
             port = self.connection.getsockname()[1]
             hosts = (f"127.0.0.1:{port}", f"localhost:{port}")
             length = int(self.headers.get("Content-Length") or 0)
+            limit = body_limit(self.path)
             # read before answering, even a refusal: a reply to a request not read through
             # makes Windows reset the connection, and the sender sees no answer at all
-            body = self.rfile.read(length) if 0 < length <= MAX_BODY else b""
+            body = self.rfile.read(length) if 0 < length <= limit else b""
             if (
                 self.headers.get("Host") not in hosts
                 or self.headers.get("Origin") not in {f"http://{h}" for h in hosts}
                 or self.headers.get("Content-Type", "").split(";")[0] != "application/json"
-                or not 0 < length <= MAX_BODY
+                or not 0 < length <= limit
             ):
                 self._send(Reply(HTTPStatus.FORBIDDEN, kind="text/plain"))
                 return
