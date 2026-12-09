@@ -71,6 +71,9 @@ class Workspace:
         self.mirror: Path | None = Path(mirror) if mirror else None
         # company files kept outside the folder; the caller stores this list
         self.files: list[Path] = []
+        # the name read from each file, by when the file (and its WAL) last changed: a list
+        # of companies opens no file that did not change (the browser asks it every request)
+        self._names: dict[Path, tuple[tuple[tuple[int, int], ...], str]] = {}
         for file in files:
             self.remember(Path(file))
 
@@ -84,10 +87,19 @@ class Workspace:
                 continue
             seen.add(path.resolve())
             try:
-                result.append(CompanyFile(path, company_name(path)))
+                result.append(CompanyFile(path, self._name(path)))
             except DatabaseError:
                 continue  # not a company file (or damaged): never fail the whole list
         return sorted(result, key=lambda c: sort_key(c.name))
+
+    def _name(self, path: Path) -> str:
+        stamp = _stamp(path)
+        known = self._names.get(path.resolve())
+        if known is not None and known[0] == stamp:
+            return known[1]
+        name = company_name(path)
+        self._names[path.resolve()] = (stamp, name)
+        return name
 
     def create(
         self,
@@ -348,3 +360,15 @@ class Workspace:
 
 def _same(a: Path, b: Path) -> bool:
     return a.resolve() == b.resolve()
+
+
+def _stamp(path: Path) -> tuple[tuple[int, int], ...]:
+    """When the file and its WAL last changed (a rename is written to one of them)."""
+    parts = []
+    for p in (path, path.with_name(path.name + "-wal")):
+        try:
+            st = p.stat()
+            parts.append((st.st_mtime_ns, st.st_size))
+        except OSError:
+            parts.append((0, 0))
+    return tuple(parts)

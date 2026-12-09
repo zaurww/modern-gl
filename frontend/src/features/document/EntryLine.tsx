@@ -14,7 +14,7 @@ type Props = {
   row: number;
   single: boolean; // the only row: it is not removed
   mark: Mark | null; // this row's, when shown
-  change: (line: Partial<Line>) => void;
+  change: (line: Partial<Line>, group: string | null) => void; // group: the cell typed in (Ctrl+Z)
   remove: () => void;
   done: (back: boolean) => void; // on to the next cell
   enter: (e: KeyboardEvent<HTMLElement>) => void;
@@ -38,7 +38,7 @@ export function EntryLine(props: Props) {
         nothing={labels.noMatches}
         bad={bad(which)}
         load={(q, signal) => choices<AccountChoice>(company, { what: "account", q }, signal)}
-        onPick={(a) => flushSync(() => change({ [which]: withAccount(a) }))}
+        onPick={(a) => flushSync(() => change({ [which]: withAccount(a) }, null))}
         onDone={next}
       />
     );
@@ -56,7 +56,7 @@ export function EntryLine(props: Props) {
         }, signal)}
         onPick={(v) => {
           const values = s.subconto.map((was, pos) => (pos === position.pos ? v : was));
-          flushSync(() => change({ [which]: { ...s, subconto: values } satisfies Side }));
+          flushSync(() => change({ [which]: { ...s, subconto: values } satisfies Side }, null));
         }}
         onDone={next}
       />
@@ -72,12 +72,12 @@ export function EntryLine(props: Props) {
         {side("credit")}
         <td className={bad("amount") ? "num bad" : "num"}>
           <input data-field className="num" inputMode="decimal" aria-label={labels.sum} value={line.amount}
-            aria-invalid={bad("amount") || undefined}
-            onKeyDown={props.enter} onChange={(e) => change({ amount: e.target.value })} />
+            aria-invalid={bad("amount") || undefined} onFocus={(e) => e.target.select()}
+            onKeyDown={props.enter} onChange={(e) => change({ amount: e.target.value }, `amount:${row}`)} />
         </td>
         <td>
-          <input data-field aria-label={labels.memo} value={line.memo}
-            onKeyDown={props.enter} onChange={(e) => change({ memo: e.target.value })} />
+          <input data-field aria-label={labels.memo} value={line.memo} onFocus={(e) => e.target.select()}
+            onKeyDown={props.enter} onChange={(e) => change({ memo: e.target.value }, `memo:${row}`)} />
         </td>
         <td className="n">
           <button type="button" className="remove" tabIndex={-1} title={labels.removeLine}

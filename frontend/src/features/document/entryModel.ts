@@ -17,6 +17,15 @@ export type Form = {
   lines: { debit: Side; credit: Side; amount: string; memo: string }[];
 };
 
+/** What the form holds and Ctrl+Z steps through: the head and the lines. */
+export type Draft = { date: string; memo: string; lines: Line[] };
+
+export const draftOf = (form: Form): Draft => ({
+  date: form.date,
+  memo: form.memo,
+  lines: form.lines.length ? form.lines : [emptyLine()],
+});
+
 export const emptySide = (): Side => ({ account: null, subconto: [null, null, null] });
 export const emptyLine = (): Line => ({ debit: emptySide(), credit: emptySide(), amount: "", memo: "" });
 

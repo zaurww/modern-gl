@@ -2,7 +2,9 @@
  * goes to the next cell that applies (an account brings its subconto cells), Enter on the
  * last one starts a new line, Ctrl+Enter posts, F7 shows the postings. While typing the
  * server says whether it would post and where not (D-new2): the cell is marked once
- * its row is left, or at once after a refused save. Saving is one `Ledger` scenario. */
+ * its row is left, or at once after a refused save. Ctrl+Z / Ctrl+Y step back and forth;
+ * what is typed is kept in the browser until saved (`useDraft`). Saving is one `Ledger`
+ * scenario. */
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import type { Answer } from "../../shared/api/answer.ts";
@@ -12,9 +14,10 @@ import { amount } from "../../shared/lib/amount.ts";
 import { fromMinor } from "../../shared/lib/money.ts";
 import { saveDocument } from "./api.ts";
 import { EntryLine } from "./EntryLine.tsx";
-import { body, emptyLine, isEmpty, markOf, total, type Form, type Line, type Mark } from "./entryModel.ts";
+import { body, emptyLine, isEmpty, markOf, total, type Draft, type Form, type Line, type Mark } from "./entryModel.ts";
 import { Preview } from "./Preview.tsx";
 import { useCheck } from "./useCheck.ts";
+import { useDraft } from "./useDraft.ts";
 
 export type EntryData = Answer & { form: Form };
 
@@ -30,14 +33,14 @@ function moveFrom(from: Element, back: boolean, atEnd: () => void) {
 
 export function DocumentEntry({ data }: { data: EntryData }) {
   const { labels, form, company } = data;
-  const [date, setDate] = useState(form.date);
-  const [memo, setMemo] = useState(form.memo);
-  const [lines, setLines] = useState<Line[]>(form.lines.length ? form.lines : [emptyLine()]);
+  const state = useDraft(company, form);
+  const { date, memo, lines } = state.draft;
+  const [restored, setRestored] = useState(state.restored); // said until the next change
   const [refused, setRefused] = useState<Mark | null>(null); // the last save's answer
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(false);
   const [row, setRow] = useState<number | null>(null); // the row being typed in
-  const dirty = useRef(false); // changed and not saved: leaving asks first
+  const dirty = useRef(state.restored); // changed and not saved: leaving asks first
   const sheet = useRef<HTMLFormElement>(null);
 
   const typed = lines.some((line) => !isEmpty(line));
@@ -58,16 +61,17 @@ export function DocumentEntry({ data }: { data: EntryData }) {
     return () => removeEventListener("beforeunload", ask);
   }, []);
 
-  const edited = () => {
+  const update = (to: (was: Draft) => Draft, group: string | null = null) => {
     dirty.current = true;
     setRefused(null);
+    setRestored(false);
+    state.change(to, group);
   };
-  const change = (i: number, line: Partial<Line>) => {
-    edited();
-    setLines((was) => was.map((l, n) => (n === i ? { ...l, ...line } : l)));
-  };
+  const setLines = (to: (was: Line[]) => Line[], group: string | null = null) =>
+    update((d) => ({ ...d, lines: to(d.lines) }), group);
+  const change = (i: number, line: Partial<Line>, group: string | null) =>
+    setLines((was) => was.map((l, n) => (n === i ? { ...l, ...line } : l)), group);
   const addLine = () => {
-    edited();
     flushSync(() => setLines((was) => [...was, emptyLine()]));
     const rows = sheet.current?.querySelectorAll("tbody tr[data-row]");
     rows?.[rows.length - 1]?.querySelector<HTMLElement>("[data-field]")?.focus();
@@ -86,6 +90,7 @@ export function DocumentEntry({ data }: { data: EntryData }) {
     try {
       const number = await saveDocument(company, body(form, date, memo, lines, action));
       dirty.current = false;
+      state.forget();
       location.assign(companyPath(company, `doc/${number}`));
     } catch (e) {
       const problem = e instanceof Problem ? e : new Problem(String(e), {});
@@ -101,6 +106,13 @@ export function DocumentEntry({ data }: { data: EntryData }) {
     } else if (e.key === "F7") {
       e.preventDefault();
       setPreview((shown) => !shown);
+    } else if ((e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "y" || e.key === "Z")) {
+      e.preventDefault(); // the form's steps, not the browser's own undo of one cell
+      const back = e.key === "z" && !e.shiftKey;
+      setRefused(null);
+      setRestored(false);
+      if (back) state.undo();
+      else state.redo();
     }
   };
   // where the row being typed in is: the focus inside a row of the table
@@ -116,9 +128,9 @@ export function DocumentEntry({ data }: { data: EntryData }) {
       <div className="bar">
         <input data-field type="date" aria-label={labels.date} value={date} onKeyDown={enter}
           className={general?.cell === "date" ? "bad" : undefined}
-          onChange={(e) => { edited(); setDate(e.target.value); }} />
+          onChange={(e) => update((d) => ({ ...d, date: e.target.value }), "date")} />
         <input data-field className="memo" aria-label={labels.memo} placeholder={labels.memo} value={memo}
-          onKeyDown={enter} onChange={(e) => { edited(); setMemo(e.target.value); }} />
+          onKeyDown={enter} onChange={(e) => update((d) => ({ ...d, memo: e.target.value }), "memo")} />
         <span className="grow" />
         <button type="button" className="plain" disabled={busy} onClick={() => void save("draft")}>
           {labels.saveDraft}
@@ -130,7 +142,7 @@ export function DocumentEntry({ data }: { data: EntryData }) {
       {/* always there: the table does not jump when the answer comes or goes */}
       <p className={general ? "check status bad" : "check status ok"} role={general ? "alert" : undefined}
         title={general ? undefined : labels.previewHint}>
-        {general ? general.message : check?.ok ? labels.willPost : ""}
+        {general ? general.message : restored ? labels.restored : check?.ok ? labels.willPost : ""}
       </p>
       <div className="wrap">
         <table className="full sheet">
@@ -146,8 +158,8 @@ export function DocumentEntry({ data }: { data: EntryData }) {
             {lines.map((line, i) => (
               <EntryLine key={i} company={company} labels={labels} line={line} row={i}
                 single={lines.length === 1} mark={mark?.row === i ? mark : null}
-                change={(part) => change(i, part)} done={done} enter={enter}
-                remove={() => { edited(); setLines((was) => was.filter((_, n) => n !== i)); }} />
+                change={(part, group) => change(i, part, group)} done={done} enter={enter}
+                remove={() => setLines((was) => was.filter((_, n) => n !== i))} />
             ))}
           </tbody>
           <tfoot>
