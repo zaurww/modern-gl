@@ -1,4 +1,4 @@
-"""A name typed in a cell that its directory lacks (D-new-web-new-value): added — or, for a
+"""A name typed in a cell that its directory lacks (D264): added — or, for a
 counterparty entered already under another spelling (case, İ/I, quotes, «MMC» or the legal
 form in full), that one is taken: two people do not enter one supplier twice. One rule
 for the program's cells and the browser's form."""

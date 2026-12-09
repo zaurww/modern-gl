@@ -1,4 +1,4 @@
-"""A new element from a cell of the browser's form (D-new-web-new-value): a name its
+"""A new element from a cell of the browser's form (D264): a name its
 directory lacks is added and put into the cell; a counterparty entered already under
 another spelling (case, İ/I, «MMC») is taken, not added twice."""
 
