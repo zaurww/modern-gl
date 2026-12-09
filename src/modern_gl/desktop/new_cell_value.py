@@ -11,6 +11,7 @@ from PySide6.QtCore import QAbstractItemModel, QModelIndex, QPersistentModelInde
 from PySide6.QtWidgets import QMessageBox, QWidget
 
 from modern_gl.application.invoices.counterparties import entered_already
+from modern_gl.application.journal.new_value import add_typed_value as typed_value
 from modern_gl.desktop.session import Session
 from modern_gl.i18n import tr
 
@@ -54,19 +55,20 @@ def known_by_name(session: Session, kind_id: int, name: str, tax_id: str = "") -
 def add_typed_value(
     session: Session, kind_id: int, text: str, owner_id: int | None = None, *, tell: bool = True
 ) -> int:
-    """A new element of the directory (a contract of `owner_id`), in the lists at once;
-    `tell` — a toast says where it went (pasted lines tell once for all)."""
-    known = known_by_name(session, kind_id, text) if owner_id is None else None
-    if known is not None:
-        return known
-    value_id = session.ledger.add_subconto_value(
-        session.company_id, kind_id, text, owner_id=owner_id
-    )
-    session.catalog.add_value(value_id, kind_id, text, owner_id=owner_id)
+    """A new element of the directory (a contract of `owner_id`), in the lists at once —
+    or the counterparty entered already (`application.journal.new_value`); `tell` — a
+    toast says where it went (pasted lines tell once for all)."""
+    made = typed_value(session.ledger, session.company_id, kind_id, text, owner_id)
+    if not made.added:
+        if made.id not in {v.id for v in session.catalog.all_values(kind_id)}:
+            session.catalog.reload()  # added by an import meanwhile
+        session.notify(tr("«{name}» уже есть в справочнике — взят он", name=made.name))
+        return made.id
+    session.catalog.add_value(made.id, kind_id, made.name, owner_id=owner_id)
     if tell:
         kind = session.catalog.kinds[kind_id]
-        session.notify(tr("Добавлено в «{kind}»: {text}", kind=kind, text=text))
-    return value_id
+        session.notify(tr("Добавлено в «{kind}»: {text}", kind=kind, text=made.name))
+    return made.id
 
 
 def offer_new_value(

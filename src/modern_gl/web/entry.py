@@ -12,6 +12,7 @@ from typing import Any
 
 from modern_gl.application.catalog import AccountInfo, Catalog, search
 from modern_gl.application.currencies import amount_at_rate
+from modern_gl.application.journal.new_value import add_typed_value
 from modern_gl.application.journal.pasted import read_pasted
 from modern_gl.application.journal.preview import PreviewPosting, gl_postings
 from modern_gl.application.ledger import Ledger
@@ -284,3 +285,13 @@ def _side_of(cat: Catalog, account: AccountInfo | None, values: list[int | None]
     if account is None:
         return {"account": None, "subconto": [None] * POSITIONS}
     return _side(cat, account.id, values)
+
+
+def new_value(ledger: Ledger, company_id: int, body: dict[str, Any]) -> dict[str, Any]:
+    """A name typed in a subconto cell, added to its directory or the counterparty entered
+    already taken (`application.journal.new_value`): as the cell keeps it."""
+    kind, owner = body.get("kind"), body.get("owner")
+    if type(kind) is not int or (owner is not None and type(owner) is not int):
+        raise ValidationError(tr("Неверные данные формы"))
+    made = add_typed_value(ledger, company_id, kind, str(body.get("name") or ""), owner)
+    return {"id": made.id, "label": made.name, "added": made.added, "currency": None}
