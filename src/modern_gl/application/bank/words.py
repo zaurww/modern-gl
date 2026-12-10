@@ -4,10 +4,15 @@ say the same."""
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from modern_gl.application.bank.accounts import BankAccount
 from modern_gl.application.bank.statements import DIFF, OK, BankStatement
 from modern_gl.domain.money import format_minor
 from modern_gl.i18n import tr
+
+if TYPE_CHECKING:
+    from modern_gl.application.bank.removal_commands import Removed
 
 
 def checks_text(a: BankAccount) -> str:
@@ -53,3 +58,15 @@ def status_text(s: BankStatement) -> str:
 def status_tone(s: BankStatement) -> str:
     # the bank's lines deleted: amber, waiting — not red all over after a deletion
     return "amber" if s.removed else {OK: "green", DIFF: "red"}.get(s.status, "amber")
+
+
+def removed_text(done: Removed, others: int = 0, duplicate: bool = False) -> str:
+    """«Удалено операций: 3 · строк банка 2 — в «Удалённых» выписки»."""
+    text = tr("Удалено операций: {n}", n=len(done.kept) + len(done.gone))
+    if done.kept and duplicate:
+        text += "  ·  " + tr("строк банка {n} — дубли", n=len(done.kept))
+    elif done.kept:
+        text += "  ·  " + tr("строк банка {n} — в «Удалённых» выписки", n=len(done.kept))
+    if others:
+        text += "  ·  " + tr("других документов {n} — не тронуты", n=others)
+    return text
