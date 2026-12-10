@@ -63,4 +63,17 @@ AZ = {
     ),
     "Впишите название счёта": "Hesabın adını yazın",
     "у кассы нет реквизитов банка": "kassanın bank rekvizitləri yoxdur",
+    "Комиссии банка из выписки и комиссия конвертации идут сюда": (
+        "Çıxarışdakı bank komissiyaları və konvertasiya komissiyası bura yazılır"
+    ),
+    "Оплата поставщику больше долга — аванс": "Təchizatçıya borcdan artıq ödəniş — avans",
+    "Оплата покупателя больше долга — аванс": "Alıcının borcdan artıq ödənişi — avans",
+    "Строка, о которой неизвестно, что это, — потом её переносят на свой счёт": (
+        "Nə olduğu bilinməyən sətir — sonra öz hesabına keçirilir"
+    ),
+    "Свои виды операций": "Öz əməliyyat növləri",
+    "Комиссии, загруженные раньше, стоят на другом счёте: {n}.": (
+        "Əvvəl yüklənmiş komissiyalar başqa hesabdadır: {n}."
+    ),
+    "Перенести на счёт комиссии": "Komissiya hesabına keçir",
 }

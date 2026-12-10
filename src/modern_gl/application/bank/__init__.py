@@ -76,6 +76,7 @@ from modern_gl.application.bank.places import (
     transfer_targets,
 )
 from modern_gl.application.bank.removal_commands import Removed
+from modern_gl.application.bank.settings import BankSettingsCommands
 from modern_gl.application.bank.split import BankSplitCommands, Part, operation_of, part_line
 from modern_gl.application.bank.statement import (
     Statement,
@@ -98,6 +99,7 @@ from modern_gl.application.bank.wrong_account_commands import (
 
 
 class BankModule(
+    BankSettingsCommands,
     CustomsPaymentCommands,
     BankOperationTypeCommands,
     BankFileCommands,

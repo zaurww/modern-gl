@@ -1,0 +1,68 @@
+"""«Настройки банка» (D62, D78, D184, D282): the accounts the bank's lines go to by
+themselves — the bank's fee, the advances paid and received, what nobody knows yet — and
+the account of each kind of the company's own. Read as they are; saved all at once, and
+the fees loaded before the fee account was named moved to it when asked."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+from modern_gl.application.bank.fee_moves import fees_elsewhere
+from modern_gl.application.bank.import_commands import BankImportCommands
+from modern_gl.application.bank.operation_types import (
+    BankOperationTypeCommands,
+    OperationType,
+    operation_type,
+    operation_types,
+)
+from modern_gl.application.ledger import Ledger
+from modern_gl.domain.accounts import ADVANCE_PAID, ADVANCE_RECEIVED, BANK_FEE, UNIDENTIFIED
+from modern_gl.domain.errors import ValidationError
+from modern_gl.i18n import tr
+from modern_gl.infrastructure.db import transaction
+
+ROLES = (BANK_FEE, ADVANCE_PAID, ADVANCE_RECEIVED, UNIDENTIFIED)
+
+
+@dataclass(frozen=True)
+class BankSettings:
+    roles: dict[str, int | None]  # the account of each of `ROLES`; None — not chosen
+    types: list[OperationType]  # the company's own kinds with their accounts
+    fees_elsewhere: int  # fees of the open period that are not on the fee account
+
+
+def bank_settings(ledger: Ledger, company_id: int) -> BankSettings:
+    roles = {role: ledger.account_role(company_id, role) for role in ROLES}
+    fee = roles[BANK_FEE]
+    elsewhere = {} if fee is None else fees_elsewhere(ledger.conn, company_id, fee)
+    return BankSettings(
+        roles,
+        operation_types(ledger.conn, company_id),
+        sum(len(ids) for ids in elsewhere.values()),
+    )
+
+
+class BankSettingsCommands(BankOperationTypeCommands, BankImportCommands):
+    def set_bank_settings(
+        self,
+        company_id: int,
+        roles: Mapping[str, int | None],
+        type_accounts: Mapping[int, int | None],
+        *,
+        move_fees: bool = False,
+    ) -> int:
+        """The accounts of the roles and of the company's kinds, what changed of them;
+        `move_fees` — the fees of the open period go to the fee account. All or nothing.
+        How many fees moved."""
+        with transaction(self.conn):
+            for role, account in roles.items():
+                if role not in ROLES:
+                    raise ValidationError(tr("неизвестная роль счёта: {role}", role=role))
+                if account != self.ledger.account_role(company_id, role):
+                    self.ledger.set_account_role(company_id, role, account)
+            for type_id, account in type_accounts.items():
+                if operation_type(self.conn, company_id, type_id).account_id != account:
+                    self.set_operation_type_account(company_id, type_id, account)
+            fee = self.ledger.account_role(company_id, BANK_FEE)
+            return self.move_fees_to(company_id, fee) if move_fees and fee is not None else 0

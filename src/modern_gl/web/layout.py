@@ -55,6 +55,8 @@ form.card input:focus,form.card select:focus{outline:2px solid var(--accent);out
 form.card .hint{color:var(--secondary);font-size:13px;margin:4px 0 0}
 form.card label.check{display:flex;align-items:center;gap:8px;color:var(--text)}
 form.card label.check input{width:auto}
+form.card.wide{max-width:560px}
+form.card h2{font-size:15px;margin:26px 0 0}
 form.card .buttons{display:flex;gap:8px;margin-top:20px}
 h1{font-size:24px;line-height:1.25;font-weight:700;margin:0}
 .head{display:flex;align-items:center;gap:16px}

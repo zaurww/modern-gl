@@ -258,6 +258,20 @@ export const changeLine = (company: string, key: string, body: {
   number: number; date: string; memo: string; counterparty: number | null; amount: string; from: string; to: string;
 }) => post<{ done: true; message: string }>(company, `bank/${key}/change`, body);
 
+/** «Настройки банка»: the accounts of the roles and of the company's own kinds. */
+export type BankSettingsPage = Answer & {
+  roles: { role: string; label: string; nothing: string; hint: string; account: LineValue | null }[];
+  kinds: { id: number; label: string; account: LineValue | null }[];
+  feesElsewhere: number; // fees of the open period that are not on the fee account
+};
+export const saveSettings = (company: string, body: {
+  roles: Record<string, number | null>; kinds: Record<string, number | null>; moveFees: boolean;
+}) => post<{ done: true; message: string; feesElsewhere: number }>(company, "bank/settings", body);
+
+/** Any account of the chart, by name (D276): what a setting may be. */
+export const lineAccountsAny = (company: string, q: string, signal: AbortSignal) =>
+  listed(get<Items<LineValue>>(company, "choices", { what: "account", q }, signal), signal);
+
 /** «ƏDV depozit с портала» (D272): what was loaded before, the period to load next. */
 export type PortalPage = Answer & {
   account: { key: string; title: string };

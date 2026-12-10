@@ -23,6 +23,7 @@ from modern_gl.application.bank.words import (
     status_tone,
 )
 from modern_gl.application.catalog import Catalog
+from modern_gl.application.ledger import Ledger
 from modern_gl.application.queries import company_name, company_tax_id
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
@@ -37,6 +38,7 @@ from modern_gl.web.bank import (
     new,
     opening,
     portal,
+    settings,
     split,
     types,
 )
@@ -233,6 +235,18 @@ def opening_take(sent: Sent) -> Answer:
     """The bank's balance at the start into the opening balances (`opening.take`)."""
     with sent.ledger() as (ledger, company_id):
         return opening.take(ledger, company_id, sent.params["key"])
+
+
+def settings_page(asked: Asked) -> Answer:
+    """«Настройки банка» (`settings.page`)."""
+    view = asked.view
+    return settings.page(Ledger(view.conn), view.company_id)
+
+
+def settings_save(sent: Sent) -> Answer:
+    """«Настройки банка» saved (`settings.save`)."""
+    with sent.ledger() as (ledger, company_id):
+        return settings.save(ledger, company_id, sent.data)
 
 
 def details_take(sent: Sent) -> Answer:
