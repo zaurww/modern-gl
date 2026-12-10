@@ -56,6 +56,7 @@ form.card .hint{color:var(--secondary);font-size:13px;margin:4px 0 0}
 form.card .buttons{display:flex;gap:8px;margin-top:20px}
 h1{font-size:24px;line-height:1.25;font-weight:700;margin:0}
 .head{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.head .actions{display:flex;gap:8px;align-items:center}
 .primary,.plain{font:inherit;font-weight:500;border:0;border-radius:7px;padding:6px 14px;
   cursor:pointer;white-space:nowrap}
 .primary{background:var(--accent);color:#fff}

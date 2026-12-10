@@ -23,6 +23,12 @@ def labels() -> dict[str, str]:
         "fromFile": tr("Выписка из файла"),
         "fromPortal": tr("ƏDV depozit с портала"),
         "loadPortal": tr("Загрузить с портала"),
+        "removeLoaded": tr("Удалить загруженное за период…"),
+        "removeLoadedAsk": tr(
+            "Удалить строки, загруженные из банка и с портала, за {period}? Введённые вручную "
+            "останутся. Удалённые видны в выписке красным, пока их не загрузят снова.",
+            period="{period}",
+        ),
         "yes": tr("Да"),
         "no": tr("Нет"),
         "portalWaits": tr(

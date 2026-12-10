@@ -216,6 +216,26 @@ def test_the_load_posts_and_loading_again_adds_nothing(site, folder, token):
     assert all(r["state"].startswith("уже есть") for r in again["rows"])
 
 
+def test_the_period_loaded_is_deleted_and_loaded_again(site, folder, token):
+    """«Удалить загруженное за период»: the five lines of 01–03.10 go (their documents
+    with them), the page is no more «loaded»; loading again writes the five back."""
+    before = documents(folder)
+    signed(site, folder)
+    post(site, f"bank/{folder[1]}/portal", PERIOD)
+    status, done = post(site, f"bank/{folder[1]}/remove-loaded", PERIOD)
+    assert status == 200, done
+    assert done["message"] == "Удалено строк: 5. Теперь загрузите выписку снова."
+    assert documents(folder) == before
+    page = get(site, f"/api/c/Firm/bank/{folder[1]}/portal")
+    assert page["loaded"] == "С портала в этот счёт ещё ничего не загружалось."
+    status, _again = post(site, f"bank/{folder[1]}/portal", PERIOD)
+    assert status == 200 and documents(folder) - before == 5
+    status, nothing = post(
+        site, f"bank/{folder[1]}/remove-loaded", {"from": "2026-11-01", "to": "2026-11-30"}
+    )
+    assert nothing["message"] == "За этот период загруженных строк нет."
+
+
 def test_only_the_ticked_are_loaded(site, folder, token):
     before = documents(folder)
     body = {**PERIOD, "take": ["2619000000000002"]}

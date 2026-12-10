@@ -1,4 +1,4 @@
--- A counterparty's name only guessed from a source that is not official (D279):
+-- A counterparty's name only guessed from a source that is not official (D280):
 -- a bank's file named it. The tax portal's name (e-qaimə, ƏDV DH) replaces it by itself,
 -- whatever came first; a person's rename keeps the name.
 ALTER TABLE subconto_values ADD COLUMN name_provisional INTEGER NOT NULL DEFAULT 0

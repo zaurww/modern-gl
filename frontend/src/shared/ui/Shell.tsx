@@ -42,7 +42,7 @@ export function Main({ title, subtitle, action, children }: MainProps) {
     <main>
       <div className="head">
         <h1>{title}</h1>
-        {action}
+        {action && <div className="actions">{action}</div>}
       </div>
       <p className="sub">{subtitle}</p>
       {children}

@@ -22,7 +22,7 @@ from modern_gl.web.bank import file, line, new, portal
 from modern_gl.web.bank.places import key_of, place_of
 from modern_gl.web.sections import Answer, Asked, Sent
 from modern_gl.web.shared.money import plain
-from modern_gl.web.view import View
+from modern_gl.web.view import View, iso_date
 
 
 def accounts(conn: Connection, company_id: int, day: str) -> dict[str, Any]:
@@ -220,6 +220,21 @@ def portal_load(sent: Sent) -> Answer:
     """The portal's operations ticked into the books."""
     with sent.ledger() as (ledger, company_id):
         return portal.load(ledger, company_id, sent.params["key"], sent.data, date.today())
+
+
+def loaded_remove(sent: Sent) -> Answer:
+    """«Удалить загруженное за период» (`BankPeriodRemovalCommands.remove_loaded`)."""
+    with sent.ledger() as (ledger, company_id):
+        place = place_of(ledger.conn, company_id, sent.params["key"])
+        first = iso_date(str(sent.data.get("from") or ""), "")
+        last = iso_date(str(sent.data.get("to") or ""), "")
+        if not first or not last or last < first:
+            raise ValueError(tr("Неверный период"))
+        done = ledger.bank.remove_loaded(company_id, place, first, last)
+        n = len(done.removed.kept) + len(done.removed.gone)
+        if not n:
+            return {"message": tr("За этот период загруженных строк нет.")}
+        return {"message": tr("Удалено строк: {n}. Теперь загрузите выписку снова.", n=n)}
 
 
 def portal_signin(sent: Sent) -> Answer:
