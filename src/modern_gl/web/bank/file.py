@@ -211,11 +211,16 @@ def _with_parts(
         place = getattr(row.op, "place", None)
         if op is None or not isinstance(place, BankPlace):
             continue
-        out["split"] = {"key": key_of(place), **split.operation_parts(cat, op)}
+        try:
+            parts = split.operation_parts(cat, op)
+            offered = seen.offers.get(row.op.reference)
+            offer = split.offer_json(cat, offered) if offered else None
+        except KeyError:  # a counterparty the preview made and rolled back: a draft first
+            continue
+        out["split"] = {"key": key_of(place), **parts}
         out["splitBy"] = row.op.reference in splits
-        offered = seen.offers.get(row.op.reference)
-        if offered:
-            out["offer"] = split.offer_json(cat, offered)
+        if offer:
+            out["offer"] = offer
     return shown
 
 
