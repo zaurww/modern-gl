@@ -57,7 +57,7 @@ export function StatementTable({ data, reload }: { data: OneStatement; reload: (
   return (
     <>
       <MarkedBar data={data} marked={marked} />
-      <div className="wrap" onKeyDown={tickKeys(ticks, marked.remove)}>
+      <div className="wrap" onKeyDown={tickKeys(ticks, () => marked.run("remove"))}>
         <table className="full">
           <thead>
             <tr>

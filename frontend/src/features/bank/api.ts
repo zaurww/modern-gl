@@ -87,7 +87,8 @@ export type OneStatement = Answer & {
   account: Place;
   opening?: Opening | null;
   entry?: { counterpartyKind: number | null; counterpartyName: string }; // a line can be typed
-  marked?: { kinds: { kind: string; label: string }[] }; // the kinds the marked can be given
+  // what the marked can be given: the kinds; the other accounts of the currency — to move to
+  marked?: { kinds: { kind: string; label: string }[]; targets: { key: string; title: string }[] };
   before: Period | null; // the statement before it (Alt+←), null — none
   after: Period | null;
   statement: Partial<BankStatement> & { from: string; to: string; opening: string; closing: string; lines: StatementLine[] };

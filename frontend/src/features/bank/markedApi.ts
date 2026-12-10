@@ -9,7 +9,11 @@ export type Found = { numbers: number[]; removals: number[]; summary: string };
 export const findLines = (company: string, key: string, query: { from: string; to: string; q: string }, signal: AbortSignal) =>
   get<Found>(company, `bank/${key}/found`, query, signal);
 
-export type Directories = { directories: { kind: number; name: string }[]; owner: number | null };
+export type Directories = {
+  directories: { kind: number; name: string }[];
+  owner: number | null;
+  accounts: { id: number; label: string }[]; // the accounts the lines are on, the most used first
+};
 
 /** The directories the marked lines' accounts keep; `owner` — whose contracts are offered. */
 export const markedDirectories = (company: string, key: string, numbers: number[]) =>
@@ -29,9 +33,12 @@ export async function directoryValues(company: string, kind: number, owner: numb
 export type MarkedChange =
   | { action: "counterparty" | "value"; value: number }
   | { action: "kind"; value: string }
-  | { action: "remove" | "duplicates" };
+  | { action: "account"; value: [number, number] } // the lines on one account go to another
+  | { action: "move"; value: string } // to another bank account, by its key
+  | { action: "post" | "unpost" | "remove" | "duplicates" }
+  | { action: "not-this"; removals: number[] }; // the crossed-out lines go too
 
-/** The marked operations changed or deleted — all or none; `undo` — the token of «Geri al». */
+/** The marked operations changed, posted, moved or deleted; `undo` — the token of «Geri al». */
 export const changeMarked = (company: string, key: string, numbers: number[], change: MarkedChange) =>
   post<{ message: string; undo?: string }>(company, `bank/${key}/marked`, { ...change, numbers });
 

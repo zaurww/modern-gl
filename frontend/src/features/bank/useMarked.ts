@@ -23,7 +23,7 @@ export type Marked = {
   removals: number[]; // the ticked deleted lines
   said: Said | null;
   change: (change: MarkedChange) => Promise<void>; // throws `Problem`: the panel says it
-  remove: (duplicates?: boolean) => void;
+  run: (action: "post" | "unpost" | "remove" | "duplicates" | "not-this") => void; // at once, no question
   removed: (action: "restore" | "duplicate" | "missing", removals?: number[]) => void;
   undo: () => void;
 };
@@ -61,8 +61,12 @@ export function useMarked(data: OneStatement, reload: () => void): Marked {
   return {
     ticks, shown, query, search: setQuery, found, numbers, removals, said,
     change: (change) => changeMarked(company, key, numbers, change).then(done),
-    remove: (duplicates = false) => {
-      if (numbers.length) changeMarked(company, key, numbers, { action: duplicates ? "duplicates" : "remove" }).then(done, failed);
+    run: (action) => {
+      if (action === "not-this" && (numbers.length || removals.length)) {
+        changeMarked(company, key, numbers, { action, removals }).then(done, failed);
+      } else if (action !== "not-this" && numbers.length) {
+        changeMarked(company, key, numbers, { action }).then(done, failed);
+      }
     },
     removed: (action, which = removals) => {
       if (which.length) changeRemoved(company, key, which, action).then(done, failed);

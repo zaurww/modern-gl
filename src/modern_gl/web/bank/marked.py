@@ -9,9 +9,16 @@ import secrets
 from collections.abc import Mapping
 from typing import Any
 
-from modern_gl.application.bank import Removed, load_bank_operations
+from modern_gl.application.bank import (
+    BulkPosted,
+    NotThisAccount,
+    Removed,
+    load_bank_operations,
+    transfer_targets,
+)
 from modern_gl.application.bank.marked import (
     kinds_offered,
+    line_accounts,
     marked_operations,
     marked_removals,
     value_directories,
@@ -19,22 +26,29 @@ from modern_gl.application.bank.marked import (
 from modern_gl.application.bank.places import BankPlace
 from modern_gl.application.bank.search import found_lines, found_summary
 from modern_gl.application.bank.statement import statement
-from modern_gl.application.bank.words import removed_text
+from modern_gl.application.bank.words import not_this_text, reasons, removed_text
 from modern_gl.application.catalog import Catalog
 from modern_gl.application.ledger import Ledger
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
-from modern_gl.web.bank.places import place_of
+from modern_gl.web.bank.places import key_of, place_of
 
-# what «Geri al» of a deletion writes back, by its token: a line typed by hand leaves no
-# trace in the file — the few last deletions are kept here while the site runs
-_UNDO: dict[str, tuple[str, str, Removed]] = {}
+# what «Geri al» takes back, by its token: a line typed by hand leaves no trace in the
+# file, a batch posted — none of which were drafts; the few last ones are kept here while
+# the site runs
+Undo = tuple[str, Removed | NotThisAccount | BulkPosted]  # what was done, and its trace
+_UNDO: dict[str, tuple[str, str, Undo]] = {}
 _KEPT = 20
 
 
-def frame(place: BankPlace) -> dict[str, Any]:
-    """What the statement's page needs to change the marked: the kinds of the account."""
-    return {"kinds": [{"kind": kind, "label": tr(name)} for kind, name in kinds_offered(place)]}
+def frame(conn: Connection, company_id: int, place: BankPlace) -> dict[str, Any]:
+    """What the statement's page needs to change the marked: the kinds of the account,
+    the other accounts of its currency its lines can be moved to."""
+    targets = transfer_targets(conn, company_id, place.key, place.currency_id)
+    return {
+        "kinds": [{"kind": kind, "label": tr(name)} for kind, name in kinds_offered(place)],
+        "targets": [{"key": key_of(p), "title": p.name} for p in targets],
+    }
 
 
 def found(
@@ -65,46 +79,114 @@ def _ids(sent: object) -> list[int]:
 
 
 def directories(conn: Connection, company_id: int, key: str, numbers: str) -> dict[str, Any]:
-    """`?numbers=3,4`: the directories of the marked lines' accounts and the counterparty
-    whose contracts are offered (`value_directories`)."""
+    """`?numbers=3,4`: the directories of the marked lines' accounts, the counterparty
+    whose contracts are offered (`value_directories`), and the accounts themselves."""
     if not all(n.isdecimal() for n in numbers.split(",")):
         raise ValueError(tr("Неверный запрос списка"))
     place = place_of(conn, company_id, key)
     ids = marked_operations(conn, company_id, place, [int(n) for n in numbers.split(",")])
     cat = Catalog(conn, company_id)
-    kinds, owner = value_directories(cat, load_bank_operations(conn, company_id, ids).values())
-    return {"directories": [{"kind": k, "name": cat.kinds[k]} for k in kinds], "owner": owner}
+    operations = list(load_bank_operations(conn, company_id, ids).values())
+    kinds, owner = value_directories(cat, operations)
+    return {
+        "directories": [{"kind": k, "name": cat.kinds[k]} for k in kinds],
+        "owner": owner,
+        # the accounts their lines are on, the most used first — by name (D276)
+        "accounts": [{"id": a, "label": cat.accounts[a].name} for a in line_accounts(operations)],
+    }
+
+
+CHANGES = ("counterparty", "kind", "value", "account", "move")
+REMOVALS = ("remove", "duplicates", "not-this")
+ACTIONS = (*CHANGES, *REMOVALS, "post", "unpost")
 
 
 def change(
     ledger: Ledger, company_id: int, company: str, key: str, data: Mapping[str, Any]
 ) -> dict[str, Any]:
-    """`{action, numbers, value}`: the marked operations changed or deleted."""
-    action, value = data.get("action"), data.get("value")
-    if action not in ("counterparty", "kind", "value", "remove", "duplicates"):
+    """`{action, numbers, value}`: the marked operations changed, posted, moved, deleted;
+    `undo` — the token of «Geri al», when it can be taken back."""
+    action = data.get("action")
+    if action not in ACTIONS:
         raise ValueError(tr("Неверные данные формы"))
     place = place_of(ledger.conn, company_id, key)
-    ids = marked_operations(ledger.conn, company_id, place, _ids(data.get("numbers")))
-    bank = ledger.bank
-    if action in ("remove", "duplicates"):
-        duplicate = action == "duplicates"
-        done = bank.remove_bank_operations(company_id, ids, duplicate)
-        return {"message": removed_text(done, 0, duplicate), "undo": _keep(company, key, done)}
-    if action == "kind":
-        if not isinstance(value, str):
-            raise ValueError(tr("Неверные данные формы"))
-        n = bank.change_kind(company_id, ids, value)
+    crossed = data.get("removals") if action == "not-this" else None
+    numbers = [] if crossed and not data.get("numbers") else _ids(data.get("numbers"))
+    ids = marked_operations(ledger.conn, company_id, place, numbers)
+    if action in CHANGES:
+        return {"message": _changed(ledger, company_id, ids, action, data.get("value"))}
+    if action in ("post", "unpost"):
+        message, back = _posted(ledger, company_id, ids, action)
     else:
-        if type(value) is not int:
-            raise ValueError(tr("Неверные данные формы"))
+        removals = marked_removals(ledger.conn, company_id, place, _ids(crossed)) if crossed else []
+        message, back = _removed(ledger, company_id, ids, removals, action)
+    return {"message": message, "undo": _keep(company, key, back)}
+
+
+def _changed(ledger: Ledger, company_id: int, ids: list[int], action: str, value: object) -> str:
+    """The marked operations with another counterparty, kind, element, account — or on
+    another bank account; what is said of it."""
+    bank = ledger.bank
+    if action == "move" and isinstance(value, str):
+        target = place_of(ledger.conn, company_id, value)
+        bank.move_bank_operations(company_id, ids, target.account_id, target.subconto)
+        return tr("Перенесено на {name}: {n}", name=target.name, n=len(ids))
+    if action == "kind" and isinstance(value, str):
+        n = bank.change_kind(company_id, ids, value)
+    elif action == "account" and isinstance(value, list) and len(value) == 2:  # pyright: ignore[reportUnknownArgumentType]
+        old, new = _ids(value)
+        return tr(
+            "Счёт сменён у операций: {n}", n=bank.change_line_account(company_id, ids, old, new)
+        )
+    elif action in ("counterparty", "value") and type(value) is int:
         by = bank.change_counterparty if action == "counterparty" else bank.change_line_value
         n = by(company_id, ids, value)
-    return {"message": tr("Изменено операций: {n}", n=n)}
+    else:
+        raise ValueError(tr("Неверные данные формы"))
+    return tr("Изменено операций: {n}", n=n)
 
 
-def _keep(company: str, key: str, done: Removed) -> str:
+def _posted(ledger: Ledger, company_id: int, ids: list[int], action: str) -> tuple[str, Undo]:
+    """The marked drafts posted, or the posted made drafts again — each on its own: one
+    that cannot stays as it was, and the message says why."""
+    if action == "post":
+        done = ledger.bank.post_bank_operations(company_id, ids)
+        nothing = tr("Отметьте черновики банковских операций галочкой")
+        text = tr("Проведено: {n}", n=len(done.posted))
+        left = tr(
+            "Остались черновиками: {n}\n\n{reasons}", n=len(done.failed), reasons=reasons(done)
+        )
+    else:
+        done = ledger.bank.unpost_bank_operations(company_id, ids)
+        nothing = tr("Отметьте проведённые банковские операции галочкой")
+        text = tr("Возвращено в черновики: {n}", n=len(done.posted))
+        left = tr(
+            "Остались проведёнными: {n}\n\n{reasons}", n=len(done.failed), reasons=reasons(done)
+        )
+    if not done.posted and not done.failed:
+        raise ValueError(nothing)
+    if done.failed:
+        text += "\n" + left
+    return text, ("posted" if action == "post" else "unposted", done)
+
+
+def _removed(
+    ledger: Ledger, company_id: int, ids: list[int], removals: list[int], action: str
+) -> tuple[str, Undo]:
+    if action == "not-this":
+        gone = ledger.bank.remove_not_this_account(company_id, ids, removals)
+        return not_this_text(gone), ("not-this", gone)
+    duplicate = action == "duplicates"
+    done = ledger.bank.remove_bank_operations(company_id, ids, duplicate)
+    return removed_text(done, 0, duplicate), ("removed", done)
+
+
+def _keep(company: str, key: str, back: Undo) -> str | None:
+    """The token «Geri al» comes back with; None — nothing was done to take back."""
+    if isinstance(back[1], BulkPosted) and not back[1].posted:
+        return None
     token = secrets.token_urlsafe(12)
-    _UNDO[token] = (company, key, done)
+    _UNDO[token] = (company, key, back)
     for old in list(_UNDO)[:-_KEPT]:
         del _UNDO[old]
     return token
@@ -113,13 +195,26 @@ def _keep(company: str, key: str, done: Removed) -> str:
 def undo(
     ledger: Ledger, company_id: int, company: str, key: str, data: Mapping[str, Any]
 ) -> dict[str, Any]:
-    """«Geri al» of a deletion, once: the bank's lines restored, the typed written again."""
-    kept = _UNDO.get(str(data.get("token") or ""))
+    """«Geri al», once: what was deleted is written back, what was posted is a draft again
+    (with the import's note it had), what went to drafts is posted."""
+    token = str(data.get("token") or "")
+    kept = _UNDO.get(token)
     if kept is None or kept[:2] != (company, key):
         raise ValueError(tr("Вернуть уже нельзя — восстановите строки в выписке"))
-    saved = ledger.bank.undo_removal(company_id, kept[2])
-    del _UNDO[str(data["token"])]
-    return {"message": tr("Возвращено операций: {n}", n=len(saved))}
+    bank, (what, done) = ledger.bank, kept[2]
+    if isinstance(done, Removed):
+        said = tr("Возвращено операций: {n}", n=len(bank.undo_removal(company_id, done)))
+    elif isinstance(done, NotThisAccount):
+        saved = bank.undo_not_this_account(company_id, done)
+        said = tr("Возвращено операций: {n}", n=len(saved))
+    elif what == "posted":
+        back = bank.unpost_bank_operations(company_id, done.posted, done.notes)
+        said = tr("Возвращено в черновики: {n}", n=len(back.posted))
+    else:
+        again = bank.post_bank_operations(company_id, done.posted)
+        said = tr("Проведено: {n}", n=len(again.posted))
+    del _UNDO[token]
+    return {"message": said}
 
 
 def removed(ledger: Ledger, company_id: int, key: str, data: Mapping[str, Any]) -> dict[str, Any]:
