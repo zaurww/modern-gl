@@ -56,6 +56,8 @@ export function StatementLine({ data, reload }: { data: OneStatement; reload: ()
     setLine(empty(from));
   }, [from, to]);
 
+  useEffect(() => { requestAnimationFrame(() => fields()[0]?.focus()); }, []); // opened: type at once
+
   const money = line.account?.direction === "in" ? ["in", "out"] : ["out", "in"];
   const invoices = Boolean(line.account?.invoice && line.counterparty);
 

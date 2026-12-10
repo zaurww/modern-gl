@@ -10,6 +10,21 @@ import { AccountMenu } from "./RemoveLoaded.tsx";
 import { BankStatementsTable, period } from "./BankStatements.tsx";
 import { Neighbours, StatementTable } from "./Statement.tsx";
 import { StatementLine } from "./StatementLine.tsx";
+import { useState } from "react";
+
+/** The line typed by hand (D270) behind «+ Добавить строку»: an empty row of fields under
+ * the statement told a newcomer nothing (2026-12-10). */
+function TypedLine({ data, reload }: { data: OneStatement; reload: () => void }) {
+  const [open, setOpen] = useState(false);
+  if (!open) {
+    return (
+      <div className="bar">
+        <button type="button" className="add" onClick={() => setOpen(true)}>{data.labels.addLine}</button>
+      </div>
+    );
+  }
+  return <StatementLine data={data} reload={reload} />;
+}
 
 export function BankPage({ company, rest }: { company: string; rest: string[] }) {
   const [key, what] = rest;
@@ -57,7 +72,7 @@ export function BankPage({ company, rest }: { company: string; rest: string[] })
         {(d, reload) => (
           <>
             <StatementTable data={d} />
-            {d.entry && <StatementLine data={d} reload={reload} />}
+            {d.entry && <TypedLine data={d} reload={reload} />}
           </>
         )}
       </Report>

@@ -63,6 +63,7 @@ def labels() -> dict[str, str]:
         "kindName": tr("Название вида: аренда, капвложения…"),
         "kindAccount": tr("Счёт вида — пусто: как у группы"),
         "lineHint": tr("Enter — дальше, на сумме — провести; Esc — очистить"),
+        "addLine": tr("+ Добавить строку вручную"),
         "enterAmount": tr("Впишите сумму"),
         "newAccount": tr("Новый счёт"),
         "accountKind": tr("Вид"),
