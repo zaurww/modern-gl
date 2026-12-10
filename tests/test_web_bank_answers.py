@@ -1,11 +1,13 @@
 """A draft of a statement answered on its line (2026-12-10, the newcomer's walk). Kapital AZN
 on 51, opening 5 000.00; we owe Alfa by two e-qaimə: MT…01 600.00 and MT…02 400.00. The
-bank's file of 03.08 brings two lines that name no e-qaimə — both stay drafts:
+bank's file of 03.08 brings its fee — posted by the import, no person saw it — and two
+lines that name no e-qaimə, both left drafts:
   1001  −700.00 to Alfa      → «разложено по старым»: MT…01 600.00 + MT…02 100.00
   1002  +2 000.00 from Gamma → «долга нет — аванс?»
-Hand-calculated:
-  «Аванс — провести» on 1002: Kapital 5 000 + 2 000 = 7 000.00
-  1001 answered «MT…02 400.00 + MT…01 300.00» and posted: Kapital 7 000 − 700 = 6 300.00;
+  1003  −1.00 the bank's fee → posted: Kapital 5 000 − 1 = 4 999.00
+Hand-calculated, each from 4 999.00:
+  «Аванс — провести» on 1002: Kapital 4 999 + 2 000 = 6 999.00
+  1001 answered «MT…02 400.00 + MT…01 300.00» and posted: Kapital 4 999 − 700 = 4 299.00;
   Alfa still owes MT…01 600 − 300 = 300.00, MT…02 is paid
 """
 
@@ -45,6 +47,14 @@ LINES = [
         "2000",
         "2000",
         "mal ucun odenis",
+    ),
+    (
+        "2026-08-03",
+        "1003 / 501",
+        "AZ96AIIB00000670130001944290 / KAPITAL / 9900003611",
+        "-1",
+        "-1",
+        "501 saylı əməliyyat üzrə xidmət haqqı",
     ),
 ]
 
@@ -132,7 +142,7 @@ def unpaid(site, firm):
 
 def test_a_draft_offers_its_answers(site, firm):
     closing, found = lines(site, firm)
-    assert closing == "5000.00"  # the drafts move nothing
+    assert closing == "4999.00"  # the fee; the drafts move nothing
     paid, came = found["700.00"], found["2000.00"]
     assert paid["note"] == "в назначении нет e-qaimə — разложено по старым"
     assert paid["answer"] == {"post": "Провести", "invoices": True}
@@ -156,7 +166,8 @@ def test_the_advance_is_posted_as_it_is(site, firm):
     assert (status, said["message"]) == (200, "Проведено: 1")
     closing, found = lines(site, firm)
     came = found["2000.00"]
-    assert (closing, came["balance"]) == ("7000.00", "7000.00")
+    # the line stands before the fee in the day: 5 000 + 2 000, then − 1
+    assert (closing, came["balance"]) == ("6999.00", "7000.00")
     assert (came["answer"], came["checked"], came["note"]) == (None, True, "")
 
 
@@ -168,7 +179,8 @@ def test_the_e_qaime_chosen_and_the_draft_is_posted(site, firm):
     assert (status, said) == (200, {"done": True, "message": ""})
     closing, found = lines(site, firm)
     paid = found["700.00"]
-    assert (closing, paid["balance"]) == ("4300.00", "4300.00")  # 5 000 − 700
+    # the line stands before the fee in the day: 5 000 − 700, then − 1
+    assert (closing, paid["balance"]) == ("4299.00", "4300.00")
     # a person answered: seen, the import's question is gone
     assert (paid["answer"], paid["checked"], paid["note"]) == (None, True, "")
     assert unpaid(site, firm) == {A: "300.00"}  # 600 − 300; MT…02 is paid
@@ -185,6 +197,17 @@ def test_a_draft_the_books_refuse_keeps_the_answer_and_says_why(site, firm):
     assert status == 200, said
     assert said["message"].startswith("Части сохранены, строка осталась черновиком: ")
     closing, found = lines(site, firm)
-    assert (closing, found["700.00"]["balance"]) == ("5000.00", None)
+    assert (closing, found["700.00"]["balance"]) == ("4999.00", None)
     shown = get(site, f"/api/c/Firm/bank/{firm[1]['kapital']}/parts?number={number}")
     assert [(p["invoice"], p["amount"]) for p in shown["parts"]] == [(B, "400.00"), (A, "300.00")]
+
+
+def test_a_line_the_import_posted_is_said_checked(site, firm):
+    _, found = lines(site, firm)
+    fee = found["1.00"]
+    assert (fee["balance"], fee["checked"], fee["answer"]) == ("4999.00", False, None)
+    body = {"action": "checked", "numbers": [fee["number"]]}
+    status, said = save(site, f"bank/{firm[1]['kapital']}/marked", body)
+    assert (status, said) == (200, {"message": "Проверено: 1"})
+    closing, found = lines(site, firm)
+    assert (closing, found["1.00"]["checked"]) == ("4999.00", True)

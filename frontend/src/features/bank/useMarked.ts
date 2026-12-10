@@ -23,7 +23,7 @@ export type Marked = {
   removals: number[]; // the ticked deleted lines
   said: Said | null;
   change: (change: MarkedChange) => Promise<void>; // throws `Problem`: the panel says it
-  run: (action: "post" | "unpost" | "remove" | "duplicates" | "not-this") => void; // at once, no question
+  run: (action: "post" | "unpost" | "checked" | "remove" | "duplicates" | "not-this") => void; // at once, no question
   removed: (action: "restore" | "duplicate" | "missing", removals?: number[]) => void;
   undo: () => void;
   post: (number: number) => void; // a draft answered on its line: posted as it is

@@ -53,7 +53,6 @@ def labels() -> dict[str, str]:
         "changeAccount": tr("Другой счёт — для всех операций этого контрагента"),
         "kind": tr("Вид"),
         "changeKind": tr("Вид — для всех операций этого контрагента; счёт — по виду"),
-        "invoices": tr("E-qaimə"),
         "newKind": tr("+ Новый вид…"),
         "tickAll": tr("Отметить все / снять все"),
         "makeOwn": tr("Создать этот счёт — строка пройдёт"),
@@ -87,6 +86,10 @@ def newcomer_labels() -> dict[str, str]:
     return {
         "handLine": tr("Добавить строку вручную"),
         "chooseInvoice": tr("Выбрать e-qaimə"),
+        "uncheckedLegend": tr(
+            "С полосой слева — проведено загрузкой и ещё не проверено: {n}.", n="{n}"
+        ),
+        "uncheckedHow": tr("Проверили — отметьте строки галочкой и выберите «Проверено»."),
         "postDraft": tr("Провести"),
         "answerTitle": tr("Что оплачено этой строкой"),
         "cashLine": tr("Операция кассы"),
@@ -137,6 +140,7 @@ def marked_labels() -> dict[str, str]:
         "unmark": tr("Снять отметки"),
         "markedPost": tr("Провести отмеченные"),
         "markedUnpost": tr("Вернуть отмеченные в черновики"),
+        "markedChecked": tr("Проверено — снять полосу"),
         "markedMove": tr("Перенести отмеченные на другой счёт…"),
         "markedAccount": tr("Сменить счёт у отмеченных…"),
         "markedNotThis": tr("Не этот счёт — убрать отмеченные"),

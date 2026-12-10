@@ -1,4 +1,5 @@
 /** The pages of «Банк» (D78): the accounts, an account's statements, a statement. */
+import { More } from "../../shared/ui/More.tsx";
 import { Report } from "../../shared/ui/Report.tsx";
 import type { Answer } from "../../shared/api/answer.ts";
 import { companyPath } from "../../shared/lib/address.ts";
@@ -22,6 +23,7 @@ export function BankPage({ company, rest }: { company: string; rest: string[] })
   /** The line typed by hand (D270): a bank's statement comes by a file, so its line waits
    * behind «⋯ → Добавить строку вручную»; a cash desk is typed — its line is there at once. */
   const [typing, setTyping] = useState(false);
+  const [adding, setAdding] = useState(false); // «⋯ → Новый счёт» of the accounts
   /** «Загрузить выписку…» — the one blue button of the bank's pages, when writing. */
   const load = (d: Answer, account?: string) => d.writable && (
     <a className="primary" href={companyPath(company, "bank/file", account ? { account } : undefined)}>
@@ -59,8 +61,16 @@ export function BankPage({ company, rest }: { company: string; rest: string[] })
   if (!key) {
     return (
       <Report<BankAccounts> company={company} page="bank" current="bank" bar="none"
-        title={(d) => d.labels.bank} subtitle={() => ""} action={(d) => load(d)}>
-        {(d) => <BankAccountsPage data={d} />}
+        title={(d) => d.labels.bank} subtitle={() => ""}
+        action={(d) => (
+          <>
+            {d.newAccount && d.groups.length > 0 && !adding && (
+              <More label={d.labels.more} items={[{ label: d.labels.newAccount, run: () => setAdding(true) }]} />
+            )}
+            {load(d)}
+          </>
+        )}>
+        {(d) => <BankAccountsPage data={d} adding={adding} onCancel={() => setAdding(false)} />}
       </Report>
     );
   }

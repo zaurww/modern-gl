@@ -2,7 +2,7 @@
  * the date, who (the VÖEN beside the name), the money, what each becomes, its state (a link
  * to the document once written); a tick leaves a line out. With `accounts` (the portal's
  * deposit, D282) what a line becomes is said apart: its kind — chosen, the account follows
- * it — the account in grey (another one: a button), the e-qaimə; both choices hold for
+ * it — the account in grey (another one: a button), its e-qaimə under it; both choices hold for
  * every line of that counterparty. Nothing to choose from stays empty (2026-12-10): no
  * kind — «выберите вид», no account — «Выбрать счёт…». */
 import { Fragment, useState } from "react";
@@ -45,7 +45,7 @@ const shown = (a: LineAccount) => a.label;
 
 export function Rows({ rows, labels, company, disabled, onTick, onTickAll, onOwnAccount, accounts, onSplit }: RowsProps) {
   const [splitting, setSplitting] = useState<string | null>(null); // the line whose parts are open
-  const width = accounts ? 8 : 6;
+  const width = accounts ? 8 : 7; // the columns of the table
   const splitButton = (r: FileRow) => onSplit && r.split && splitting !== r.reference && (
     <>{" "}<button type="button" className="add hover" disabled={disabled} onClick={() => setSplitting(r.reference)}>{labels.split}</button></>
   );
@@ -131,7 +131,7 @@ export function Rows({ rows, labels, company, disabled, onTick, onTickAll, onOwn
             <th>{labels.date}</th><th>{labels.counterparty}</th>
             <th className="num">{labels.moneyIn}</th><th className="num">{labels.moneyOut}</th>
             {accounts ? (
-              <><th>{labels.kind}</th><th>{labels.account}</th><th>{labels.invoices}</th></>
+              <><th>{labels.kind}</th><th>{labels.account}</th></>
             ) : <th>{labels.becomes}</th>}
             <th>{labels.state}</th>
           </tr>
@@ -153,8 +153,10 @@ export function Rows({ rows, labels, company, disabled, onTick, onTickAll, onOwn
               {accounts ? (
                 <>
                   <td>{kind(r)}</td>
-                  <td className="where">{becomes(r, `${r.reference}-${i}`)}</td>
-                  <td className="where">{r.invoices}</td>
+                  <td className="where">
+                    {becomes(r, `${r.reference}-${i}`)}
+                    {r.invoices && <span className="under">{r.invoices}</span>}
+                  </td>
                 </>
               ) : <td>{becomes(r, `${r.reference}-${i}`)}{splitButton(r)}</td>}
               <td className={r.tone && r.tone !== "muted" ? `state tone ${r.tone}` : "state quiet"}>

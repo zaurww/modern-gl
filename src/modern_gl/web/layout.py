@@ -244,6 +244,8 @@ td .acts button.add{visibility:hidden}
 tr:hover td .acts button.add,td .acts button.add:focus{visibility:visible}
 tr.removed td .acts{text-decoration:none}
 tr.new td:first-child{box-shadow:inset 3px 0 0 var(--amber)}
+.strip{display:inline-block;width:3px;height:14px;background:var(--amber);vertical-align:-2px;
+  margin-right:8px}
 .hint{color:var(--secondary)}
 .neighbours{display:flex;gap:6px}
 .neighbours .off{opacity:.4;cursor:default}

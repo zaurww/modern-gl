@@ -84,7 +84,7 @@ def test_the_accounts_by_group_with_their_balance(site):
     azn = kapital(site)
     assert "code" not in azn and (azn["currency"], azn["balance"]) == ("", "8950.00")
     assert (azn["last"], azn["unchecked"], azn["differences"]) == ("2026-03-09", 2, 1)
-    assert azn["checks"] == "не сходится с банком: 1  ·  без остатка банка: 2"
+    assert azn["checks"] == "не сходится с банком: 1  ·  остаток банка не введён — выписок: 2"
     usd = kapital(site, "Kapital USD")
     assert (usd["currency"], usd["balance"]) == ("USD", "0.00")
 

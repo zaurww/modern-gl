@@ -48,6 +48,7 @@ export function StatementTable({ data, reload }: { data: OneStatement; reload: (
   const marked = useMarked(data, reload);
   const { ticks } = marked;
   const write = data.writable;
+  const unseen = s.lines.filter((x) => kind(x) === "new").length;
   const before = (many ? 6 : 5) + (write ? 1 : 0); // the cells before the balance
   const tick = (x: StatementLine) => {
     const key = lineKey(x);
@@ -121,6 +122,9 @@ export function StatementTable({ data, reload }: { data: OneStatement; reload: (
         </table>
       </div>
       {!data.account.cash && s.words && <p className={`note tone ${s.tone ?? ""}`}>{s.words}</p>}
+      {unseen > 0 && ( // the amber strip says what it is (2026-12-10)
+        <p className="note"><span className="strip" />{labels.uncheckedLegend.replace("{n}", String(unseen))}{write && ` ${labels.uncheckedHow}`}</p>
+      )}
     </>
   );
 }

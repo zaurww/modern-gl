@@ -3,27 +3,17 @@
 import { amount } from "../../shared/lib/amount.ts";
 import { companyPath } from "../../shared/lib/address.ts";
 import { day } from "../../shared/lib/day.ts";
-import { useState } from "react";
 import type { BankAccounts } from "./api.ts";
 import { NewAccountCard } from "./NewAccount.tsx";
 
-/** The accounts and, with `--write`, «Новый счёт»: open at once when there is no account. */
-export function BankAccountsPage({ data }: { data: BankAccounts }) {
-  const [adding, setAdding] = useState(false);
+/** The accounts and, with `--write`, «Новый счёт» (asked in the header's «⋯», D86): open
+ * at once when there is no account. */
+export function BankAccountsPage({ data, adding, onCancel }: { data: BankAccounts; adding: boolean; onCancel: () => void }) {
   const form = data.newAccount;
   if (form && (adding || !data.groups.length)) {
-    return <NewAccountCard data={data} form={form} onCancel={data.groups.length ? () => setAdding(false) : undefined} />;
+    return <NewAccountCard data={data} form={form} onCancel={data.groups.length ? onCancel : undefined} />;
   }
-  return (
-    <>
-      {form && (
-        <div className="bar">
-          <button type="button" className="plain" onClick={() => setAdding(true)}>+ {data.labels.newAccount}</button>
-        </div>
-      )}
-      <BankAccountsTable data={data} />
-    </>
-  );
+  return <BankAccountsTable data={data} />;
 }
 
 export function BankAccountsTable({ data }: { data: BankAccounts }) {

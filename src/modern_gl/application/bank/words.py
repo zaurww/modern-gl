@@ -26,7 +26,8 @@ def checks_text(a: BankAccount) -> str:
     if a.differences:
         parts.append(tr("не сходится с банком: {n}", n=a.differences))
     if a.unchecked:
-        parts.append(tr("без остатка банка: {n}", n=a.unchecked))
+        # the words of a statement (D132: «не сверена» told the user nothing), counted
+        parts.append(tr("остаток банка не введён — выписок: {n}", n=a.unchecked))
     if not parts and a.last_statement:
         return tr("всё сверено")
     return "  ·  ".join(parts)

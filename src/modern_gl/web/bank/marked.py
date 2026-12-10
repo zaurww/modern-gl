@@ -98,7 +98,7 @@ def directories(conn: Connection, company_id: int, key: str, numbers: str) -> di
 
 CHANGES = ("counterparty", "kind", "value", "account", "move")
 REMOVALS = ("remove", "duplicates", "not-this")
-ACTIONS = (*CHANGES, *REMOVALS, "post", "unpost")
+ACTIONS = (*CHANGES, *REMOVALS, "post", "unpost", "checked")
 
 
 def change(
@@ -115,6 +115,9 @@ def change(
     ids = marked_operations(ledger.conn, company_id, place, numbers)
     if action in CHANGES:
         return {"message": _changed(ledger, company_id, ids, action, data.get("value"))}
+    if action == "checked":  # a person saw the lines the import posted: no strip
+        n = ledger.bank.mark_checked(company_id, ids, True)
+        return {"message": tr("Проверено: {n}", n=n)}
     if action in ("post", "unpost"):
         message, back = _posted(ledger, company_id, ids, action)
     else:

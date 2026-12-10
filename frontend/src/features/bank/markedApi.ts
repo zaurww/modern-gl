@@ -35,7 +35,7 @@ export type MarkedChange =
   | { action: "kind"; value: string }
   | { action: "account"; value: [number, number] } // the lines on one account go to another
   | { action: "move"; value: string } // to another bank account, by its key
-  | { action: "post" | "unpost" | "remove" | "duplicates" }
+  | { action: "post" | "unpost" | "checked" | "remove" | "duplicates" }
   | { action: "not-this"; removals: number[] }; // the crossed-out lines go too
 
 /** The marked operations changed, posted, moved or deleted; `undo` — the token of «Geri al». */

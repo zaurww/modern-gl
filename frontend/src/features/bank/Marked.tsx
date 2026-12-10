@@ -145,6 +145,7 @@ function items(data: OneStatement, marked: Marked): MoreItem[] {
   const operations: MoreItem[] = [
     { label: labels.markedPost, run: () => marked.run("post") },
     { label: labels.markedUnpost, run: () => marked.run("unpost") },
+    { label: labels.markedChecked, run: () => marked.run("checked") },
     ...(data.marked?.targets.length ? [{ label: labels.markedMove, ask: ask(Move) }] : []),
     { label: labels.markedAccount, ask: ask(Account) },
     { label: labels.markedCounterparty, ask: ask(Counterparty) },
