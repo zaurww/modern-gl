@@ -5,6 +5,7 @@ import type { Answer } from "../../shared/api/answer.ts";
 import { companyPath } from "../../shared/lib/address.ts";
 import type { BankAccounts, BankStatements, OneStatement, PortalPage } from "./api.ts";
 import { StatementMenu } from "./Advances.tsx";
+import { AccountDetailsCard } from "./AccountDetails.tsx";
 import { BankAccountsPage } from "./BankAccounts.tsx";
 import { BankFile } from "./BankFile.tsx";
 import { BankPortal } from "./BankPortal.tsx";
@@ -24,6 +25,7 @@ export function BankPage({ company, rest }: { company: string; rest: string[] })
    * behind «⋯ → Добавить строку вручную»; a cash desk is typed — its line is there at once. */
   const [typing, setTyping] = useState(false);
   const [adding, setAdding] = useState(false); // «⋯ → Новый счёт» of the accounts
+  const [detailing, setDetailing] = useState(false); // «⋯ → Реквизиты счёта…» of an account
   /** «Загрузить выписку…» — the one blue button of the bank's pages, when writing. */
   const load = (d: Answer, account?: string) => d.writable && (
     <a className="primary" href={companyPath(company, "bank/file", account ? { account } : undefined)}>
@@ -99,13 +101,14 @@ export function BankPage({ company, rest }: { company: string; rest: string[] })
       title={(d) => d.account.title} subtitle={(d) => d.account.currency}
       action={(d) => (
         <>
-          <AccountMenu data={d} />
+          <AccountMenu data={d} onDetails={() => setDetailing(true)} />
           {d.account.deposit ? fromPortal(d, d.account.key) : d.account.cash ? cashLine(d, d.account.key) : load(d, d.account.key)}
         </>
       )}>
       {(d, reload) => (
         <>
           {d.opening && <OpeningOffer company={company} account={d.account.key} offer={d.opening} reload={reload} />}
+          {detailing && d.details && <AccountDetailsCard data={d} details={d.details} onCancel={() => setDetailing(false)} />}
           <BankStatementsTable data={d} />
         </>
       )}

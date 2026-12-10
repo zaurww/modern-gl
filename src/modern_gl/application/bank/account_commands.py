@@ -7,7 +7,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from modern_gl.application.bank.accounts import CHOSEN_KINDS
+from modern_gl.application.bank.accounts import CARD, CHOSEN_KINDS, default_kind
 from modern_gl.application.bank.file_openings import FileOpening, FileOpenings, posting_input
 from modern_gl.application.bank.places import BankPlace, bank_places
 from modern_gl.application.currencies import no_rate_text, rate_on
@@ -181,6 +181,49 @@ class BankStatementCommands(ModuleBase):
                 "update",
                 {"kind": kind, "card_digits": card_digits, "closed": closed},
             )
+
+    def change_bank_details(
+        self,
+        company_id: int,
+        account_id: int,
+        value_id: int | None,
+        *,
+        name: str,
+        iban: str,
+        card_digits: str,
+        closed: bool,
+    ) -> None:
+        """What a person corrects of an account they have: its name, IBAN, the card's
+        digits, closed or not. Its kind and the card's holder stay as they are."""
+        if not name.strip():
+            raise ValidationError(tr("Впишите название счёта"))
+        with transaction(self.conn):
+            row = self.conn.execute(
+                "SELECT kind, holder_id FROM bank_account_details WHERE company_id = ? "
+                "AND account_id = ? AND COALESCE(value_id, 0) = ?",
+                (company_id, account_id, value_id or 0),
+            ).fetchone()
+            kind = row["kind"] if row else self._default_kind(company_id, account_id, value_id)
+            self.set_bank_account(
+                company_id,
+                account_id,
+                value_id,
+                kind=kind,
+                card_digits=card_digits if kind == CARD else "",
+                holder_id=row["holder_id"] if row else None,
+                iban=iban,
+                closed=closed,
+                name=name,
+            )
+
+    def _default_kind(self, company_id: int, account_id: int, value_id: int | None) -> str:
+        place = next(
+            (p for p in bank_places(self.conn, company_id) if p.key == (account_id, value_id)),
+            None,
+        )
+        if place is None or place.is_cash:
+            raise ValidationError(tr("у кассы нет реквизитов банка"))
+        return default_kind(place)
 
     def _details_id(self, company_id: int, account_id: int, value_id: int | None) -> int | None:
         row = self.conn.execute(

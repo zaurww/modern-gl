@@ -66,7 +66,13 @@ export const takeOpening = (company: string, key: string) =>
 export const setClosing = (company: string, key: string, body: { from: string; to: string; amount: string }) =>
   post<{ done: true }>(company, `bank/${key}/closing`, body);
 
-export type BankStatements = Answer & { account: Place; statements: BankStatement[]; opening?: Opening | null };
+/** What the form of an account's details starts with; `iban` null — the ƏDV deposit has none. */
+export type AccountDetails = { name: string; iban: string | null; card: boolean; digits: string; closed: boolean };
+export type BankStatements = Answer & {
+  account: Place; statements: BankStatement[]; opening?: Opening | null; details?: AccountDetails | null;
+};
+export const setDetails = (company: string, key: string, body: AccountDetails) =>
+  post<{ done: true }>(company, `bank/${key}/details`, body);
 
 export type StatementLine = {
   number: number | null; // null — a line of the bank deleted (D243)

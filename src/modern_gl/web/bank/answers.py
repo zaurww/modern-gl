@@ -29,6 +29,7 @@ from modern_gl.infrastructure.db import Connection
 from modern_gl.web.bank import (
     advances,
     closing,
+    details,
     edit,
     file,
     line,
@@ -188,8 +189,12 @@ def accounts_page(asked: Asked) -> Answer:
 def statements_page(asked: Asked) -> Answer:
     """The statements of one bank account in the period."""
     view = asked.view
-    shown = statements(view.conn, view.company_id, asked.params["key"], *_dates(view))
-    return {**shown, "opening": _opening(view, asked.params["key"])}
+    key = asked.params["key"]
+    shown = statements(view.conn, view.company_id, key, *_dates(view))
+    if view.writable:
+        place = place_of(view.conn, view.company_id, key)
+        shown["details"] = details.shown(view.conn, view.company_id, place, view.date_to)
+    return {**shown, "opening": _opening(view, key)}
 
 
 def _opening(view: View, key: str) -> dict[str, Any] | None:
@@ -228,6 +233,12 @@ def opening_take(sent: Sent) -> Answer:
     """The bank's balance at the start into the opening balances (`opening.take`)."""
     with sent.ledger() as (ledger, company_id):
         return opening.take(ledger, company_id, sent.params["key"])
+
+
+def details_take(sent: Sent) -> Answer:
+    """The details of a bank account corrected (`details.take`)."""
+    with sent.ledger() as (ledger, company_id):
+        return details.take(ledger, company_id, sent.params["key"], sent.data)
 
 
 def closing_take(sent: Sent) -> Answer:

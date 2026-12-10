@@ -57,4 +57,10 @@ AZ = {
         "Bank üzrə {bank} — bank sətrinin məbləği dəyişmir"
     ),
     "Строка №{n} перенесена на {day}": "№{n} sətri {day} tarixinə keçirildi",
+    "Счёт закрыт": "Hesab bağlanıb",
+    "Закрытый счёт остаётся в списке — в конце своей группы": (
+        "Bağlanmış hesab siyahıda qalır — öz qrupunun sonunda"
+    ),
+    "Впишите название счёта": "Hesabın adını yazın",
+    "у кассы нет реквизитов банка": "kassanın bank rekvizitləri yoxdur",
 }

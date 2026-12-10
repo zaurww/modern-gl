@@ -119,3 +119,54 @@ def test_without_write_there_is_no_form(tmp_path):
         assert "newAccount" not in get(Site(companies), "/api/c/Yeni/bank")
     finally:
         companies.close()
+
+
+def details(site, key, body):
+    reply = site.save(f"/api/c/Yeni/bank/{key}/details", json.dumps(body).encode())
+    return reply.status, json.loads(reply.body)
+
+
+def test_the_details_of_an_account_are_corrected_and_it_is_closed(fresh):
+    site, file = fresh
+    body = {"kind": "current", "iban": KAPITAL_IBAN, "currency": "", "name": "Kapital"}
+    key = add(site, body)[1]["key"]
+    was = get(site, f"/api/c/Yeni/bank/{key}")["details"]
+    assert was == {
+        "name": "Kapital",
+        "iban": KAPITAL_IBAN,
+        "card": False,
+        "digits": "",
+        "closed": False,
+    }
+    typed = "az12 aiib 3807 0019 4412 3456 7899"
+    status, said = details(
+        site, key, {**was, "name": "Kapital əsas", "iban": typed, "closed": True}
+    )
+    assert (status, said) == (200, {"done": True})
+    (row,) = accounts(file)
+    assert (row["name"], row["kind"], row["iban"]) == (
+        "Kapital əsas",
+        "current",
+        "AZ12AIIB38070019441234567899",
+    )
+    listed = get(site, "/api/c/Yeni/bank")["groups"][0]["accounts"][0]
+    assert (listed["title"], listed["closed"]) == ("Kapital əsas", True)
+
+
+def test_a_card_keeps_four_digits_and_a_name_is_needed(fresh):
+    site, file = fresh
+    body = {"kind": "card", "iban": "", "currency": "", "name": "ABB Visa", "digits": "4417"}
+    key = add(site, body)[1]["key"]
+    was = get(site, f"/api/c/Yeni/bank/{key}")["details"]
+    assert (was["card"], was["digits"]) == (True, "4417")
+    status, said = details(site, key, {**was, "digits": "12"})
+    assert (status, said["error"]) == (400, "последние цифры карты — это 4 цифры")
+    status, said = details(site, key, {**was, "name": " "})
+    assert (status, said["error"]) == (400, "Впишите название счёта")
+    assert [(r["name"], r["kind"]) for r in accounts(file)] == [("ABB Visa", "card")]
+
+
+def test_the_vat_deposit_has_no_iban_to_correct(fresh):
+    site, _ = fresh
+    key = add(site, {"kind": "vat_deposit", "iban": "", "name": ""})[1]["key"]
+    assert get(site, f"/api/c/Yeni/bank/{key}")["details"]["iban"] is None

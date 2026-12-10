@@ -45,11 +45,14 @@ function Ask({ data, close }: { data: BankStatements; close: () => void }) {
   );
 }
 
-export function AccountMenu({ data }: { data: BankStatements }) {
+export function AccountMenu({ data, onDetails }: { data: BankStatements; onDetails: () => void }) {
   const { labels } = data;
   if (!data.writable || data.account.cash) return null;
   return (
     <More label={labels.more}
-      items={[{ label: labels.removeLoaded, ask: (close) => <Ask data={data} close={close} /> }]} />
+      items={[
+        ...(data.details ? [{ label: labels.accountDetails, run: onDetails }] : []),
+        { label: labels.removeLoaded, ask: (close: () => void) => <Ask data={data} close={close} /> },
+      ]} />
   );
 }
