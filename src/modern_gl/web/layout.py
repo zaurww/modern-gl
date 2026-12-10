@@ -227,7 +227,9 @@ table.list tbody tr:not(.group):hover td{background:var(--field)}
    nothing runs past the edge */
 table.rows td:not(.day):not(.num):not(.tick){white-space:normal}
 table.rows td.grow{min-width:160px;width:auto}
-table.rows td.grow .where{white-space:nowrap}
+table.rows td .under{display:block;color:var(--secondary);font-size:12px;line-height:16px}
+table.rows td.quiet{color:var(--secondary)}
+.tone a.link{color:inherit}
 table.rows td.state{min-width:130px}
 table.rows td.num,table.rows th.num{min-width:84px}
 table.rows select.kind{width:170px;text-overflow:ellipsis}

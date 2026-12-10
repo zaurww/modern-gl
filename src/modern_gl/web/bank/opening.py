@@ -22,7 +22,8 @@ def offer(conn: Connection, company_id: int, place: BankPlace) -> dict[str, Any]
     found = statement_openings(conn, company_id, place)
     if found is None:
         return None
-    money = f"{format_minor(found.lines[0].amount)} {place.currency or '₼'}"
+    # one word on the page: «5 000.00 ₼» never breaks between its digits
+    money = f"{format_minor(found.lines[0].amount)} {place.currency or '₼'}".replace(" ", "\u00a0")
     return {
         "text": tr(
             "Начальный остаток не введён — поэтому выписки не сходятся с банком. По банку на "

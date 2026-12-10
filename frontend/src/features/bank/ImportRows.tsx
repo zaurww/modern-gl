@@ -147,7 +147,7 @@ export function Rows({ rows, labels, company, disabled, onTick, onTickAll, onOwn
                 )}
               </td>
               <td className="day">{day(r.date)}</td>
-              <td className="grow" title={r.fullName}>{r.name}{r.tin && <span className="where"> · {r.tin}</span>}</td>
+              <td className="grow" title={r.fullName}>{r.name}{r.tin && <span className="under">{r.tin}</span>}</td>
               <td className="num">{amount(r.in)}</td>
               <td className="num">{amount(r.out)}</td>
               {accounts ? (
@@ -157,7 +157,7 @@ export function Rows({ rows, labels, company, disabled, onTick, onTickAll, onOwn
                   <td className="where">{r.invoices}</td>
                 </>
               ) : <td>{becomes(r, `${r.reference}-${i}`)}{splitButton(r)}</td>}
-              <td className={r.tone && r.tone !== "muted" ? `state tone ${r.tone}` : "state"}>
+              <td className={r.tone && r.tone !== "muted" ? `state tone ${r.tone}` : "state quiet"}>
                 {r.number !== null ? <a className="link" href={companyPath(company, `doc/${r.number}`)}>{r.state}</a>
                   : r.ownIban && onOwnAccount ? (
                     <>

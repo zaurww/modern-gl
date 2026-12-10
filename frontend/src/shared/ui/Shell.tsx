@@ -1,6 +1,7 @@
 /** The page around a report: the sidebar and the header (as `web/layout.page`). The sidebar
  * lists what the server says (`nav`): a new section of the server appears here by itself. */
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { companyPath, type Period } from "../lib/address.ts";
 import type { Labels, NavItem } from "../api/answer.ts";
 
@@ -35,6 +36,16 @@ export function Shell({ company, many, period, labels, nav, current, title, subt
   );
 }
 
+const ACTIONS = "page-actions";
+
+/** The header's buttons of a page whose state decides them (a file read, the portal loaded):
+ * shown where every page keeps its one blue button (D86, D275), not in a bar of its own. */
+export function HeaderAction({ children }: { children: ReactNode }) {
+  const [place, setPlace] = useState<HTMLElement | null>(null);
+  useEffect(() => setPlace(document.getElementById(ACTIONS)), []);
+  return place && createPortal(children, place);
+}
+
 type MainProps = { title: string; subtitle: string; action?: ReactNode; children?: ReactNode };
 
 export function Main({ title, subtitle, action, children }: MainProps) {
@@ -43,6 +54,7 @@ export function Main({ title, subtitle, action, children }: MainProps) {
       <div className="head">
         <h1>{title}</h1>
         {action && <div className="actions">{action}</div>}
+        <div className="actions" id={ACTIONS} />
       </div>
       <p className="sub">{subtitle}</p>
       {children}

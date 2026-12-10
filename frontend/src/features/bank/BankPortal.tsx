@@ -14,6 +14,7 @@ import { NEW_KIND, Rows } from "./ImportRows.tsx";
 import { tickedRows } from "./tickedRows.ts";
 import { NewKind } from "./NewKind.tsx";
 import { More } from "../../shared/ui/More.tsx";
+import { HeaderAction } from "../../shared/ui/Shell.tsx";
 import { PeriodPicker } from "../../shared/ui/PeriodPicker.tsx";
 
 const takenOf = (seen: PortalAnswer) => seen.rows.filter((r) => r.ticked).map((r) => r.reference);
@@ -128,6 +129,8 @@ export function BankPortal({ data }: { data: PortalPage }) {
             labels={labels} disabled={fixed} />
           {busy && <span className="where" role="status"> {reading && progress ? progress : busy}</span>}
         </span>
+      </div>
+      <HeaderAction>
         {written ? (
           <a className="primary" href={companyPath(company, `bank/${account.key}`)}>{labels.done}</a>
         ) : seen ? (
@@ -143,7 +146,7 @@ export function BankPortal({ data }: { data: PortalPage }) {
             {labels.loadPortal}
           </button>
         )}
-      </div>
+      </HeaderAction>
       {problem && <p className="note tone red" role="alert">{problem}</p>}
       <p className={!seen && data.again ? "note tone amber" : "note"}>{seen ? seen.loaded : data.loaded}</p>
       {!seen && data.again && <p className="note tone amber">{labels.loadAgain}</p>}

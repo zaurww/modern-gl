@@ -260,7 +260,7 @@ def test_the_first_statement_offers_the_opening_balance(site, folder, tmp_path):
     assert status == 200, done
     page = f"/api/c/Firm/bank/{made['key']}?from=2026-08-01&to=2026-08-31"
     offer = get(site, page)["opening"]
-    assert offer["button"] == "Ввести остаток 3 000.00 ₼"
+    assert offer["button"] == "Ввести остаток 3\u00a0000.00\u00a0₼"  # one word: no break
     assert "на начало 03.08.2026" in offer["text"]
     status, taken = post(site, f"bank/{made['key']}/opening", {})
     assert status == 200, taken

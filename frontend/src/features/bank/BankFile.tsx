@@ -9,6 +9,7 @@ import type { Answer } from "../../shared/api/answer.ts";
 import { Problem } from "../../shared/api/http.ts";
 import { companyPath } from "../../shared/lib/address.ts";
 import { More } from "../../shared/ui/More.tsx";
+import { HeaderAction } from "../../shared/ui/Shell.tsx";
 import { Rows } from "./ImportRows.tsx";
 import { tickedRows } from "./tickedRows.ts";
 import { NewAccountCard } from "./NewAccount.tsx";
@@ -105,6 +106,8 @@ export function BankFile({ data }: { data: Answer }) {
         ) : (
           <span className="grow">{labels.reading}</span>
         )}
+      </div>
+      <HeaderAction>
         {written ? (
           <a className="primary" href={companyPath(company, seen?.account ? `bank/${seen.account}` : "bank")}>{labels.done}</a>
         ) : (
@@ -115,7 +118,7 @@ export function BankFile({ data }: { data: Answer }) {
             </button>
           </>
         )}
-      </div>
+      </HeaderAction>
       {problem && <p className="note tone red" role="alert">{problem}</p>}
       {seen && (
         <>
