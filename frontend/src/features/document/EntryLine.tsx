@@ -42,6 +42,7 @@ export function EntryLine(props: Props) {
       <Picker<AccountChoice>
         value={s.account}
         shown={label}
+        detail={(a) => a.group ?? ""}
         label={which === "debit" ? labels.debitFull : labels.creditFull}
         placeholder=""
         nothing={labels.noMatches}

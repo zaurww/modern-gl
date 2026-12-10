@@ -31,7 +31,7 @@ def test_the_lists_offer_accounts_with_their_subconto_and_the_elements(site):
     assert account(site, "531")["subconto"][0]["name"] == "Контрагенты"
     assert account(site, "221")["subconto"] == []
     assert all(
-        a["short"] != "22" for a in get(site, "/api/c/Alfa/choices?what=account&q=2")["items"]
+        a["code"] != "22" for a in get(site, "/api/c/Alfa/choices?what=account&q=2")["items"]
     )
     assert supplier_b(site)
 
@@ -136,3 +136,12 @@ def test_only_the_form_of_this_site_may_write(port):
     assert post(port, "http://evil.example") == 403
     assert post(port, f"http://127.0.0.1:{port}", "text/plain") == 403
     assert post(port, f"http://127.0.0.1:{port}") == 400  # it reaches the form: no lines
+
+
+def test_an_account_is_shown_by_name_and_found_by_number(site):
+    """D276: charts number differently — a cell shows the name, its group in grey; the
+    number typed still finds it."""
+    found = get(site, "/api/c/Alfa/choices?what=account&q=531")["items"]
+    supplier = next(a for a in found if a["code"] == "531")
+    assert supplier["label"] == supplier["short"] != "531"
+    assert "531" not in supplier["label"]

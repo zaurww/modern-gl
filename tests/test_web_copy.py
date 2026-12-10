@@ -25,8 +25,8 @@ def test_a_posted_document_is_copied_into_a_new_form(site):
     form = copy(site, 2)
     assert (form["number"], form["date"]) == (None, date.today().isoformat())
     [line] = form["lines"]
-    assert line["debit"]["account"]["short"] == "201"
-    assert line["credit"]["account"]["short"] == "531"
+    assert line["debit"]["account"]["code"] == "201"
+    assert line["credit"]["account"]["code"] == "531"
     assert line["credit"]["subconto"][0]["label"] == "Поставщик A"
     assert line["amount"] == "1200.00"
 

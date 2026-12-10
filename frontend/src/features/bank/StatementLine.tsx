@@ -154,7 +154,7 @@ export function StatementLine({ data, reload }: { data: OneStatement; reload: ()
               )}
             </td>
             <td>
-              <Picker<LineAccount> value={line.account} shown={label} label={labels.account}
+              <Picker<LineAccount> value={line.account} shown={label} detail={(a) => a.group} label={labels.account}
                 placeholder={labels.lineAccount} nothing={labels.noMatches}
                 load={(q, signal) => lineAccounts(company, key, q, signal)}
                 onPick={(account) => change({ account, auto: false, analytics: null, invoice: null })}

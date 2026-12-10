@@ -37,9 +37,9 @@ def test_a_side_brings_the_other_side_of_its_last_posting(site):
     a = supplier_a(site)
     answer = last(site, "debit", "531", f"[{a}]")
     assert answer["found"] is True
-    assert answer["other"]["account"]["short"] == "221"  # 01-15: Dt 531 (A) Ct 221
+    assert answer["other"]["account"]["code"] == "221"  # 01-15: Dt 531 (A) Ct 221
     answer = last(site, "credit", "531", f"[{supplier_b(site)}]")
-    assert answer["other"]["account"]["short"] == "201"  # 02-03: Dt 201 Ct 531 (B)
+    assert answer["other"]["account"]["code"] == "201"  # 02-03: Dt 201 Ct 531 (B)
 
 
 def test_none_before_the_first_such_posting_then_the_form_s_own(site):
@@ -47,7 +47,7 @@ def test_none_before_the_first_such_posting_then_the_form_s_own(site):
     assert last(site, "debit", "531", f"[{b}]") == {"found": False}  # B never paid yet
     assert save(site, payment(site, action="post"))[0] == 200
     answer = last(site, "debit", "531", f"[{b}]")
-    assert answer["other"]["account"]["short"] == "221"
+    assert answer["other"]["account"]["code"] == "221"
     assert answer["memo"] == "Оплата B"
 
 
