@@ -14,6 +14,7 @@ from __future__ import annotations
 from modern_gl.application.bank import OUT, TAX, BankLine, BankOperationInput
 from modern_gl.application.bank.deposit_import import portal_loads
 from modern_gl.application.bank.removals import removed_lines
+from modern_gl.application.bank.statements import bank_statements
 from modern_gl.domain.errors import LedgerError
 from tests.helpers.vat_deposit import operations
 
@@ -98,3 +99,31 @@ def test_the_lines_deleted_before_are_listed_no_more(ledger, deposit_firm):
     left = removed_lines(ledger.conn, cid, place, "2026-10-01", "2026-10-31")
     assert [r.amount for r in left] == [1244]
     assert loaded(ledger, cid) == []
+
+
+def test_the_bank_balances_of_days_left_empty_go(ledger, deposit_firm):
+    """2026-12-10: after the deletion every day loaded stayed listed with 0 lines and
+    «fərq» — the portal's balance of the day kept, the books 0. The day with a line typed
+    by hand keeps its statement; the others go, and loading again writes them back."""
+    cid, place, acc = deposit_firm["cid"], deposit_firm["place"], deposit_firm["acc"]
+    ledger.bank.import_vat_deposit(cid, place, operations(), 100000, ("2026-10-01", "2026-10-02"))
+    ledger.bank.save_bank_operation(
+        cid,
+        BankOperationInput(
+            doc_date="2026-10-02",
+            direction=OUT,
+            account_id=place.account_id,
+            subconto=place.subconto,
+            kind=TAX,
+            lines=(BankLine(acc["68.2"], 500, ()),),
+        ),
+        post=True,
+    )
+    before = [s.date_from for s in bank_statements(ledger.conn, cid, place)]
+    assert "2026-10-01" in before
+
+    ledger.bank.remove_loaded(cid, place, "2026-10-01", "2026-10-02")
+
+    assert [s.date_from for s in bank_statements(ledger.conn, cid, place)] == ["2026-10-02"]
+    ledger.bank.import_vat_deposit(cid, place, operations(), 100000, ("2026-10-01", "2026-10-02"))
+    assert [s.date_from for s in bank_statements(ledger.conn, cid, place)] == before
