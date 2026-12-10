@@ -10,6 +10,7 @@ import { AccountMenu } from "./RemoveLoaded.tsx";
 import { BankStatementsTable, period } from "./BankStatements.tsx";
 import { Neighbours, StatementTable } from "./Statement.tsx";
 import { StatementLine } from "./StatementLine.tsx";
+import { OpeningOffer } from "./OpeningOffer.tsx";
 import { useState } from "react";
 
 /** The line typed by hand (D270) behind «+ Добавить строку»: an empty row of fields under
@@ -71,6 +72,7 @@ export function BankPage({ company, rest }: { company: string; rest: string[] })
         action={(d) => <Neighbours data={d} />}>
         {(d, reload) => (
           <>
+            {d.opening && <OpeningOffer company={company} account={d.account.key} offer={d.opening} reload={reload} />}
             <StatementTable data={d} />
             {d.entry && <TypedLine data={d} reload={reload} />}
           </>
@@ -87,7 +89,12 @@ export function BankPage({ company, rest }: { company: string; rest: string[] })
           {d.account.deposit ? fromPortal(d, d.account.key) : !d.account.cash && load(d, d.account.key)}
         </>
       )}>
-      {(d) => <BankStatementsTable data={d} />}
+      {(d, reload) => (
+        <>
+          {d.opening && <OpeningOffer company={company} account={d.account.key} offer={d.opening} reload={reload} />}
+          <BankStatementsTable data={d} />
+        </>
+      )}
     </Report>
   );
 }

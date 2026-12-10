@@ -16,7 +16,8 @@ from decimal import Decimal
 
 from modern_gl.application.bank.files import BankFile
 from modern_gl.application.bank.places import BankPlace
-from modern_gl.application.bank.statement import place_balance
+from modern_gl.application.bank.statement import place_balance, statement
+from modern_gl.application.bank.statements import bank_statements
 from modern_gl.application.ledger.inputs import PostingInput
 from modern_gl.application.queries import PostingData, opening_document
 from modern_gl.domain.quantity import from_quantity
@@ -81,3 +82,32 @@ def posting_input(p: PostingData) -> PostingInput:
         p.pays_vat,
         None if p.quantity is None else from_quantity(p.quantity),
     )
+
+
+def statement_openings(conn: Connection, company_id: int, place: BankPlace) -> FileOpenings | None:
+    """The opening balance the account's first statement says (2026-12-10: a statement of
+    2026 loaded, no balance entered — «fərq» and nothing to do about it): the bank's balance
+    at the end of the first statement less what moved in it, posted and drafts. Offered
+    only as files are (D247): the books have nothing on the account before, the statement
+    starts the books (the opening balances' day, when there are any: nothing moved on the
+    account between them); None — nothing to take."""
+    found = bank_statements(conn, company_id, place)
+    first = found[0] if found else None
+    if first is None or first.bank_closing is None or place.is_cash:
+        return None
+    marker = opening_document(conn, company_id)
+    start = marker.effective_date if marker else first.date_from  # one start for the books
+    if start > first.date_from:
+        return None  # the statement is older than the books: a history, not a start
+    if first.opening or place_balance(conn, company_id, place, _before(first.date_from)):
+        return None
+    drafts = statement(conn, company_id, place, first.date_from, first.date_to).lines
+    moved = sum(x.money_in - x.money_out for x in drafts if x.status == "draft")
+    amount = first.bank_closing - (first.money_in - first.money_out) - moved
+    if amount == 0:
+        return None
+    return FileOpenings(start, (FileOpening(place, amount),))
+
+
+def _before(day: str) -> str:
+    return (date.fromisoformat(day) - timedelta(days=1)).isoformat()

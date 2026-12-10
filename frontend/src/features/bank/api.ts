@@ -55,7 +55,13 @@ export type BankStatement = {
   tone: Tone;
 };
 
-export type BankStatements = Answer & { account: Place; statements: BankStatement[] };
+/** The opening balance the first statement offers: what the page says, its button. */
+export type Opening = { text: string; button: string };
+
+export const takeOpening = (company: string, key: string) =>
+  post<{ document: number }>(company, `bank/${key}/opening`, {});
+
+export type BankStatements = Answer & { account: Place; statements: BankStatement[]; opening?: Opening | null };
 
 export type StatementLine = {
   number: number | null; // null — a line of the bank deleted (D243)
@@ -76,6 +82,7 @@ type Period = { from: string; to: string };
 
 export type OneStatement = Answer & {
   account: Place;
+  opening?: Opening | null;
   entry?: { counterpartyKind: number | null; counterpartyName: string }; // a line can be typed
   before: Period | null; // the statement before it (Alt+←), null — none
   after: Period | null;

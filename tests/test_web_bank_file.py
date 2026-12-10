@@ -240,3 +240,29 @@ def test_the_currency_an_iban_names():
     assert currency_of_iban("AZ79AIIB400600M9447152225102") == "AZN"
     assert currency_of_iban("AZ35 AIIB 4016 00M8 4071 5223 4102") == "USD"
     assert currency_of_iban("AZ99AIIB40040000000000000099") == ""  # not said
+
+
+def test_the_first_statement_offers_the_opening_balance(site, folder, tmp_path):
+    """2026-12-10: a new account, its statement of 03.08 loaded (the bank: 3 000.00 at the
+    start, −1 000.00 to Alfa, 2 000.00 at the end) — no opening balance, «fərq». The pages
+    say why and offer the bank's 3 000.00 = 2 000.00 − (−1 000.00); taken — the statement
+    opens with 3 000.00, nothing more is offered."""
+    body = {"kind": "current", "iban": OTHER_OWN, "currency": "", "name": "Kapital 2", "digits": ""}
+    status, made = post(site, "bank/new", body)
+    assert status == 200, made
+    path = kapital_file(tmp_path / "new.xlsx", OTHER_OWN, "AZN", "3000", LINES[:1])
+    files = [{"name": "new.xlsx", "data": base64.b64encode(path.read_bytes()).decode()}]
+    status, done = post(site, "bank/file", {"files": files})
+    assert status == 200, done
+    page = f"/api/c/Firm/bank/{made['key']}?from=2026-08-01&to=2026-08-31"
+    offer = get(site, page)["opening"]
+    assert offer["button"] == "Ввести остаток 3 000.00 ₼"
+    assert "на начало 03.08.2026" in offer["text"]
+    status, taken = post(site, f"bank/{made['key']}/opening", {})
+    assert status == 200, taken
+    after = get(site, page)
+    assert after["opening"] is None
+    first = next(s for s in after["statements"] if s["from"] == "2026-08-03")
+    assert (first["opening"], first["status"]) == ("3000.00", "ok")
+    status, again = post(site, f"bank/{made['key']}/opening", {})
+    assert status == 400 and "уже введён" in again["error"]

@@ -11,7 +11,12 @@ from __future__ import annotations
 import pytest
 
 from modern_gl.application.bank.file_accounts import file_account_offers
-from modern_gl.application.bank.file_openings import FileOpening, FileOpenings, file_openings
+from modern_gl.application.bank.file_openings import (
+    FileOpening,
+    FileOpenings,
+    file_openings,
+    statement_openings,
+)
 from modern_gl.application.bank.files import read_bank_file
 from modern_gl.application.bank.statement import place_balance
 from modern_gl.application.ledger.inputs import PostingInput
@@ -184,3 +189,27 @@ def test_the_window_offers_the_balances_once_loaded(qtbot, ledger, tmp_path):
     assert asked == [date(2026, 8, 31)]
     assert button.isHidden() and opening(ledger, cid).status == "posted"
     assert ("52", "00", 850000, 500000) in lines(ledger, cid)
+
+
+def test_the_first_statement_offers_its_opening_when_the_files_did_not(ledger, loaded, files):
+    """2026-12-10: the files loaded, their balances not taken — each account's statements
+    say «fərq». The first statement offers what the bank had at its start: the bank's
+    balance at its end less what moved in it, posted and drafts — the files' own openings
+    (1 000.00 manat, 5 000.00 dollars, 10.00 on the card), at the first day money moved
+    (02.09; the card — 03.09). One taken (at 02.09): the card's start is the books' start
+    too, nothing moved on it in between; the account taken — nothing more."""
+    cid, places = loaded
+    found = {
+        iban: statement_openings(ledger.conn, cid, places[iban])
+        for iban in (HC_IBAN, USD_IBAN, CARD_IBAN)
+    }
+    assert {i: (f.start, f.lines[0].amount) for i, f in found.items() if f} == {
+        HC_IBAN: ("2026-09-02", 100000),
+        USD_IBAN: ("2026-09-02", 500000),
+        CARD_IBAN: ("2026-09-03", 1000),
+    }
+    ledger.bank.take_file_openings(cid, found[HC_IBAN])
+    assert statement_openings(ledger.conn, cid, places[HC_IBAN]) is None
+    assert lines(ledger, cid) == [("51", "00", 100000, None)]
+    card = statement_openings(ledger.conn, cid, places[CARD_IBAN])
+    assert card is not None and (card.start, card.lines[0].amount) == ("2026-09-02", 1000)

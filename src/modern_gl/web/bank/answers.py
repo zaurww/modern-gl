@@ -19,7 +19,7 @@ from modern_gl.application.catalog import Catalog
 from modern_gl.application.queries import company_name, company_tax_id
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
-from modern_gl.web.bank import file, line, new, portal, types
+from modern_gl.web.bank import file, line, new, opening, portal, types
 from modern_gl.web.bank.places import key_of, place_of
 from modern_gl.web.sections import Answer, Asked, Sent
 from modern_gl.web.shared.money import plain
@@ -154,7 +154,15 @@ def accounts_page(asked: Asked) -> Answer:
 def statements_page(asked: Asked) -> Answer:
     """The statements of one bank account in the period."""
     view = asked.view
-    return statements(view.conn, view.company_id, asked.params["key"], *_dates(view))
+    shown = statements(view.conn, view.company_id, asked.params["key"], *_dates(view))
+    return {**shown, "opening": _opening(view, asked.params["key"])}
+
+
+def _opening(view: View, key: str) -> dict[str, Any] | None:
+    """The opening balance the first statement offers — only to a user who may write."""
+    if not view.writable:
+        return None
+    return opening.offer(view.conn, view.company_id, place_of(view.conn, view.company_id, key))
 
 
 def statement_page(asked: Asked) -> Answer:
@@ -163,6 +171,7 @@ def statement_page(asked: Asked) -> Answer:
     shown = one_statement(view.conn, view.company_id, asked.params["key"], *_dates(view))
     if view.writable:
         shown["entry"] = line.entry_frame(Catalog(view.conn, view.company_id))
+    shown["opening"] = _opening(view, asked.params["key"])
     return shown
 
 
@@ -176,6 +185,12 @@ def account_add(sent: Sent) -> Answer:
     """A new bank account (`new.add`)."""
     with sent.ledger() as (ledger, company_id):
         return new.add(ledger, company_id, sent.data)
+
+
+def opening_take(sent: Sent) -> Answer:
+    """The bank's balance at the start into the opening balances (`opening.take`)."""
+    with sent.ledger() as (ledger, company_id):
+        return opening.take(ledger, company_id, sent.params["key"])
 
 
 def type_add(sent: Sent) -> Answer:
