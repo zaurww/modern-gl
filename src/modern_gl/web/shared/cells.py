@@ -19,7 +19,7 @@ def account_group(cat: Catalog, account: AccountInfo) -> str:
 
 
 def account_info(cat: Catalog, account: AccountInfo) -> dict[str, Any]:
-    """An account as a cell shows it — by its name, never its number (D275: charts number
+    """An account as a cell shows it — by its name, never its number (D276: charts number
     differently; the number still finds it); its subconto positions, the owner of each
     (the counterparty whose contracts a contract cell lists)."""
     return {

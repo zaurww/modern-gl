@@ -141,7 +141,7 @@ export type LineAccount = {
   id: number;
   account: number;
   bank: number | null;
-  label: string; // the name, not the number (D275)
+  label: string; // the name, not the number (D276)
   group: string; // the group it is in, in grey
   analytics: { kind: number; name: string; optional: boolean } | null;
   invoice: boolean;

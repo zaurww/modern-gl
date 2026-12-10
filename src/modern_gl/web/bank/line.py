@@ -54,7 +54,7 @@ def _account(cat: Catalog, a: EntryAccount) -> dict[str, Any]:
         "id": account_id if bank is None else -bank,
         "account": account_id,
         "bank": bank,
-        "label": info.name if bank is None else a.label,  # D275: by name, not number
+        "label": info.name if bank is None else a.label,  # D276: by name, not number
         "group": account_group(cat, info) if bank is None else "",
         "analytics": None
         if kind is None

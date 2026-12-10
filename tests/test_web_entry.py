@@ -139,7 +139,7 @@ def test_only_the_form_of_this_site_may_write(port):
 
 
 def test_an_account_is_shown_by_name_and_found_by_number(site):
-    """D275: charts number differently — a cell shows the name, its group in grey; the
+    """D276: charts number differently — a cell shows the name, its group in grey; the
     number typed still finds it."""
     found = get(site, "/api/c/Alfa/choices?what=account&q=531")["items"]
     supplier = next(a for a in found if a["code"] == "531")
