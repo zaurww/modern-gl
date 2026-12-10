@@ -3,6 +3,7 @@ import { Report } from "../../shared/ui/Report.tsx";
 import type { Answer } from "../../shared/api/answer.ts";
 import { companyPath } from "../../shared/lib/address.ts";
 import type { BankAccounts, BankStatements, OneStatement, PortalPage } from "./api.ts";
+import { StatementMenu } from "./Advances.tsx";
 import { BankAccountsPage } from "./BankAccounts.tsx";
 import { BankFile } from "./BankFile.tsx";
 import { BankPortal } from "./BankPortal.tsx";
@@ -69,7 +70,7 @@ export function BankPage({ company, rest }: { company: string; rest: string[] })
     return (
       <Report<OneStatement> company={company} page={`bank/${key}/statement`} current="bank" bar="none"
         title={(d) => d.account.title} subtitle={(d) => `${d.labels.statement} · ${period(d.statement)}`}
-        action={(d) => <Neighbours data={d} />}>
+        action={(d) => <><StatementMenu data={d} /><Neighbours data={d} /></>}>
         {(d, reload) => (
           <>
             {d.opening && <OpeningOffer company={company} account={d.account.key} offer={d.opening} reload={reload} />}
