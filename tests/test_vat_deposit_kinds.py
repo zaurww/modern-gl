@@ -1,0 +1,145 @@
+"""ƏDV depozit from the portal: the user says what a counterparty's operations are (D282).
+
+The portal's operations of `tests.helpers.vat_deposit` (01–03.10.2026). Hand-calculated:
+
+  Alfa 02.10 out 12.44 — the portal says «to a supplier» (60.1); the user says «a refund
+  to a customer»: Дт 62.1 Кт 55 12.44, the operation's kind — customer.
+
+  Beta 01.10 in 594.00 loaded first as the portal says: a customer, 62.1. Then Beta's
+  03.10 in 90.00, the user says «a supplier returns ƏDV»: last time's 62.1 is not a
+  supplier's account — Дт 55 Кт 60.1 90.00 (the first account of the suppliers' type).
+
+  Not said: Alfa's 90.00 coming in after it was paid as a supplier — the portal says
+  «a customer», last time says «a supplier»: Дт 55 Кт 60.1, kind supplier.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+import pytest
+
+from modern_gl.application.bank import CUSTOMER, SUPPLIER, TAX, load_bank_operation
+from modern_gl.application.bank.operation_types import operation_types
+from modern_gl.domain.errors import ValidationError
+from tests.helpers.vat_deposit import BETA, operations
+
+ALFA = "1100000001"
+
+
+@pytest.fixture
+def firm(deposit_firm):
+    return deposit_firm
+
+
+def _posted(ledger, cid, reference):
+    row = ledger.conn.execute(
+        "SELECT id, kind FROM bank_operations WHERE company_id = ? AND reference = ?",
+        (cid, reference),
+    ).fetchone()
+    op = load_bank_operation(ledger.conn, cid, row["id"])
+    codes = {r["id"]: r["code"] for r in ledger.conn.execute("SELECT id, code FROM accounts")}
+    return row["kind"], [(codes[x.account_id], x.amount) for x in op.lines]
+
+
+def test_the_kind_said_for_a_counterparty_takes_its_account(ledger, firm):
+    cid, place = firm["cid"], firm["place"]
+    done = ledger.bank.import_vat_deposit(cid, place, operations(), 100000, kinds={ALFA: CUSTOMER})
+    row = next(r for r in done.rows if r.op.reference == "2619000000000002")
+    assert (row.kind, row.op.kind) == (CUSTOMER, CUSTOMER)
+    assert row.accounts == (firm["acc"]["62.1"],)
+    assert _posted(ledger, cid, "2619000000000002") == (CUSTOMER, [("62.1", 1244)])
+
+
+def test_last_time_of_another_kind_is_not_taken(ledger, firm):
+    cid, place = firm["cid"], firm["place"]
+    ops = operations()
+    ledger.bank.import_vat_deposit(cid, place, ops[:1], 100000)  # Beta 594.00 → 62.1
+    assert _posted(ledger, cid, "2619000000000001")[0] == CUSTOMER
+    ledger.bank.import_vat_deposit(cid, place, [ops[3]], 100000, kinds={BETA: SUPPLIER})
+    assert _posted(ledger, cid, "id20261003100000") == (SUPPLIER, [("60.1", 9000)])
+
+
+def test_without_a_word_the_counterparty_stays_what_it_was(ledger, firm):
+    cid, place = firm["cid"], firm["place"]
+    ops = operations()
+    ledger.bank.import_vat_deposit(cid, place, [ops[1]], 100000)  # Alfa paid 12.44 → 60.1
+    back = replace(ops[3], tin=ALFA, name=ops[1].name)  # 90.00 in from Alfa's bank
+    assert back.kind == CUSTOMER  # as the portal says
+    ledger.bank.import_vat_deposit(cid, place, [back], 100000)
+    assert _posted(ledger, cid, "id20261003100000") == (SUPPLIER, [("60.1", 9000)])
+
+
+def test_a_kind_the_deposit_has_not_is_refused(ledger, firm):
+    cid, place = firm["cid"], firm["place"]
+    with pytest.raises(ValidationError):
+        ledger.bank.preview_vat_deposit(cid, place, operations(), 100000, kinds={ALFA: "salary"})
+    seen = ledger.bank.preview_vat_deposit(cid, place, operations(), 100000, kinds={ALFA: TAX})
+    row = next(r for r in seen.rows if r.op.reference == "2619000000000002")
+    assert (row.kind, row.accounts) == (TAX, (firm["acc"]["68.2"],))
+
+
+# The company's own kinds (D282): «Kapital xərclər» under the suppliers, posting to 76.3.
+#   Alfa 02.10 out 12.44 said «Kapital xərclər»: Дт 76.3 Кт 55 12.44, kind supplier.
+#   Alfa's next 12.44 (another receipt), nothing said: last time's kind and its 76.3.
+#   A kind with no account of its own: the suppliers' first account, 60.1.
+
+
+def _typed(ledger, cid, reference):
+    row = ledger.conn.execute(
+        "SELECT t.type_id FROM bank_operations o JOIN bank_operation_typed t "
+        "ON t.company_id = o.company_id AND t.operation_id = o.id "
+        "WHERE o.company_id = ? AND o.reference = ?",
+        (cid, reference),
+    ).fetchone()
+    return row["type_id"] if row else None
+
+
+def test_the_companys_own_kind_posts_to_its_account(ledger, firm):
+    cid, place = firm["cid"], firm["place"]
+    capex = ledger.bank.add_operation_type(
+        cid, SUPPLIER, " Kapital  xərclər ", ledger.account_id(cid, "76.3")
+    )
+    ops = operations()
+    done = ledger.bank.import_vat_deposit(cid, place, [ops[1]], 100000, kinds={ALFA: capex})
+    assert (done.rows[0].kind, done.rows[0].type_id) == (SUPPLIER, capex)
+    assert _posted(ledger, cid, "2619000000000002") == (SUPPLIER, [("76.3", 1244)])
+    assert _typed(ledger, cid, "2619000000000002") == capex
+    again = replace(ops[1], receipt="2619000000000009", day="2026-10-05", moment="20261005")
+    ledger.bank.import_vat_deposit(cid, place, [again], 100000)
+    assert _posted(ledger, cid, "2619000000000009") == (SUPPLIER, [("76.3", 1244)])
+    assert _typed(ledger, cid, "2619000000000009") == capex
+
+
+def test_a_kind_without_its_account_takes_the_natures(ledger, firm):
+    cid, place = firm["cid"], firm["place"]
+    rent = ledger.bank.add_operation_type(cid, SUPPLIER, "İcarə")
+    ledger.bank.import_vat_deposit(cid, place, [operations()[1]], 100000, kinds={ALFA: rent})
+    assert _posted(ledger, cid, "2619000000000002") == (SUPPLIER, [("60.1", 1244)])
+    ledger.bank.set_operation_type_account(cid, rent, ledger.account_id(cid, "76.3"))
+    assert [(t.name, t.account_id) for t in operation_types(ledger.conn, cid)] == [
+        ("İcarə", ledger.account_id(cid, "76.3"))
+    ]
+
+
+def test_an_operation_of_a_kind_is_deleted(ledger, firm):
+    cid, place = firm["cid"], firm["place"]
+    rent = ledger.bank.add_operation_type(cid, SUPPLIER, "İcarə")
+    ledger.bank.import_vat_deposit(cid, place, [operations()[1]], 100000, kinds={ALFA: rent})
+    operation = ledger.conn.execute(
+        "SELECT id FROM bank_operations WHERE reference = '2619000000000002'"
+    ).fetchone()["id"]
+    ledger.bank.delete_bank_operation(cid, operation)
+    assert _typed(ledger, cid, "2619000000000002") is None
+
+
+def test_a_kind_is_named_once_under_a_nature(ledger, firm):
+    cid = firm["cid"]
+    ledger.bank.add_operation_type(cid, SUPPLIER, "İcarə")
+    with pytest.raises(ValidationError):
+        ledger.bank.add_operation_type(cid, SUPPLIER, "İcarə")
+    with pytest.raises(ValidationError):
+        ledger.bank.add_operation_type(cid, "nothing", "X")
+    with pytest.raises(ValidationError):
+        ledger.bank.add_operation_type(cid, SUPPLIER, "  ")
+    ledger.bank.add_operation_type(cid, CUSTOMER, "İcarə")  # a customer's rent: another

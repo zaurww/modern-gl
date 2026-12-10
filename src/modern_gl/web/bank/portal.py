@@ -35,6 +35,7 @@ from modern_gl.application.bank.deposit_words import (
 from modern_gl.application.bank.imported import KNOWN, POSTED, ImportRow
 from modern_gl.application.bank.places import BankPlace
 from modern_gl.application.bank.statement import place_balance
+from modern_gl.application.catalog import Catalog
 from modern_gl.application.ledger import Ledger
 from modern_gl.application.queries import document_numbers
 from modern_gl.domain.period_presets import portal_presets
@@ -43,6 +44,7 @@ from modern_gl.infrastructure.db import Connection
 from modern_gl.infrastructure.etaxes import EtaxesClient, PortalError, TokenExpiredError
 from modern_gl.infrastructure.etaxes import company_name as firm_name
 from modern_gl.infrastructure.etaxes import company_tin as firm_tin
+from modern_gl.web.bank import types
 from modern_gl.web.bank.places import place_of
 from modern_gl.web.bank.rows import rows_json
 from modern_gl.web.shared.periods import presets
@@ -211,7 +213,13 @@ def check(
     place = deposit_place(ledger.conn, company_id, key)
     period = (fetched.date_from, fetched.date_to)
     seen = ledger.bank.preview_vat_deposit(
-        company_id, place, fetched.operations, fetched.balance, period, _accounts(data)
+        company_id,
+        place,
+        fetched.operations,
+        fetched.balance,
+        period,
+        _accounts(data),
+        _kinds(data),
     )
     take = data.get("take")
     ticked = [r for r in seen.rows if take is None or r.op.reference in take]
@@ -249,6 +257,7 @@ def load(
         take=None if take is None else {str(t) for t in take},
         post=bool(data.get("post", True)),
         accounts=_accounts(data),
+        kinds=_kinds(data),
     )
     ids = (r.document_id for r in done.rows if r.document_id)
     numbers = document_numbers(ledger.conn, company_id, ids)
@@ -272,6 +281,20 @@ def _accounts(data: Mapping[str, Any]) -> dict[str, int]:
         raise ValueError(tr("Неверный выбор счетов")) from e
 
 
+def _kinds(data: Mapping[str, Any]) -> dict[str, str | int]:
+    """What the user said a counterparty's operations are: `party` of a row → the kind
+    (the core refuses one the deposit has not)."""
+    said = data.get("kinds") or {}
+    if not isinstance(said, dict):
+        raise ValueError(tr("Неверный тип операции"))
+    return {str(party): types.said(kind) for party, kind in said.items()}
+
+
+def _names(ledger: Ledger, company_id: int) -> dict[int, str]:
+    cat = Catalog(ledger.conn, company_id)
+    return {account_id: info.name for account_id, info in cat.accounts.items()}
+
+
 def _books(ledger: Ledger, company_id: int, place: BankPlace, today: date) -> int:
     return place_balance(ledger.conn, company_id, place, today.isoformat())
 
@@ -292,7 +315,14 @@ def _answer(  # noqa: PLR0913 what one answer of the page says
     loads = portal_loads(ledger.conn, company_id, place)
     loaded, _ = loaded_text(loads, fetched.date_from, fetched.date_to, asked=after is not None)
     return {
-        "rows": rows_json(rows, ticked, after is None, numbers),
+        "rows": rows_json(
+            rows,
+            ticked,
+            after is None,
+            numbers,
+            _names(ledger, company_id),
+            types.company_types(ledger, company_id),
+        ),
         "balances": text,
         "differs": differs,
         "loaded": loaded,

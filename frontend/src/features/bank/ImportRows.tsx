@@ -1,7 +1,9 @@
 /** The lines loaded from outside — a bank's files (D269), the portal's ƏDV deposit (D272):
  * the date, who, the money, what each becomes, its state (a link to the document once
- * written); a tick leaves a line out. With `onAccount`, what a new line becomes is a button:
- * another account for every line of that counterparty (the portal's deposit). */
+ * written); a tick leaves a line out. With `accounts` (the portal's deposit, D282) what a
+ * line becomes is said apart: its kind — chosen, the account follows it — the account in
+ * grey (another one: a button), the e-qaimə; both choices hold for every line of that
+ * counterparty. */
 import { useState } from "react";
 import type { Answer } from "../../shared/api/answer.ts";
 import { Picker } from "../../shared/ui/Picker.tsx";
@@ -11,6 +13,9 @@ import type { FileRow, LineAccount } from "./api.ts";
 import { day } from "../../shared/lib/day.ts";
 
 type Labels = Answer["labels"];
+
+/** The value of «+ new kind» in a line's list of kinds. */
+export const NEW_KIND = "new";
 
 type RowsProps = {
   rows: FileRow[];
@@ -22,6 +27,7 @@ type RowsProps = {
   accounts?: {
     load: (q: string, signal: AbortSignal) => Promise<LineAccount[]>;
     onPick: (party: string, account: number) => void;
+    onKind: (party: string, kind: string) => void;
   };
 };
 
@@ -46,7 +52,20 @@ export function Rows({ rows, labels, company, disabled, onTick, accounts }: Rows
     }
     return (
       <button type="button" className="choice" title={labels.changeAccount} disabled={disabled}
-        onClick={() => setChoosing(key)}>{r.becomes}</button>
+        onClick={() => setChoosing(key)}>{r.account || r.becomes}</button>
+    );
+  };
+  const kind = (r: FileRow) => {
+    const said = r.kinds?.find((k) => k.kind === r.kind)?.label ?? "";
+    if (!accounts || r.party === null || !r.kinds) return said;
+    const party = r.party;
+    return (
+      <select className="kind" aria-label={labels.kind} title={labels.changeKind} value={r.kind ?? ""}
+        disabled={disabled} onChange={(e) => accounts.onKind(party, e.target.value)}>
+        {r.kind ? null : <option value="" />}
+        {r.kinds.map((k) => <option key={k.kind} value={k.kind}>{k.label}</option>)}
+        <option value={NEW_KIND}>{labels.newKind}</option>
+      </select>
     );
   };
   return (
@@ -56,7 +75,10 @@ export function Rows({ rows, labels, company, disabled, onTick, accounts }: Rows
           <tr>
             <th /><th>{labels.date}</th><th>{labels.counterparty}</th><th>{labels.vat}</th>
             <th className="num">{labels.moneyIn}</th><th className="num">{labels.moneyOut}</th>
-            <th>{labels.becomes}</th><th>{labels.state}</th>
+            {accounts ? (
+              <><th>{labels.kind}</th><th>{labels.account}</th><th>{labels.invoices}</th></>
+            ) : <th>{labels.becomes}</th>}
+            <th>{labels.state}</th>
           </tr>
         </thead>
         <tbody>
@@ -73,7 +95,13 @@ export function Rows({ rows, labels, company, disabled, onTick, accounts }: Rows
               <td className="where">{r.tin}</td>
               <td className="num">{amount(r.in)}</td>
               <td className="num">{amount(r.out)}</td>
-              <td>{becomes(r, `${r.reference}-${i}`)}</td>
+              {accounts ? (
+                <>
+                  <td>{kind(r)}</td>
+                  <td className="where">{becomes(r, `${r.reference}-${i}`)}</td>
+                  <td className="where">{r.invoices}</td>
+                </>
+              ) : <td>{becomes(r, `${r.reference}-${i}`)}</td>}
               <td className={r.tone && r.tone !== "muted" ? `state tone ${r.tone}` : "state"}>
                 {r.number !== null ? <a className="link" href={companyPath(company, `doc/${r.number}`)}>{r.state}</a> : r.state}
               </td>

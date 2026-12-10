@@ -32,6 +32,7 @@ from modern_gl.application.bank.bulk_commands import BankBulkCommands
 from modern_gl.application.bank.check_commands import BankCheckCommands
 from modern_gl.application.bank.customs_payment import CustomsPayment, CustomsPaymentCommands
 from modern_gl.application.bank.file_commands import BankFileCommands
+from modern_gl.application.bank.operation_types import BankOperationTypeCommands
 from modern_gl.application.bank.operations import (
     BANK_TYPES,
     CASH_KINDS,
@@ -97,6 +98,7 @@ from modern_gl.application.bank.wrong_account_commands import (
 
 class BankModule(
     CustomsPaymentCommands,
+    BankOperationTypeCommands,
     BankFileCommands,
     BankCheckCommands,
     BankBatchCommands,

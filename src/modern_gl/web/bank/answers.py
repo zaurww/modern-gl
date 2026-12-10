@@ -19,7 +19,7 @@ from modern_gl.application.catalog import Catalog
 from modern_gl.application.queries import company_name, company_tax_id
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
-from modern_gl.web.bank import file, line, new, portal
+from modern_gl.web.bank import file, line, new, portal, types
 from modern_gl.web.bank.places import key_of, place_of
 from modern_gl.web.sections import Answer, Asked, Sent
 from modern_gl.web.shared.money import plain
@@ -176,6 +176,12 @@ def account_add(sent: Sent) -> Answer:
     """A new bank account (`new.add`)."""
     with sent.ledger() as (ledger, company_id):
         return new.add(ledger, company_id, sent.data)
+
+
+def type_add(sent: Sent) -> Answer:
+    """A kind of the company's own (D282, `types.add`)."""
+    with sent.ledger() as (ledger, company_id):
+        return types.add(ledger, company_id, sent.data)
 
 
 def line_post(sent: Sent) -> Answer:

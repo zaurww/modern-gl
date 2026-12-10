@@ -103,6 +103,12 @@ export type FileRow = {
   out: string;
   becomes: string;
   party: string | null; // whose account may be chosen (`accounts` of the request); null — not now
+  // the ƏDV deposit's line apart (D282): its kind, the kinds of its way, the account by name, e-qaimə
+  kind?: string | null; // a nature, or «#12» — the company's own kind (D282)
+  nature?: string | null;
+  kinds?: { kind: string; label: string }[];
+  account?: string;
+  invoices?: string;
   state: string;
   tone: "amber" | "red" | "muted" | null;
   number: number | null; // its document, once written
@@ -222,11 +228,15 @@ export type PortalAnswer = {
 };
 
 /** `accounts`: the account the user chose for a counterparty (its `party`) — the GL account. */
-export type PortalRequest = Period & { take?: string[] | null; post?: boolean; accounts?: Record<string, number> };
+export type PortalRequest = Period & { take?: string[] | null; post?: boolean; accounts?: Record<string, number>; kinds?: Record<string, string> };
 
 /** The portal signed in (the program's window, minutes maybe — the server waits for it in a
  * request of its own); the company's VÖEN not known — is the portal's firm this company? */
 export type SignedIn = { done?: true; ask?: string; askTin?: string };
+/** A kind of the company's own (D282): -> its value in the portal's list, «#12». */
+export const addKind = (company: string, body: { nature: string; name: string; account: number | null }) =>
+  post<{ kind: string }>(company, "bank/types", body);
+
 export const signInPortal = (company: string, key: string) =>
   post<SignedIn>(company, `bank/${key}/portal/signin`, {});
 

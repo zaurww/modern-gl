@@ -97,6 +97,7 @@ FROZEN = {
     "0074_bank_facts.sql": "f669e9fce259130d",
     "0075_batch_lookups.sql": "72205f2fa4322999",
     "0076_provisional_name.sql": "f38a1de8981f6d01",
+    "0077_bank_operation_types.sql": "39d8ea03d9558520",
 }
 
 # Tables of schema 0031; a table added later must index every reference (debt 5).

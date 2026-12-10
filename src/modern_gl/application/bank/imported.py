@@ -56,3 +56,6 @@ class ImportRow:
     lines: tuple[tuple[str, str, int], ...] = ()  # (account's code, e-qaimə, amount)
     reason: str = ""
     document_id: int | None = None  # its GL document; None in a preview
+    kind: str = ""  # what the operation is in the books (a new one): SUPPLIER, CUSTOMER…
+    type_id: int | None = None  # the company's own kind of it (D282)
+    accounts: tuple[int | None, ...] = ()  # the GL account of each line

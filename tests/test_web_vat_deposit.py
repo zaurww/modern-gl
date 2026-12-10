@@ -408,3 +408,60 @@ def test_a_choice_of_no_account_is_refused(site, folder):
     body = {**PERIOD, "accounts": {"1100000001": "x"}}
     status, seen = post(site, f"bank/{folder[1]}/portal/check", body)
     assert status == 400 and "счетов" in seen["error"]
+
+
+def test_the_kind_said_for_a_counterparty(site, folder, fake):
+    """D282: the deposit's line says its kind, the account by name, the e-qaimə apart; the
+    kind said for Alfa (a refund to a customer) brings the customers' account, 62.1."""
+    signed(site, folder)
+    status, seen = post(site, f"bank/{folder[1]}/portal/check", PERIOD)
+    assert status == 200, seen
+    alfa = by_reference(seen)["2619000000000002"]
+    conn = connect(folder[0] / "Firm.gl")
+    try:
+        names = {r["code"]: r["name"] for r in conn.execute("SELECT code, name FROM accounts")}
+    finally:
+        conn.close()
+    assert (alfa["kind"], alfa["account"], alfa["invoices"]) == (
+        "supplier",
+        names["60.1"],
+        "MT261011000003",
+    )
+    assert [k["label"] for k in alfa["kinds"]][:2] == ["ƏDV поставщику", "ƏDV в бюджет"]
+    beta = by_reference(seen)["2619000000000001"]  # two e-qaimə: each with its money
+    assert beta["invoices"] == "MT260411000001 540.00, MT260812000002 54.00"
+    said = {**PERIOD, "kinds": {"1100000001": "customer"}}
+    status, again = post(site, f"bank/{folder[1]}/portal/check", said)
+    assert status == 200, again
+    alfa = by_reference(again)["2619000000000002"]
+    assert (alfa["kind"], alfa["account"]) == ("customer", names["62.1"])
+
+
+def test_a_kind_the_deposit_has_not_is_refused(site, folder):
+    signed(site, folder)
+    body = {**PERIOD, "kinds": {"1100000001": "salary"}}
+    status, seen = post(site, f"bank/{folder[1]}/portal/check", body)
+    assert status == 400 and "тип операции" in seen["error"]
+
+
+def test_a_kind_of_the_companys_own_from_the_list(site, folder):
+    """D282: «Kapital xərclər» added under the suppliers with its 76.3 — Alfa's line given
+    it shows the kind and the account; a second one of the name is refused."""
+    signed(site, folder)
+    capex = _account(folder, "76.3")
+    body = {"nature": "supplier", "name": "Kapital xərclər", "account": capex}
+    status, made = post(site, "bank/types", body)
+    assert status == 200, made
+    status, twice = post(site, "bank/types", body)
+    assert status == 400 and "уже есть" in twice["error"]
+    said = {**PERIOD, "kinds": {"1100000001": made["kind"]}}
+    status, seen = post(site, f"bank/{folder[1]}/portal/check", said)
+    assert status == 200, seen
+    alfa = by_reference(seen)["2619000000000002"]
+    conn = connect(folder[0] / "Firm.gl")
+    try:
+        name = conn.execute("SELECT name FROM accounts WHERE id = ?", (capex,)).fetchone()[0]
+    finally:
+        conn.close()
+    assert (alfa["kind"], alfa["nature"], alfa["account"]) == (made["kind"], "supplier", name)
+    assert {"kind": made["kind"], "label": "ƏDV поставщику · Kapital xərclər"} in alfa["kinds"]

@@ -9,7 +9,8 @@ import { useEffect, useState } from "react";
 import { Problem } from "../../shared/api/http.ts";
 import { companyPath } from "../../shared/lib/address.ts";
 import { bindPortal, checkPortal, lineAccounts, loadPortal, portalProgress, signInPortal, type PortalAnswer, type PortalPage } from "./api.ts";
-import { Rows } from "./ImportRows.tsx";
+import { NEW_KIND, Rows } from "./ImportRows.tsx";
+import { NewKind } from "./NewKind.tsx";
 import { PeriodPicker } from "../../shared/ui/PeriodPicker.tsx";
 
 const takenOf = (seen: PortalAnswer) => seen.rows.filter((r) => r.ticked).map((r) => r.reference);
@@ -41,12 +42,14 @@ export function BankPortal({ data }: { data: PortalPage }) {
   const [busy, setBusy] = useState("");
   const [problem, setProblem] = useState("");
   const [chosen, setChosen] = useState<Record<string, number>>({}); // counterparty → account
+  const [kinds, setKinds] = useState<Record<string, string>>({}); // counterparty → its kind (D282)
+  const [adding, setAdding] = useState<{ party: string; nature: { kind: string; label: string } } | null>(null);
   const reading = busy === labels.portalReads;
   const progress = useProgress(reading, company, account.key, labels.seconds);
 
   /** Signed in first (the program's window, when no sign-in lives), then the server reads
    * the portal. */
-  const ask = async (write: boolean, take: string[] | null, post = true, accounts = chosen) => {
+  const ask = async (write: boolean, take: string[] | null, post = true, accounts = chosen, said = kinds) => {
     setBusy(labels.portalWaits);
     try {
       const signed = await signInPortal(company, account.key);
@@ -56,7 +59,7 @@ export function BankPortal({ data }: { data: PortalPage }) {
         return;
       }
       setBusy(labels.portalReads);
-      const body = { ...period, take, accounts };
+      const body = { ...period, take, accounts, kinds: said };
       setSeen(write ? await loadPortal(company, account.key, { ...body, post })
         : await checkPortal(company, account.key, body, new AbortController().signal));
       setProblem("");
@@ -125,6 +128,19 @@ export function BankPortal({ data }: { data: PortalPage }) {
       {seen && (
         <>
           <p className="note">{seen.summary}</p>
+          {adding && (
+            <NewKind company={company} nature={adding.nature} labels={labels}
+              load={(q, signal) => lineAccounts(company, account.key, q, signal)}
+              onCancel={() => setAdding(null)}
+              onAdded={(kind) => {
+                const { [adding.party]: _gone, ...rest } = chosen;
+                const next = { ...kinds, [adding.party]: kind };
+                setAdding(null);
+                setChosen(rest);
+                setKinds(next);
+                void ask(false, takenOf(seen), true, rest, next);
+              }} />
+          )}
           {seen.rows.length > 0 && (
             <Rows rows={seen.rows} labels={labels} company={company} disabled={Boolean(busy)}
               onTick={(reference, on) => {
@@ -137,6 +153,19 @@ export function BankPortal({ data }: { data: PortalPage }) {
                   const next = { ...chosen, [party]: picked };
                   setChosen(next);
                   void ask(false, takenOf(seen), true, next);
+                },
+                onKind: (party, kind) => {  // the account follows the kind: the one chosen goes
+                  if (kind === NEW_KIND) {
+                    const row = seen.rows.find((r) => r.party === party);
+                    const nature = row?.kinds?.find((k) => k.kind === row.nature);
+                    if (nature) setAdding({ party, nature });
+                    return;
+                  }
+                  const { [party]: _gone, ...rest } = chosen;
+                  const next = { ...kinds, [party]: kind };
+                  setChosen(rest);
+                  setKinds(next);
+                  void ask(false, takenOf(seen), true, rest, next);
                 },
               }} />
           )}

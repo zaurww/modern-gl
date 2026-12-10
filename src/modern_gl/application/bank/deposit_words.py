@@ -15,9 +15,32 @@ from modern_gl.application.bank.deposit_import import (
     unfinished_days,
 )
 from modern_gl.application.bank.imported import DRAFT, POSTED
+from modern_gl.application.bank.operations import CUSTOMER, IN, OUT, SUPPLIER, TAX, TRANSFER
 from modern_gl.domain.dates import date_range
 from modern_gl.domain.money import format_minor
-from modern_gl.i18n import tr
+from modern_gl.i18n import N_, tr
+
+# What an operation of the ƏDV deposit is, said as the money goes (D282): the user chooses
+# the kind, the account follows it; the likelier first.
+KIND_WORDS = {
+    IN: (
+        (CUSTOMER, N_("ƏDV от покупателя")),
+        (TRANSFER, N_("Со своего банковского счёта")),
+        (SUPPLIER, N_("Возврат ƏDV от поставщика")),
+        (TAX, N_("Возврат ƏDV из бюджета")),
+    ),
+    OUT: (
+        (SUPPLIER, N_("ƏDV поставщику")),
+        (TAX, N_("ƏDV в бюджет")),
+        (CUSTOMER, N_("Возврат ƏDV покупателю")),
+        (TRANSFER, N_("На свой банковский счёт")),
+    ),
+}
+
+
+def deposit_kinds(direction: str) -> list[tuple[str, str]]:
+    """The kinds an operation of the deposit may be, each with its words."""
+    return [(kind, tr(words)) for kind, words in KIND_WORDS[direction]]
 
 
 def loaded_text(

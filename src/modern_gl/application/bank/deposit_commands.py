@@ -21,13 +21,18 @@ from modern_gl.application.bank.deposit_reconciliation import (
 )
 from modern_gl.application.bank.import_commands import BankImportCommands, party_key
 from modern_gl.application.bank.imported import KNOWN, LINKED, POSTED, ImportRow
+from modern_gl.application.bank.operation_types import OperationType, operation_type
 from modern_gl.application.bank.operations import (
+    CUSTOMER,
     KIND_TYPES,
+    SUPPLIER,
     TAX,
     TRANSFER,
+    VAT_DEPOSIT_KINDS,
     BankLine,
     BankOperationInput,
     default_memo,
+    kind_of_account,
 )
 from modern_gl.application.bank.places import BankPlace
 from modern_gl.application.common import now
@@ -35,6 +40,8 @@ from modern_gl.domain.accounts import OUTPUT_VAT
 from modern_gl.domain.errors import ValidationError
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import dry_run, transaction
+
+Said = OperationType | str  # the company's own kind the user chose, or a nature
 
 
 @dataclass
@@ -51,7 +58,7 @@ class DepositImported:
 
 
 class VatDepositCommands(BankImportCommands):
-    def import_vat_deposit(
+    def import_vat_deposit(  # noqa: PLR0913 the load and what the user chose
         self,
         company_id: int,
         place: BankPlace,
@@ -62,17 +69,20 @@ class VatDepositCommands(BankImportCommands):
         take: Collection[str] | None = None,
         post: bool = True,
         accounts: Mapping[str, int] | None = None,
+        kinds: Mapping[str, str | int] | None = None,
     ) -> DepositImported:
         """Load the portal's operations into the deposit account: `operations` — from a day
         up to now, `balance` — the account's balance by the portal now; `period` — the
         days to load (the later operations only count the balance back), remembered as
         loaded (D115) unless `take` (the references to load; None — all) left one out;
         `post` False — the new ones become drafts; `accounts` — the account the user chose
-        for a counterparty (`party_key` → the GL account), over the one guessed. Loading
-        again adds nothing."""
+        for a counterparty (`party_key` → the GL account), over the one guessed; `kinds` —
+        what the user said its operations are (`party_key` → a nature: SUPPLIER, CUSTOMER,
+        TAX, TRANSFER, or the id of the company's own kind, D282), over what the portal
+        suggests. Loading again adds nothing."""
         with transaction(self.conn):
             return self._import_deposit(
-                company_id, place, operations, balance, period, take, post, accounts or {}
+                company_id, place, operations, balance, period, take, post, accounts, kinds
             )
 
     def preview_vat_deposit(
@@ -83,17 +93,18 @@ class VatDepositCommands(BankImportCommands):
         balance: int,
         period: tuple[str, str] | None = None,
         accounts: Mapping[str, int] | None = None,
+        kinds: Mapping[str, str | int] | None = None,
     ) -> DepositImported:
         """What the import would do, nothing written: the import itself, rolled back — the
         preview and the import cannot differ."""
         with dry_run(self.conn):
             done = self._import_deposit(
-                company_id, place, operations, balance, period, accounts=accounts or {}
+                company_id, place, operations, balance, period, accounts=accounts, kinds=kinds
             )
         done.rows = [replace(row, document_id=None) for row in done.rows]
         return done
 
-    def _import_deposit(
+    def _import_deposit(  # noqa: PLR0913 the load and what the user chose
         self,
         company_id: int,
         place: BankPlace,
@@ -103,9 +114,11 @@ class VatDepositCommands(BankImportCommands):
         take: Collection[str] | None = None,
         post: bool = True,
         accounts: Mapping[str, int] | None = None,
+        kinds: Mapping[str, str | int] | None = None,
     ) -> DepositImported:
         done = DepositImported()
         chosen = accounts or {}
+        operations, said = self._kinds_said(company_id, operations, kinds or {})
         closings = day_closings(operations, balance)
         if period is not None:
             first, last = period
@@ -131,6 +144,7 @@ class VatDepositCommands(BankImportCommands):
                 post,
                 done,
                 chosen.get(party_key(x)),
+                said.get(party_key(x)),
             )
             for x in new
         ]
@@ -158,16 +172,33 @@ class VatDepositCommands(BankImportCommands):
         post: bool,
         done: DepositImported,
         account: int | None = None,
+        said: Said | None = None,
     ) -> ImportRow:
         """A new operation posted (a draft, when posting fails — and why); `account` — the
-        one the user chose for its counterparty."""
-        data = self._deposit_operation(company_id, place, op, counterparty, account)
+        one the user chose for its counterparty, `said` — the kind the user said."""
+        data, type_id = self._deposit_operation(company_id, place, op, counterparty, account, said)
         state, reason, document = self._post_or_draft(company_id, data, post)
+        if type_id is not None:
+            self.conn.execute(
+                "INSERT INTO bank_operation_typed (company_id, operation_id, type_id) "
+                "SELECT company_id, id, ? FROM bank_operations "
+                "WHERE company_id = ? AND document_id = ?",
+                (type_id, company_id, document),
+            )
         if state == POSTED:
             done.posted += 1
         else:
             done.drafts.append((op, reason))
-        return ImportRow(op, state, self._line_codes(company_id, data), reason, document)
+        return ImportRow(
+            op,
+            state,
+            self._line_codes(company_id, data),
+            reason,
+            document,
+            kind=data.kind,
+            type_id=type_id,
+            accounts=tuple(x.account_id for x in data.lines),
+        )
 
     def mark_deposit_reconciled(
         self, company_id: int, place: BankPlace, seen: DepositReconciliation
@@ -229,6 +260,39 @@ class VatDepositCommands(BankImportCommands):
             ),
         )
 
+    def _party_kind(self, company_id: int, counterparty: int) -> tuple[str, int | None] | None:
+        """What the counterparty was last time, either way the money went: a supplier or a
+        customer, and the company's own kind it was given (D282)."""
+        row = self.conn.execute(
+            "SELECT o.kind, t.type_id FROM bank_operations o "
+            "JOIN documents d ON d.id = o.document_id "
+            "LEFT JOIN bank_operation_typed t ON t.company_id = o.company_id "
+            "AND t.operation_id = o.id "
+            "WHERE o.company_id = ? AND o.counterparty_id = ? AND o.kind IN (?, ?) "
+            "ORDER BY d.doc_date DESC, d.number DESC LIMIT 1",
+            (company_id, counterparty, SUPPLIER, CUSTOMER),
+        ).fetchone()
+        return (row["kind"], row["type_id"]) if row else None
+
+    def _kinds_said(
+        self,
+        company_id: int,
+        operations: Sequence[DepositOperation],
+        kinds: Mapping[str, str | int],
+    ) -> tuple[list[DepositOperation], dict[str, Said]]:
+        """The operations with the kind the user said for their counterparty (`party_key`
+        → a nature, or the id of the company's own kind), and what was said."""
+        said: dict[str, Said] = {}
+        natures: dict[str, str] = {}
+        for party, kind in kinds.items():
+            own = operation_type(self.conn, company_id, kind) if isinstance(kind, int) else None
+            natures[party] = own.nature if own else str(kind)
+            said[party] = own or natures[party]
+        if any(nature not in VAT_DEPOSIT_KINDS for nature in natures.values()):
+            raise ValidationError(tr("Неверный тип операции"))
+        out = [replace(op, kind=natures.get(party_key(op), op.kind)) for op in operations]
+        return out, said
+
     def _deposit_operation(
         self,
         company_id: int,
@@ -236,21 +300,36 @@ class VatDepositCommands(BankImportCommands):
         op: DepositOperation,
         counterparty: int | None,
         chosen: int | None = None,
-    ) -> BankOperationInput:
+        said: Said | None = None,
+    ) -> tuple[BankOperationInput, int | None]:
         """The operation as the line typed in the statement would be: the account the user
         chose, else the account of last time (else 68.2 ƏDV by its role, the first account
         of the kind's type: 60, 62 — not the codes: the company's chart may have others),
         the ƏDV over the e-qaimə named, oldest first. A transfer from the company's bank:
-        which bank — the user says (a draft)."""
-        before = previous_lines(self.conn, company_id, place, op, counterparty)
+        which bank — the user says (a draft). The kind: the one the user `said` (last
+        time's account only when of that kind), else the counterparty's last time — a
+        supplier stays a supplier when its money comes in — else the portal's. The company's
+        own kind (`own`, or the counterparty's last time) posts to its account, when the
+        book's rule names one. -> the operation, its own kind."""
+        kind, before = op.kind, previous_lines(self.conn, company_id, place, op, counterparty)
+        own = said if isinstance(said, OperationType) else None
+        type_id = own.id if own else None
+        if said and before and before[0].account_id is not None:
+            was = kind_of_account(self._account(company_id, before[0].account_id)["account_type"])
+            before = before if was == kind else []
+        elif not said and counterparty is not None and kind in (SUPPLIER, CUSTOMER):
+            last = self._party_kind(company_id, counterparty)
+            kind, type_id = last if last else (kind, None)
         account, subconto = (before[0].account_id, before[0].subconto) if before else (None, ())
+        if own and own.account_id is not None:
+            account, subconto = own.account_id, ()
         if chosen is not None and chosen != account:
             self._account(company_id, chosen)  # the company's own: else NotFoundError
             account, subconto = chosen, ()
-        if account is None and op.kind == TAX:  # the deposit pays the budget only ƏDV
+        if account is None and kind == TAX:  # the deposit pays the budget only ƏDV
             account = self.ledger.account_role(company_id, OUTPUT_VAT)
-        if account is None and op.kind != TRANSFER:
-            account = self._first_account_of_type(company_id, KIND_TYPES[op.kind])
+        if account is None and kind != TRANSFER:
+            account = self._first_account_of_type(company_id, KIND_TYPES[kind])
         if account is None:
             number = op.invoices[0][0] if len(op.invoices) == 1 else ""
             lines = [BankLine(None, op.amount, (), number)]
@@ -273,10 +352,10 @@ class VatDepositCommands(BankImportCommands):
             direction=op.direction,
             account_id=place.account_id,
             subconto=place.subconto,
-            kind=op.kind,
+            kind=kind,
             counterparty_id=counterparty,
             lines=tuple(lines),
-            memo=op.memo or default_memo(op.direction, op.kind, name),
+            memo=op.memo or default_memo(op.direction, kind, name),
             reference=op.reference,
             bank_amount=op.amount,
-        )
+        ), type_id

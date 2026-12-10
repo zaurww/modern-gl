@@ -1,6 +1,7 @@
 """Lines loaded from outside — a bank's statement files (D269), the portal's ƏDV deposit
 (D272) — as the browser shows them: what each becomes (became), ticked to load, its tone
-as in the program's window, its document once written."""
+as in the program's window, its document once written. The deposit's lines say it apart
+(D282): the kind, the account by its name, the e-qaimə."""
 
 from __future__ import annotations
 
@@ -10,8 +11,10 @@ from typing import Any
 from modern_gl.application.bank.file_words import CHOICES, becomes, state
 from modern_gl.application.bank.import_commands import party_key
 from modern_gl.application.bank.imported import DRAFT, KNOWN, POSTED, SKIPPED, ImportRow
+from modern_gl.application.bank.operation_types import OperationType
 from modern_gl.application.bank.operations import IN
 from modern_gl.domain.money import format_minor
+from modern_gl.web.bank.types import OWN, options
 
 
 def _tone(row: ImportRow, written: bool) -> str | None:
@@ -31,7 +34,12 @@ def rows_json(
     ticked: Sequence[ImportRow],
     written: bool,
     numbers: Mapping[int, int],
+    names: Mapping[int, str] | None = None,
+    own: Sequence[OperationType] = (),
 ) -> list[dict[str, Any]]:
+    """`names` — the GL accounts' names (the deposit's lines: the kind, the account and the
+    e-qaimə apart; `own` — the company's kinds, D282); None — what a line becomes in one
+    text (a bank's files)."""
     out, taken = [], {id(r) for r in ticked}
     for row in rows:
         op = row.op
@@ -54,4 +62,27 @@ def rows_json(
                 "number": numbers.get(row.document_id) if row.document_id else None,
             }
         )
+        if names is not None:
+            out[-1].update(_deposit(row, names, own))
     return out
+
+
+def _deposit(
+    row: ImportRow, names: Mapping[int, str], own: Sequence[OperationType]
+) -> dict[str, Any]:
+    """A deposit's line apart: its kind (and the kinds of its way, to choose), the account
+    by name — never its number (D276) — and the e-qaimə the money closes."""
+    accounts = list(dict.fromkeys(names.get(a, "") for a in row.accounts if a is not None))
+    several = len(row.lines) > 1
+    invoices = [
+        f"{invoice} {format_minor(amount)}" if several else invoice
+        for _code, invoice, amount in row.lines
+        if invoice
+    ]
+    return {
+        "kind": f"{OWN}{row.type_id}" if row.type_id else row.kind or None,
+        "nature": row.kind or None,
+        "kinds": options(row.op.direction, own),
+        "account": ", ".join(accounts),
+        "invoices": ", ".join(invoices),
+    }

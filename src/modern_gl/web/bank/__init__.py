@@ -23,6 +23,7 @@ from modern_gl.web.bank.answers import (
     portal_tin,
     statement_page,
     statements_page,
+    type_add,
 )
 from modern_gl.web.bank.labels import labels
 from modern_gl.web.sections import Read, Section, Write, register
@@ -44,6 +45,7 @@ register(
         ),
         writes=(
             Write("bank/new", account_add),
+            Write("bank/types", type_add),
             Write("bank/file", file_load, max_body=MAX_FILES),
             Write("bank/file/check", file_check, max_body=MAX_FILES),
             Write("bank/{key}/line", line_post),

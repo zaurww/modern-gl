@@ -143,6 +143,10 @@ class BankCommands(ModuleBase):
             doc = self.documents.get(company_id, row["document_id"])
             if doc["status"] == "posted":
                 self.documents.require_changeable(company_id, doc)
+            self.conn.execute(  # the kind it was given (D282) goes with it
+                "DELETE FROM bank_operation_typed WHERE company_id = ? AND operation_id = ?",
+                (company_id, operation_id),
+            )
             self.conn.execute(
                 "DELETE FROM bank_operations WHERE company_id = ? AND id = ?",
                 (
