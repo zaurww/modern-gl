@@ -103,7 +103,8 @@ export function BankFile({ data }: { data: Answer }) {
               onTick={(reference, on) => {
                 const taken = takenOf(seen).filter((r) => r !== reference);
                 change({ take: on ? [...taken, reference] : taken });
-              }} />
+              }}
+              onTickAll={(on) => change({ take: on ? seen.rows.filter((r) => r.ticked !== null).map((r) => r.reference) : [] })} />
           )}
           {seen.balances && <p className={seen.differs ? "note tone amber" : "note"}>{seen.balances}</p>}
         </>

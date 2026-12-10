@@ -227,7 +227,7 @@ text-align:center;color:var(--secondary);cursor:pointer}
 .files .file span{color:var(--secondary)}
 .files select{font:inherit;color:var(--text);background:var(--field);border:0;border-radius:6px;
 padding:5px 8px}
-td.tick{width:24px}
+td.tick,th.tick{width:24px}
 @media(max-width:720px){body{display:block}nav{width:auto;border-right:0;
   border-bottom:1px solid var(--hairline);padding:10px}nav .item{display:inline-block}
   nav .company{padding-bottom:6px}main{padding:18px 16px 32px;margin:0;border:0;

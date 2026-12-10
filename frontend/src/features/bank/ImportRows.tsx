@@ -23,6 +23,9 @@ type RowsProps = {
   company: string;
   disabled: boolean;
   onTick: (reference: string, on: boolean) => void;
+  /** The tick in the heading: all the lines that can be ticked, or none (2026-12-10: one
+   * line out of many could be left only by unticking the rest one by one). */
+  onTickAll: (on: boolean) => void;
   /** Another account for the counterparty: the accounts offered, the one taken. */
   accounts?: {
     load: (q: string, signal: AbortSignal) => Promise<LineAccount[]>;
@@ -33,7 +36,10 @@ type RowsProps = {
 
 const shown = (a: LineAccount) => a.label;
 
-export function Rows({ rows, labels, company, disabled, onTick, accounts }: RowsProps) {
+export function Rows({ rows, labels, company, disabled, onTick, onTickAll, accounts }: RowsProps) {
+  const tickable = rows.filter((r) => r.ticked !== null);
+  const all = tickable.length > 0 && tickable.every((r) => r.ticked);
+  const some = tickable.some((r) => r.ticked);
   const [choosing, setChoosing] = useState<string | null>(null); // the row whose account is chosen
   const becomes = (r: FileRow, key: string) => {
     if (!accounts || r.party === null) return r.becomes;
@@ -73,7 +79,14 @@ export function Rows({ rows, labels, company, disabled, onTick, accounts }: Rows
       <table className="full list">
         <thead>
           <tr>
-            <th /><th>{labels.date}</th><th>{labels.counterparty}</th><th>{labels.vat}</th>
+            <th className="tick">
+              {tickable.length > 0 && (
+                <input type="checkbox" aria-label={labels.tickAll} title={labels.tickAll} checked={all}
+                  ref={(box) => { if (box) box.indeterminate = some && !all; }}
+                  disabled={disabled} onChange={() => onTickAll(!all)} />
+              )}
+            </th>
+            <th>{labels.date}</th><th>{labels.counterparty}</th><th>{labels.vat}</th>
             <th className="num">{labels.moneyIn}</th><th className="num">{labels.moneyOut}</th>
             {accounts ? (
               <><th>{labels.kind}</th><th>{labels.account}</th><th>{labels.invoices}</th></>

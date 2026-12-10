@@ -64,6 +64,8 @@ class DepositOperation:
     memo: str
     invoices: tuple[tuple[str, int | None], ...] = ()  # (e-qaimə, its ƏDV; None — unknown)
     done: bool = True
+    tax_code: str = ""  # a payment to the budget: the tax's budget code («114117»), D282
+    tax_name: str = ""  # and its name on the portal
 
     @property
     def reference(self) -> str:
@@ -109,6 +111,7 @@ def parse_operation(raw: dict, own_tin: str = "") -> DepositOperation:
         (number, None) for number in invoices_in(str(raw.get("explanation") or ""))
     )
     moment = str(raw.get("operationDate") or "")
+    tax = raw.get("taxCodeInfo") or {}
     return DepositOperation(
         portal_id=str(raw.get("id") or ""),
         receipt=str(raw.get("receiptNumber") or ""),
@@ -122,6 +125,8 @@ def parse_operation(raw: dict, own_tin: str = "") -> DepositOperation:
         memo=memo,
         invoices=tuple(sorted(invoices)),  # the oldest first: the number grows with time
         done=raw.get("operationStatus") == DONE,
+        tax_code=str(tax.get("code") or ""),
+        tax_name=" ".join(str(tax.get("description") or "").split()),
     )
 
 

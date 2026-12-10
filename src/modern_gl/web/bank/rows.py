@@ -50,7 +50,8 @@ def rows_json(
                 # None — nothing to tick: in the books already, or written
                 "ticked": (id(row) in taken) if not written and row.state in CHOICES else None,
                 "date": op.day,
-                "name": op.name,
+                # a payment to the budget: which tax (D282), every one goes to the same budget
+                "name": getattr(op, "tax_name", "") or op.name,
                 "tin": op.tin,
                 "in": money if op.direction == IN else "",
                 "out": "" if op.direction == IN else money,

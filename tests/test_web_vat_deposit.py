@@ -427,7 +427,7 @@ def test_the_kind_said_for_a_counterparty(site, folder, fake):
         names["60.1"],
         "MT261011000003",
     )
-    assert [k["label"] for k in alfa["kinds"]][:2] == ["ƏDV поставщику", "ƏDV в бюджет"]
+    assert [k["label"] for k in alfa["kinds"]][:2] == ["ƏDV поставщику", "В бюджет"]
     beta = by_reference(seen)["2619000000000001"]  # two e-qaimə: each with its money
     assert beta["invoices"] == "MT260411000001 540.00, MT260812000002 54.00"
     said = {**PERIOD, "kinds": {"1100000001": "customer"}}

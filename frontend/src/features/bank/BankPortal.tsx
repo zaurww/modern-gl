@@ -147,6 +147,7 @@ export function BankPortal({ data }: { data: PortalPage }) {
                 const taken = takenOf(seen).filter((r) => r !== reference);
                 void ask(false, on ? [...taken, reference] : taken);
               }}
+              onTickAll={(on) => void ask(false, on ? seen.rows.filter((r) => r.ticked !== null).map((r) => r.reference) : [])}
               accounts={{
                 load: (q, signal) => lineAccounts(company, account.key, q, signal),
                 onPick: (party, picked) => {

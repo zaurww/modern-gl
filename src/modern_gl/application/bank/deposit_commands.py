@@ -178,6 +178,11 @@ class VatDepositCommands(BankImportCommands):
         one the user chose for its counterparty, `said` — the kind the user said."""
         data, type_id = self._deposit_operation(company_id, place, op, counterparty, account, said)
         state, reason, document = self._post_or_draft(company_id, data, post)
+        if op.tax_code:  # which tax: «as last time» of the next one goes by it
+            self.conn.execute(
+                "UPDATE bank_operations SET tax_code = ? WHERE company_id = ? AND document_id = ?",
+                (op.tax_code, company_id, document),
+            )
         if type_id is not None:
             self.conn.execute(
                 "INSERT INTO bank_operation_typed (company_id, operation_id, type_id) "
@@ -274,6 +279,32 @@ class VatDepositCommands(BankImportCommands):
         ).fetchone()
         return (row["kind"], row["type_id"]) if row else None
 
+    def _tax_last(
+        self, company_id: int, place: BankPlace, code: str
+    ) -> tuple[list[BankLine], int | None]:
+        """The lines of the last payment of the tax (its budget code) from the account, and
+        the company's own kind it was given."""
+        row = self.conn.execute(
+            "SELECT o.id, t.type_id FROM bank_operations o "
+            "JOIN documents d ON d.id = o.document_id "
+            "LEFT JOIN bank_operation_typed t ON t.company_id = o.company_id "
+            "AND t.operation_id = o.id "
+            "WHERE o.company_id = ? AND o.account_id = ? AND o.kind = ? AND o.tax_code = ? "
+            "ORDER BY d.doc_date DESC, d.number DESC LIMIT 1",
+            (company_id, place.account_id, TAX, code),
+        ).fetchone()
+        if row is None:
+            return [], None
+        lines = [
+            BankLine(r["account_id"], 0, (r["sc1"], r["sc2"], r["sc3"]))
+            for r in self.conn.execute(
+                "SELECT account_id, sc1, sc2, sc3 FROM bank_operation_lines WHERE company_id = ? "
+                "AND operation_id = ? AND account_id IS NOT NULL ORDER BY line_no",
+                (company_id, row["id"]),
+            )
+        ]
+        return lines, row["type_id"]
+
     def _kinds_said(
         self,
         company_id: int,
@@ -314,6 +345,9 @@ class VatDepositCommands(BankImportCommands):
         kind, before = op.kind, previous_lines(self.conn, company_id, place, op, counterparty)
         own = said if isinstance(said, OperationType) else None
         type_id = own.id if own else None
+        if kind == TAX and op.tax_code:  # the same tax last time: another one's account is not its
+            before, last_type = self._tax_last(company_id, place, op.tax_code)
+            type_id = type_id if said else last_type
         if said and before and before[0].account_id is not None:
             was = kind_of_account(self._account(company_id, before[0].account_id)["account_type"])
             before = before if was == kind else []

@@ -33,8 +33,10 @@ from modern_gl.infrastructure.db import transaction
 
 
 def party_key(op: ImportedOperation) -> str:
-    """How the import knows the other side: its VÖEN, else (abroad) its name."""
-    return op.tin or fold(" ".join(op.name.split()))
+    """How the import knows the other side: its VÖEN, else (abroad) its name; a payment to
+    the budget — the tax's budget code (D282: every tax goes to the same budget)."""
+    code = getattr(op, "tax_code", "")
+    return f"tax:{code}" if code else op.tin or fold(" ".join(op.name.split()))
 
 
 # a line of a statement in the books: (its reference, the GL account, the bank account)

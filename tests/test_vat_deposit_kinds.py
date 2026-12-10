@@ -16,13 +16,15 @@ The portal's operations of `tests.helpers.vat_deposit` (01–03.10.2026). Hand-c
 from __future__ import annotations
 
 from dataclasses import replace
+from decimal import Decimal
 
 import pytest
 
 from modern_gl.application.bank import CUSTOMER, SUPPLIER, TAX, load_bank_operation
+from modern_gl.application.bank.deposit_import import parse_operation
 from modern_gl.application.bank.operation_types import operation_types
 from modern_gl.domain.errors import ValidationError
-from tests.helpers.vat_deposit import BETA, operations
+from tests.helpers.vat_deposit import BETA, OWN_TIN, operations, raw
 
 ALFA = "1100000001"
 
@@ -143,3 +145,50 @@ def test_a_kind_is_named_once_under_a_nature(ledger, firm):
     with pytest.raises(ValidationError):
         ledger.bank.add_operation_type(cid, SUPPLIER, "  ")
     ledger.bank.add_operation_type(cid, CUSTOMER, "İcarə")  # a customer's rent: another
+
+
+# Other taxes from the deposit (D282): the portal names the tax of a payment to the budget
+# by its budget code. 02.10 out 940.00 — 114117 (ƏDV): 68.2 by its role; 02.10 out 20.88
+# — 114114 (a non-resident's ƏDV), the user's own kind «Qeyri-rezident ƏDV» → 68.1:
+# Дт 68.1 Кт 55 20.88. The next 114114 (10.00), nothing said: 68.1 and the kind again.
+
+NONRESIDENT = {"code": "114114", "description": "Qeyri-rezidentin əlavə dəyər vergisi"}
+
+
+def _budget(moment, amount, receipt, tax):
+    row = raw(
+        moment,
+        None,
+        Decimal(amount),
+        tin="1602473621",
+        name="MİLLİ GƏLİRLƏR BAŞ İDARƏSİ",
+        kind="SUB_TO_BUDGET",
+        destination="BUDGET",
+        receipt=receipt,
+    )
+    return parse_operation({**row, "taxCodeInfo": tax}, OWN_TIN)
+
+
+def test_each_tax_by_its_budget_code(ledger, firm):
+    cid, place = firm["cid"], firm["place"]
+    vat = {"code": "114117", "description": "Digər hüquqi şəxslər üzrə ƏDV"}
+    ops = [
+        _budget("20261002120000", "940", "2619000000000003", vat),
+        _budget("20261002130000", "20.88", "2619000000000005", NONRESIDENT),
+    ]
+    assert (ops[1].kind, ops[1].tax_code) == (TAX, "114114")
+    own = ledger.bank.add_operation_type(
+        cid, TAX, "Qeyri-rezident ƏDV", ledger.account_id(cid, "68.1")
+    )
+    ledger.bank.import_vat_deposit(cid, place, ops, 100000, kinds={"tax:114114": own})
+    assert _posted(ledger, cid, "2619000000000003") == (TAX, [("68.2", 94000)])
+    assert _posted(ledger, cid, "2619000000000005") == (TAX, [("68.1", 2088)])
+    later = [
+        _budget("20261010120000", "10", "2619000000000006", NONRESIDENT),
+        _budget("20261010130000", "30", "2619000000000007", vat),
+    ]
+    ledger.bank.import_vat_deposit(cid, place, later, 100000)
+    assert _posted(ledger, cid, "2619000000000006") == (TAX, [("68.1", 1000)])
+    assert _typed(ledger, cid, "2619000000000006") == own
+    assert _posted(ledger, cid, "2619000000000007") == (TAX, [("68.2", 3000)])
+    assert _typed(ledger, cid, "2619000000000007") is None
