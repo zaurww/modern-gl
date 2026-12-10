@@ -20,7 +20,7 @@ function TypedLine({ data, reload }: { data: OneStatement; reload: () => void })
   if (!open) {
     return (
       <div className="bar">
-        <button type="button" className="add" onClick={() => setOpen(true)}>{data.labels.addLine}</button>
+        <button type="button" className="add" onClick={() => setOpen(true)}>{data.labels.addHandLine}</button>
       </div>
     );
   }

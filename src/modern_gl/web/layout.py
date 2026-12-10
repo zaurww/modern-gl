@@ -185,6 +185,9 @@ tr.open>td{padding:4px 0 12px;background:none}
 button.remove{font:inherit;border:0;background:none;color:var(--secondary);cursor:pointer;
 padding:4px 8px}
 button.remove:hover{color:var(--red)}
+button.add.hover{visibility:hidden;margin-left:8px}
+tr:hover button.add.hover,button.add.hover:focus{visibility:visible}
+tr.offer td{padding-top:0;border-top:0}
 ul.choices{position:absolute;z-index:10;left:0;top:100%;min-width:260px;max-height:280px;
   overflow:auto;margin:2px 0 0;padding:4px;list-style:none;background:var(--canvas);
   border:1px solid var(--pages-border);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12)}

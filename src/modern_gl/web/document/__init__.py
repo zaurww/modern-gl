@@ -20,7 +20,6 @@ def labels() -> dict[str, str]:
         "more": tr("Ещё"),
         "unpost": tr("Отменить проведение"),
         "delete": tr("Удалить"),
-        "cancel": tr("Отмена"),
         "reason": tr("Причина"),
         "unpostAsk": tr("Отменить проведение документа №{n}?", n="{n}"),
         "deleteDraftAsk": tr("Удалить черновик №{n}?", n="{n}"),

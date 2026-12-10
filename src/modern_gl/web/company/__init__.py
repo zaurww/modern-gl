@@ -15,7 +15,6 @@ def labels() -> dict[str, str]:
         "companyName": tr("Название"),
         "companyTin": tr("VÖEN"),
         "companyMode": tr("Что ведётся"),
-        "save": tr("Сохранить"),
         "saved": tr("Сохранено"),
         "tinHint": tr("10 цифр. Нужен для портала e-taxes: данные другой фирмы не загрузятся."),
     }

@@ -4,12 +4,13 @@
  * line becomes is said apart: its kind — chosen, the account follows it — the account in
  * grey (another one: a button), the e-qaimə; both choices hold for every line of that
  * counterparty. */
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { Answer } from "../../shared/api/answer.ts";
 import { Picker } from "../../shared/ui/Picker.tsx";
 import { amount } from "../../shared/lib/amount.ts";
 import { companyPath } from "../../shared/lib/address.ts";
-import type { FileRow, LineAccount } from "./api.ts";
+import type { FileRow, LineAccount, SplitPart } from "./api.ts";
+import { PartsEditor } from "./Split.tsx";
 import { day } from "../../shared/lib/day.ts";
 
 type Labels = Answer["labels"];
@@ -34,11 +35,47 @@ type RowsProps = {
     onPick: (party: string, account: number) => void;
     onKind: (party: string, kind: string) => void;
   };
+  /** A line split into parts before it is loaded (D283); null — as the import makes it. */
+  onSplit?: (reference: string, parts: SplitPart[] | null) => void;
 };
 
 const shown = (a: LineAccount) => a.label;
 
-export function Rows({ rows, labels, company, disabled, onTick, onTickAll, onOwnAccount, accounts }: RowsProps) {
+export function Rows({ rows, labels, company, disabled, onTick, onTickAll, onOwnAccount, accounts, onSplit }: RowsProps) {
+  const [splitting, setSplitting] = useState<string | null>(null); // the line whose parts are open
+  const width = accounts ? 9 : 7;
+  const splitButton = (r: FileRow) => onSplit && r.split && splitting !== r.reference && (
+    <>{" "}<button type="button" className="add hover" disabled={disabled} onClick={() => setSplitting(r.reference)}>{labels.split}</button></>
+  );
+  /** Under a new line: the split offered, or the parts open. */
+  const under = (r: FileRow) => {
+    if (!onSplit || !r.split) return null;
+    if (splitting === r.reference) {
+      return (
+        <tr className="open">
+          <td colSpan={width}>
+            <PartsEditor labels={labels} company={company} accountKey={r.split.key} line={r.split}
+              undo={r.splitBy ? () => { setSplitting(null); onSplit(r.reference, null); } : undefined}
+              onClose={() => setSplitting(null)}
+              onSave={async (parts) => { setSplitting(null); onSplit(r.reference, parts); }} />
+          </td>
+        </tr>
+      );
+    }
+    if (!r.offer || r.splitBy) return null;
+    const offer = r.offer;
+    return (
+      <tr className="offer">
+        <td />
+        <td colSpan={width - 1}>
+          <span className="hint">{offer.text}</span>{" "}
+          <button type="button" className="add" disabled={disabled} onClick={() => onSplit(r.reference, offer.parts)}>
+            {labels.takeOffer}
+          </button>
+        </td>
+      </tr>
+    );
+  };
   const tickable = rows.filter((r) => r.ticked !== null);
   const all = tickable.length > 0 && tickable.every((r) => r.ticked);
   const some = tickable.some((r) => r.ticked);
@@ -98,7 +135,8 @@ export function Rows({ rows, labels, company, disabled, onTick, onTickAll, onOwn
         </thead>
         <tbody>
           {rows.map((r, i) => (
-            <tr key={`${r.reference}-${i}`} className={r.tone === "muted" ? "done" : ""}>
+            <Fragment key={`${r.reference}-${i}`}>
+            <tr className={r.tone === "muted" ? "done" : ""}>
               <td className="tick">
                 {r.ticked !== null && (
                   <input type="checkbox" checked={r.ticked} disabled={disabled}
@@ -116,7 +154,7 @@ export function Rows({ rows, labels, company, disabled, onTick, onTickAll, onOwn
                   <td className="where">{becomes(r, `${r.reference}-${i}`)}</td>
                   <td className="where">{r.invoices}</td>
                 </>
-              ) : <td>{becomes(r, `${r.reference}-${i}`)}</td>}
+              ) : <td>{becomes(r, `${r.reference}-${i}`)}{splitButton(r)}</td>}
               <td className={r.tone && r.tone !== "muted" ? `state tone ${r.tone}` : "state"}>
                 {r.number !== null ? <a className="link" href={companyPath(company, `doc/${r.number}`)}>{r.state}</a>
                   : r.ownIban && onOwnAccount ? (
@@ -130,6 +168,8 @@ export function Rows({ rows, labels, company, disabled, onTick, onTickAll, onOwn
                   ) : r.state}
               </td>
             </tr>
+            {under(r)}
+            </Fragment>
           ))}
         </tbody>
       </table>

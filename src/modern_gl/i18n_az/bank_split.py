@@ -9,6 +9,8 @@ AZ = {
     "Уменьшите сумму — остаток перейдёт в новую часть": (
         "Məbləği azaldın — qalanı yeni hissəyə keçəcək"
     ),
+    "Разделить так": "Belə böl",
+    "Как было": "Əvvəlki kimi",
     "+ Ещё часть": "+ Daha bir hissə",
     "Убрать часть": "Hissəni sil",
     "Что оплачено": "Nə ödənilib",
@@ -20,5 +22,6 @@ AZ = {
         "hissələrin cəmi {parts}, sətrin məbləği isə {bank}: fərq {diff}"
     ),
     "№{n} — не операция банка": "№{n} bank əməliyyatı deyil",
+    "{total} — это {n} e-qaimə: {said}": "{total} — {n} e-qaimə: {said}",
     "№{n} — не этого счёта": "№{n} bu hesabın deyil",
 }

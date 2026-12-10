@@ -37,6 +37,8 @@ def _frame_labels() -> dict[str, str]:
         "number": tr("№"),
         "memo": tr("Содержание"),
         "sum": tr("Сумма"),
+        "cancel": tr("Отмена"),
+        "save": tr("Сохранить"),
         "leftOut": tr("Ещё {n} строк не показано — выберите период короче", n="{n}"),
         # the period window (D105)
         "choosePeriod": tr("Выбрать период"),
