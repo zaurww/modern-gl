@@ -65,6 +65,10 @@ from modern_gl.application.bank.operations import (
     split_by_deposit,
     vat_deposit_part,
 )
+from modern_gl.application.bank.period_removal_commands import (
+    BankPeriodRemovalCommands,
+    PeriodRemoved,
+)
 from modern_gl.application.bank.places import (
     BankPlace,
     bank_places,
@@ -97,6 +101,7 @@ class BankModule(
     BankCheckCommands,
     BankBatchCommands,
     BankWrongAccountCommands,
+    BankPeriodRemovalCommands,
     BankBulkCommands,
 ):
     """The bank's write scenarios (D47, D78, D112, D146): one object per ledger,
@@ -142,6 +147,7 @@ __all__ = [
     "BulkPosted",
     "CustomsPayment",
     "NotThisAccount",
+    "PeriodRemoved",
     "Removed",
     "Statement",
     "StatementLine",

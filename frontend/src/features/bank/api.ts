@@ -239,3 +239,8 @@ export const bindPortal = (company: string, key: string, tin: string) =>
 /** The operations ticked into the books. */
 export const loadPortal = (company: string, key: string, body: PortalRequest) =>
   post<PortalAnswer>(company, `bank/${key}/portal`, body);
+
+/** «Удалить загруженное за период»: the bank's and the portal's lines of the period go;
+ * the server's words say how many. */
+export const removeLoaded = (company: string, key: string, period: { from: string; to: string }) =>
+  post<{ message: string }>(company, `bank/${key}/remove-loaded`, period);

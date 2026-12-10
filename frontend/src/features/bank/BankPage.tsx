@@ -6,6 +6,7 @@ import type { BankAccounts, BankStatements, OneStatement, PortalPage } from "./a
 import { BankAccountsPage } from "./BankAccounts.tsx";
 import { BankFile } from "./BankFile.tsx";
 import { BankPortal } from "./BankPortal.tsx";
+import { AccountMenu } from "./RemoveLoaded.tsx";
 import { BankStatementsTable, period } from "./BankStatements.tsx";
 import { Neighbours, StatementTable } from "./Statement.tsx";
 import { StatementLine } from "./StatementLine.tsx";
@@ -65,7 +66,12 @@ export function BankPage({ company, rest }: { company: string; rest: string[] })
   return (
     <Report<BankStatements> company={company} page={`bank/${key}`} current="bank" bar="dates"
       title={(d) => d.account.title} subtitle={(d) => d.account.currency}
-      action={(d) => d.account.deposit ? fromPortal(d, d.account.key) : !d.account.cash && load(d, d.account.key)}>
+      action={(d) => (
+        <>
+          <AccountMenu data={d} />
+          {d.account.deposit ? fromPortal(d, d.account.key) : !d.account.cash && load(d, d.account.key)}
+        </>
+      )}>
       {(d) => <BankStatementsTable data={d} />}
     </Report>
   );
