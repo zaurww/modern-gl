@@ -250,6 +250,11 @@ td.tick input,th.tick input{margin:0;vertical-align:middle}
 .more .ask select{width:100%;font:inherit;color:var(--text);background:var(--canvas);
   border:1px solid var(--pages-border);border-radius:6px;padding:5px 8px;margin-bottom:8px}
 .more .ask .hint{font-size:13px}
+.more .ask input:focus,.more .ask select:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.more .ask .plan p{margin:0 0 2px}
+.more .ask .plan{margin-bottom:8px}
+.more .ask .plan .part{display:flex;justify-content:space-between;padding-left:14px;
+  font-variant-numeric:tabular-nums}
 .said{white-space:pre-line}
 .said .add{margin-left:12px}
 /* a line of the bank deleted (D243): crossed out, red — money missing; a duplicate is quiet */

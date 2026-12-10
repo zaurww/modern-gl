@@ -19,7 +19,7 @@ from modern_gl.application.catalog import Catalog
 from modern_gl.application.queries import company_name, company_tax_id
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
-from modern_gl.web.bank import file, line, marked, new, opening, portal, split, types
+from modern_gl.web.bank import advances, file, line, marked, new, opening, portal, split, types
 from modern_gl.web.bank.places import key_of, place_of
 from modern_gl.web.sections import Answer, Asked, Sent
 from modern_gl.web.shared.money import plain
@@ -255,6 +255,18 @@ def removed_change(sent: Sent) -> Answer:
     """The deleted lines of the bank restored, or said duplicates (`marked.removed`)."""
     with sent.ledger() as (ledger, company_id):
         return marked.removed(ledger, company_id, sent.params["key"], sent.data)
+
+
+def advances_check(sent: Sent) -> Answer:
+    """What «Зачесть авансы» would offset, nothing written (`advances.check`)."""
+    with sent.ledger() as (ledger, company_id):
+        return advances.check(ledger, company_id, sent.data)
+
+
+def advances_offset(sent: Sent) -> Answer:
+    """The counterparty's advances set against its e-qaimə (`advances.offset`)."""
+    with sent.ledger() as (ledger, company_id):
+        return advances.offset(ledger, company_id, sent.data)
 
 
 def _dates(view: View) -> tuple[str, str]:

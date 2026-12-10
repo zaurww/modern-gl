@@ -9,6 +9,8 @@ from functools import partial
 from modern_gl.web.bank.answers import (
     account_add,
     accounts_page,
+    advances_check,
+    advances_offset,
     file_check,
     file_load,
     file_page,
@@ -57,6 +59,8 @@ register(
         writes=(
             Write("bank/new", account_add),
             Write("bank/types", type_add),
+            Write("bank/advances", advances_offset),
+            Write("bank/advances/check", advances_check),
             Write("bank/file", file_load, max_body=MAX_FILES),
             Write("bank/file/check", file_check, max_body=MAX_FILES),
             Write("bank/{key}/line", line_post),

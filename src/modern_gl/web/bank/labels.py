@@ -72,6 +72,11 @@ def labels() -> dict[str, str]:
         "nameHint": tr("Пусто — по банку из IBAN и валюте"),
         "cardDigits": tr("Последние 4 цифры карты"),
         "add": tr("Добавить"),
+        "offsetAdvances": tr("Зачесть авансы…"),
+        "offset": tr("Зачесть"),
+        "noAdvances": tr("Авансов к зачёту нет."),
+        "advanceLine": tr("{account}: аванс {amount}", account="{account}", amount="{amount}"),
+        "noUnpaid": tr("неоплаченных e-qaimə нет"),
         **split_labels(),
         **marked_labels(),
     }
