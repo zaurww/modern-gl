@@ -3,7 +3,7 @@ import { Report } from "../../shared/ui/Report.tsx";
 import type { Answer } from "../../shared/api/answer.ts";
 import { companyPath } from "../../shared/lib/address.ts";
 import type { BankAccounts, BankStatements, OneStatement, PortalPage } from "./api.ts";
-import { BankAccountsTable } from "./BankAccounts.tsx";
+import { BankAccountsPage } from "./BankAccounts.tsx";
 import { BankFile } from "./BankFile.tsx";
 import { BankPortal } from "./BankPortal.tsx";
 import { BankStatementsTable, period } from "./BankStatements.tsx";
@@ -42,7 +42,7 @@ export function BankPage({ company, rest }: { company: string; rest: string[] })
     return (
       <Report<BankAccounts> company={company} page="bank" current="bank" bar="none"
         title={(d) => d.labels.bank} subtitle={() => ""} action={(d) => load(d)}>
-        {(d) => <BankAccountsTable data={d} />}
+        {(d) => <BankAccountsPage data={d} />}
       </Report>
     );
   }

@@ -18,7 +18,7 @@ from modern_gl.application.catalog import Catalog
 from modern_gl.application.queries import company_name, company_tax_id
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
-from modern_gl.web.bank import file, line, portal
+from modern_gl.web.bank import file, line, new, portal
 from modern_gl.web.bank.places import key_of, place_of
 from modern_gl.web.sections import Answer, Asked, Sent
 from modern_gl.web.shared.money import plain
@@ -146,7 +146,10 @@ def _line(x: StatementLine) -> dict[str, Any]:
 def accounts_page(asked: Asked) -> Answer:
     """«Банк»: the bank accounts by group, balances at the end of the period."""
     view = asked.view
-    return accounts(view.conn, view.company_id, view.date_to)
+    found = accounts(view.conn, view.company_id, view.date_to)
+    if view.writable:
+        found["newAccount"] = new.form(view.conn, view.company_id)
+    return found
 
 
 def statements_page(asked: Asked) -> Answer:
@@ -168,6 +171,12 @@ def line_lists(what: str, asked: Asked) -> Answer:
     """What the statement's line offers: `accounts`, `last`, `invoices` (`line.lists`)."""
     view = asked.view
     return line.lists(view.conn, view.company_id, asked.params["key"], what, asked.query)
+
+
+def account_add(sent: Sent) -> Answer:
+    """A new bank account (`new.add`)."""
+    with sent.ledger() as (ledger, company_id):
+        return new.add(ledger, company_id, sent.data)
 
 
 def line_post(sent: Sent) -> Answer:

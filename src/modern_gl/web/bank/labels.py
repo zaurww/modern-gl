@@ -45,4 +45,12 @@ def labels() -> dict[str, str]:
         "lineAccount": tr("Счёт: 60, 70, 68…"),
         "lineHint": tr("Enter — дальше, на сумме — провести; Esc — очистить"),
         "enterAmount": tr("Впишите сумму"),
+        "newAccount": tr("Новый счёт"),
+        "accountKind": tr("Вид"),
+        "iban": tr("IBAN"),
+        "accountCurrency": tr("Валюта"),
+        "accountName": tr("Название"),
+        "nameHint": tr("Пусто — по банку из IBAN и валюте"),
+        "cardDigits": tr("Последние 4 цифры карты"),
+        "add": tr("Добавить"),
     }

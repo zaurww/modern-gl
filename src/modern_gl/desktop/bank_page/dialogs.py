@@ -28,36 +28,12 @@ from modern_gl.application.bank import (
 )
 from modern_gl.application.bank.file_import import VAT_DEPOSITS
 from modern_gl.application.bank.files import bank_of_iban
-from modern_gl.application.default_accounts import (
-    CARD_ACCOUNT,
-    CURRENCY_ACCOUNT,
-    CURRENT_ACCOUNT,
-    VAT_DEPOSIT_ACCOUNT,
-    default_account,
-)
+from modern_gl.application.bank.new_account import KIND_HINTS, KIND_TITLES, auto_name, usual_account
 from modern_gl.desktop.session import Session
 from modern_gl.desktop.theme import fonts
 from modern_gl.desktop.widgets import button, caption, date_edit, edited_date, segments
 from modern_gl.domain.errors import LedgerError
-from modern_gl.i18n import N_, tr, trd
-
-# the GL account a new account of a kind goes on (by type, debt 11)
-USUAL_ACCOUNTS = {CARD: CARD_ACCOUNT, CURRENCY: CURRENCY_ACCOUNT, VAT_DEPOSIT: VAT_DEPOSIT_ACCOUNT}
-
-
-# the kinds as the form offers them: a short title and what it is
-KIND_TITLES = {
-    CURRENT: N_("Расчётный счёт"),
-    CURRENCY: N_("Валютный счёт"),
-    CARD: N_("Бизнес-карта"),
-    VAT_DEPOSIT: N_("Депозит ƏDV"),
-}
-KIND_HINTS = {
-    CURRENT: N_("Счёт фирмы в банке в манатах."),
-    CURRENCY: N_("Счёт фирмы в банке в долларах, евро… — суммы и в валюте."),
-    CARD: N_("Карта фирмы: последние 4 цифры и у кого она."),
-    VAT_DEPOSIT: N_("Депозитный счёт ƏDV на портале e-taxes — операции загружаются с портала."),
-}
+from modern_gl.i18n import tr
 
 
 class BankAccountDialog(QDialog):
@@ -195,8 +171,7 @@ class BankAccountDialog(QDialog):
         kind = self.kind()
         self.hint.setText(tr(KIND_HINTS[kind]))
         if self.account is None:
-            purpose = USUAL_ACCOUNTS.get(kind, CURRENT_ACCOUNT)
-            usual = default_account(self.s.ledger, self.s.company_id, purpose)
+            usual = usual_account(self.s.ledger, self.s.company_id, kind)
             if usual is not None and self.ledger_account.findData(usual) >= 0:
                 self.ledger_account.setCurrentIndex(self.ledger_account.findData(usual))
             foreign = self.currency.currentData() is not None
@@ -245,15 +220,7 @@ class BankAccountDialog(QDialog):
         kart», «ƏDV depozit»."""
         if self.account is not None or self.name.text() not in ("", self.auto_name):
             return
-        kind, bank = self.kind(), bank_of_iban(self.iban.text())
-        if kind == VAT_DEPOSIT:
-            name = trd("Депозит ƏDV")
-        elif not bank:
-            name = ""
-        elif kind == CARD:
-            name = trd("{bank} карта", bank=bank)
-        else:
-            name = f"{bank} {self.currency.currentText()}"
+        name = auto_name(self.kind(), self.iban.text(), self.currency.currentText())
         self.name.setText(name)
         self.auto_name = name
 

@@ -2,7 +2,28 @@
  * with the bank, the balance (D78). A row opens the account's statements. */
 import { amount } from "../../shared/lib/amount.ts";
 import { companyPath } from "../../shared/lib/address.ts";
+import { useState } from "react";
 import type { BankAccounts } from "./api.ts";
+import { NewAccountCard } from "./NewAccount.tsx";
+
+/** The accounts and, with `--write`, «Новый счёт»: open at once when there is no account. */
+export function BankAccountsPage({ data }: { data: BankAccounts }) {
+  const [adding, setAdding] = useState(false);
+  const form = data.newAccount;
+  if (form && (adding || !data.groups.length)) {
+    return <NewAccountCard data={data} form={form} onCancel={data.groups.length ? () => setAdding(false) : undefined} />;
+  }
+  return (
+    <>
+      {form && (
+        <div className="bar">
+          <button type="button" className="plain" onClick={() => setAdding(true)}>+ {data.labels.newAccount}</button>
+        </div>
+      )}
+      <BankAccountsTable data={data} />
+    </>
+  );
+}
 
 export function BankAccountsTable({ data }: { data: BankAccounts }) {
   const { labels, company } = data;
