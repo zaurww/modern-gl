@@ -48,4 +48,13 @@ AZ = {
         "Bu dövr üçün kassa əməliyyatı yoxdur. «Kassa əməliyyatı» — mədaxil və ya məxaric "
         "yazmaq üçün."
     ),
+    "Исправить строку №{n}": "№{n} sətrini düzəlt",
+    "Сумму сказал банк — она не меняется": "Məbləği bank deyib — dəyişmir",
+    "Строка разделена на части — сумму меняйте в «Разделить»": (
+        "Sətir hissələrə bölünüb — məbləği «Böl»də dəyişin"
+    ),
+    "По банку {bank} — сумма строки банка не меняется": (
+        "Bank üzrə {bank} — bank sətrinin məbləği dəyişmir"
+    ),
+    "Строка №{n} перенесена на {day}": "№{n} sətri {day} tarixinə keçirildi",
 }

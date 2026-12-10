@@ -185,6 +185,17 @@ tr.open>td{padding:4px 0 12px;background:none}
 .split table.sheet{background:var(--canvas);border-radius:8px}
 .split .split-foot{margin:10px 0 0;gap:16px}
 .split .note{margin-top:6px}
+.split .fields{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end}
+.split .fields label{display:flex;flex-direction:column;gap:4px;font-size:12px}
+.split .fields label{color:var(--secondary)}
+.split .fields label.grow{flex:1 1 180px}
+.split .fields label.grow2{flex:2 1 260px}
+.split .fields input{width:100%;font:inherit;color:var(--text);background:var(--canvas);
+  border:1px solid transparent;border-radius:7px;padding:5px 9px}
+.split .fields input:focus{outline:none;border-color:var(--accent)}
+.split .fields input:disabled{background:none;color:var(--secondary);padding-left:0}
+.split .fields input.num{text-align:right;font-variant-numeric:tabular-nums}
+.split .fields input.num{width:130px}
 button.remove{font:inherit;border:0;background:none;color:var(--secondary);cursor:pointer;
 padding:4px 8px}
 button.remove:hover{color:var(--red)}

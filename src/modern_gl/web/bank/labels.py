@@ -127,6 +127,10 @@ def split_labels() -> dict[str, str]:
         "partMemo": tr("Что оплачено"),
         "takeOffer": tr("Разделить так"),
         "splitUndo": tr("Как было"),
+        "editLine": tr("Изменить"),
+        "editTitle": tr("Исправить строку №{n}", n="{n}"),
+        "amountByBank": tr("Сумму сказал банк — она не меняется"),
+        "amountInParts": tr("Строка разделена на части — сумму меняйте в «Разделить»"),
     }
 
 

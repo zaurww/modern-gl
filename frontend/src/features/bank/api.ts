@@ -238,6 +238,20 @@ export type TypedLine = {
 export const postLine = (company: string, key: string, line: TypedLine) =>
   post<{ done: true }>(company, `bank/${key}/line`, line);
 
+/** A statement's line as it is, to correct it (F2): `byBank` — the bank said the amount;
+ * `parts` — how many parts it has; `party` — its kind names a counterparty. */
+export type LineFact = {
+  number: number; date: string; direction: "in" | "out"; amount: string; memo: string;
+  counterparty: LineValue | null; byBank: boolean; parts: number; party: boolean;
+};
+export const lineFact = (company: string, key: string, number: number) =>
+  get<LineFact>(company, `bank/${key}/fact`, { number: String(number) });
+
+/** The line corrected; `message` — it left the statement shown, and to which day. */
+export const changeLine = (company: string, key: string, body: {
+  number: number; date: string; memo: string; counterparty: number | null; amount: string; from: string; to: string;
+}) => post<{ done: true; message: string }>(company, `bank/${key}/change`, body);
+
 /** «ƏDV depozit с портала» (D272): what was loaded before, the period to load next. */
 export type PortalPage = Answer & {
   account: { key: string; title: string };

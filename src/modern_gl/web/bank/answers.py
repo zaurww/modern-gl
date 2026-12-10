@@ -29,6 +29,7 @@ from modern_gl.infrastructure.db import Connection
 from modern_gl.web.bank import (
     advances,
     closing,
+    edit,
     file,
     line,
     marked,
@@ -260,6 +261,21 @@ def line_split(sent: Sent) -> Answer:
     """The statement's line split into parts (`split.split`)."""
     with sent.ledger() as (ledger, company_id):
         return split.split(ledger, company_id, sent.params["key"], sent.data)
+
+
+def line_fact(asked: Asked) -> Answer:
+    """The statement's line №`number` as it is, to correct it (`edit.fact`)."""
+    view = asked.view
+    number = asked.query.get("number", "")
+    if not number.isdecimal():
+        raise ValueError(tr("Неверный запрос списка"))
+    return edit.fact(view.conn, view.company_id, asked.params["key"], int(number))
+
+
+def line_change(sent: Sent) -> Answer:
+    """The statement's line corrected (`edit.change`)."""
+    with sent.ledger() as (ledger, company_id):
+        return edit.change(ledger, company_id, sent.params["key"], sent.data)
 
 
 def lines_found(asked: Asked) -> Answer:

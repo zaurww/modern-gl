@@ -7,6 +7,7 @@ import type { OneStatement, StatementLine } from "./api.ts";
 import { day } from "../../shared/lib/day.ts";
 import { Tick, TickAll, tickKeys } from "../../shared/ui/Tick.tsx";
 import { BankClosing } from "./Closing.tsx";
+import { LineEdit } from "./LineEdit.tsx";
 import { MarkedBar } from "./Marked.tsx";
 import { Split } from "./Split.tsx";
 import { lineKey, useMarked } from "./useMarked.ts";
@@ -46,6 +47,13 @@ export function StatementTable({ data, reload }: { data: OneStatement; reload: (
   const { labels, company, statement: s } = data;
   const many = s.from !== s.to; // a period: each line says its day
   const [splitting, setSplitting] = useState<number | null>(null);
+  const [editing, setEditing] = useState<number | null>(null);
+  const edit = (number: number | null) => (setSplitting(null), setEditing(number));
+  const split = (number: number | null) => (setEditing(null), setSplitting(number));
+  const f2 = (e: React.KeyboardEvent) => { // F2 on a line of the bank: correct it
+    const row = e.key === "F2" && data.writable ? (e.target as HTMLElement).closest<HTMLElement>("tr[data-edit]") : null;
+    if (row) (e.preventDefault(), edit(Number(row.dataset.edit)));
+  };
   const marked = useMarked(data, reload);
   const { ticks } = marked;
   const write = data.writable;
@@ -61,7 +69,7 @@ export function StatementTable({ data, reload }: { data: OneStatement; reload: (
   return (
     <>
       <MarkedBar data={data} marked={marked} />
-      <div className="wrap" onKeyDown={tickKeys(ticks, () => marked.run("remove"))}>
+      <div className="wrap" onKeyDown={(e) => (f2(e), tickKeys(ticks, () => marked.run("remove"))(e))}>
         <table className="full">
           <thead>
             <tr>
@@ -76,7 +84,7 @@ export function StatementTable({ data, reload }: { data: OneStatement; reload: (
             {total(labels.atStart, s.opening)}
             {marked.shown.map((x) => (
               <Fragment key={lineKey(x) ?? `d${x.number}`}>
-              <tr className={kind(x)}>
+              <tr className={kind(x)} data-edit={x.operation && x.number !== null ? x.number : undefined}>
                 {write && tick(x)}
                 {many && <td className="day">{day(x.date)}</td>}
                 <td>{x.number !== null && <a className="link" href={companyPath(company, `doc/${x.number}`)}>{x.number}</a>}</td>
@@ -85,7 +93,10 @@ export function StatementTable({ data, reload }: { data: OneStatement; reload: (
                   {write && (
                     <span className="acts">
                       {x.operation && x.number !== null && splitting !== x.number && !x.answer?.invoices && (
-                        <button type="button" className="add" onClick={() => setSplitting(x.number)}>{labels.split}</button>
+                        <button type="button" className="add" onClick={() => split(x.number)}>{labels.split}</button>
+                      )}
+                      {x.operation && x.number !== null && editing !== x.number && (
+                        <button type="button" className="add" title="F2" onClick={() => edit(x.number)}>{labels.editLine}</button>
                       )}
                       {x.removal !== null && (
                         <button type="button" className="add" onClick={() => marked.removed("restore", [x.removal!])}>{labels.restore}</button>
@@ -98,7 +109,7 @@ export function StatementTable({ data, reload }: { data: OneStatement; reload: (
                       {x.note && <span className="tone amber">{x.note}</span>}
                       <button type="button" className="add" onClick={() => marked.post(x.number!)}>{x.answer.post}</button>
                       {x.answer.invoices && (
-                        <button type="button" className="add" onClick={() => setSplitting(x.number)}>{labels.chooseInvoice}</button>
+                        <button type="button" className="add" onClick={() => split(x.number)}>{labels.chooseInvoice}</button>
                       )}
                     </span>
                   )}
@@ -113,6 +124,14 @@ export function StatementTable({ data, reload }: { data: OneStatement; reload: (
                   <td colSpan={before + 1}>
                     <Split data={data} number={x.number} answering={x.answer !== null} onClose={() => setSplitting(null)}
                       onSaved={(message) => { setSplitting(null); marked.done({ message: message ?? "" }); }} />
+                  </td>
+                </tr>
+              )}
+              {editing !== null && editing === x.number && (
+                <tr className="open">
+                  <td colSpan={before + 1}>
+                    <LineEdit data={data} number={x.number} onClose={() => setEditing(null)}
+                      onSaved={(message) => { setEditing(null); marked.done({ message }); }} />
                   </td>
                 </tr>
               )}
