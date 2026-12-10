@@ -1,6 +1,6 @@
 /** «Новый счёт» (D78): the kind (manat, currency, ƏDV deposit, card), the IBAN — it names the
- * bank and the name; the GL account is never asked: it follows the kind on the server. Made,
- * the account's statements open. */
+ * bank and the name (the ƏDV deposit is named by itself, no field); the GL account is never
+ * asked: it follows the kind on the server. Made, the account's statements open. */
 import { useState } from "react";
 import { Problem } from "../../shared/api/http.ts";
 import { companyPath } from "../../shared/lib/address.ts";
@@ -59,9 +59,13 @@ export function NewAccountCard({ data, form, onCancel }: Props) {
             onChange={(e) => set({ digits: e.target.value })} />
         </>
       )}
-      <label htmlFor="name">{labels.accountName}</label>
-      <input id="name" value={value.name} onChange={(e) => set({ name: e.target.value })} />
-      <p className="hint">{labels.nameHint}</p>
+      {value.kind !== DEPOSIT && (
+        <>
+          <label htmlFor="name">{labels.accountName}</label>
+          <input id="name" value={value.name} onChange={(e) => set({ name: e.target.value })} />
+          <p className="hint">{labels.nameHint}</p>
+        </>
+      )}
       {problem && <p className="note tone red" role="alert">{problem}</p>}
       <div className="buttons">
         <button type="submit" className="primary" disabled={busy}>{labels.add}</button>
