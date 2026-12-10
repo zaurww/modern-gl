@@ -10,9 +10,9 @@
 - **Несколько:** своя ветка в постоянной рабочей папке `.claude/worktrees/work1`, `work2`… (не удалять). Свободна — без незакоммиченного, её ветка в `master`, без живой сессии; там `git switch -c claude/<имя> master`; свободной нет — `git worktree add .claude/worktrees/workN -b claude/<имя> master`. Без своего `.venv`/`uv run`: `D:/GL AZE/.venv/Scripts/python.exe`, `PYTHONPATH=src`. Основная папка тогда — только для слияния, чужое не трогать.
 - **Номера — при слиянии:** решение в ветке — `docs/decisions/D-new-<slug>.md`, при слиянии — следующий номер `master` везде (`grep -rn "D-new"`, переименовать, индекс — `scripts/decisions_index.py`); миграция занята — переименовать, поправить `FROZEN`.
 - **Свои файлы:** запись сессии — `docs/history/sessions/`, переводы — `i18n_az/<функция>.py`; общие документы — короткие правки в конце.
-- **Тесты бережно:** в работе — тесты затронутых файлов; полный прогон — один раз в конце, `-n 3`, `--basetemp D:/pt-<имя>`.
+- **Тесты бережно:** в работе — тесты затронутых файлов; полный прогон — один раз в конце, `-n 3`, `--basetemp D:/_temp/pt-<имя>` (временное — там).
 - **Слияние:** `git merge master` → полный прогон → `git merge --ff-only` в `master`; `master` ушёл вперёд — повторить (тесты пришедшего).
-- **После — сам убрать хвосты:** ветку, `D:/pt-*`; рабочую папку — `git switch --detach master`; чужой worktree — если ветка в `master` и сессии нет.
+- **После — сам убрать хвосты:** ветку, `D:/_temp/pt-*`; рабочую папку — `git switch --detach master`; чужой worktree — если ветка в `master` и сессии нет.
 
 ## Команды
 - Тесты: `uv run pytest -q -n 3` (один файл — без `-n`; в рабочей папке — общим интерпретатором, см. выше)
@@ -36,7 +36,7 @@
 - `src/modern_gl/assistant` — MCP-сервер для AI (D83): `protocol`, `companies`, `server` (ответы — `reporting/answers.py`); `drafts` + `draft_tools` — черновики (D84, `--allow-drafts`); `edits` + `edit_tools` — правка проведённого (`--allow-edits`).
 - `src/modern_gl/web` — браузер: разделы-пакеты в реестре `sections` + `frontend/src/features/` (D271).
 - `src/modern_gl/infrastructure` — движок: `db.py`, `company_file.py` (файл компании движком), `backup.py`, `github_releases.py`; миграции (`migrations/NNNN_*.sql`), шаблоны плана `templates/`, CSV/Excel, порталы (`cbar`, `etaxes`).
-- `src/modern_gl/portal_window` — окно входа на портал e-taxes для веба (D273), своя копия, без `desktop`; ничто, кроме `desktop`, его не импортирует (`test_architecture.py`).
+- `src/modern_gl/portal_window` — окно входа на портал для веба (D273), без `desktop`; `desktop` не импортирует никто (`test_architecture.py`).
 - `src/modern_gl/desktop` — интерфейс PySide6 (с 2026-12-10 новое — только веб, программу не трогать): `main_window/`, `document_page/`, `postings/`, `cell_editing` (ячейки как в 1С), `period_field` (D105, D129), `bank_page/` (D78), `bank_operation_page/`, `portal_login`, `inventory_page/` (D88), `reports_page/`, `list_table` (D133), `reports_hub/` (D114), `directories_page/`, `theme/` (цвета и шрифты), `icons` (Lucide), `resources/` (Inter, Lucide), `widgets.PageHeader`.
 
 ## Правила
