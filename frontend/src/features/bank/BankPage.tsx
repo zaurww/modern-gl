@@ -14,26 +14,24 @@ import { StatementLine } from "./StatementLine.tsx";
 import { OpeningOffer } from "./OpeningOffer.tsx";
 import { useState } from "react";
 
-/** The line typed by hand (D270) behind «+ Добавить строку»: an empty row of fields under
- * the statement told a newcomer nothing (2026-12-10). */
-function TypedLine({ data, reload }: { data: OneStatement; reload: () => void }) {
-  const [open, setOpen] = useState(false);
-  if (!open) {
-    return (
-      <div className="bar">
-        <button type="button" className="add" onClick={() => setOpen(true)}>{data.labels.addHandLine}</button>
-      </div>
-    );
-  }
-  return <StatementLine data={data} reload={reload} />;
-}
+/** Today as the user's clock says it: the day of a cash operation typed now. */
+const today = () => new Date().toLocaleDateString("sv");
 
 export function BankPage({ company, rest }: { company: string; rest: string[] }) {
   const [key, what] = rest;
+  /** The line typed by hand (D270): a bank's statement comes by a file, so its line waits
+   * behind «⋯ → Добавить строку вручную»; a cash desk is typed — its line is there at once. */
+  const [typing, setTyping] = useState(false);
   /** «Загрузить выписку…» — the one blue button of the bank's pages, when writing. */
   const load = (d: Answer, account?: string) => d.writable && (
     <a className="primary" href={companyPath(company, "bank/file", account ? { account } : undefined)}>
       {d.labels.loadFile}
+    </a>
+  );
+  /** «Операция кассы» — a cash desk's blue button: today's statement, its line open. */
+  const cashLine = (d: Answer, account: string) => d.writable && (
+    <a className="primary" href={companyPath(company, `bank/${account}/statement`, { from: today(), to: today() })}>
+      {d.labels.cashLine}
     </a>
   );
   /** «Загрузить с портала» — the ƏDV deposit account's blue button (D272). */
@@ -70,12 +68,17 @@ export function BankPage({ company, rest }: { company: string; rest: string[] })
     return (
       <Report<OneStatement> company={company} page={`bank/${key}/statement`} current="bank" bar="none"
         title={(d) => d.account.title} subtitle={(d) => `${d.labels.statement} · ${period(d.statement)}`}
-        action={(d) => <><StatementMenu data={d} /><Neighbours data={d} /></>}>
+        action={(d) => (
+          <>
+            <StatementMenu data={d} onHandLine={d.account.cash ? undefined : () => setTyping(true)} />
+            <Neighbours data={d} />
+          </>
+        )}>
         {(d, reload) => (
           <>
             {d.opening && <OpeningOffer company={company} account={d.account.key} offer={d.opening} reload={reload} />}
             <StatementTable data={d} reload={reload} />
-            {d.entry && <TypedLine data={d} reload={reload} />}
+            {d.entry && (d.account.cash || typing) && <StatementLine data={d} reload={reload} />}
           </>
         )}
       </Report>
@@ -87,7 +90,7 @@ export function BankPage({ company, rest }: { company: string; rest: string[] })
       action={(d) => (
         <>
           <AccountMenu data={d} />
-          {d.account.deposit ? fromPortal(d, d.account.key) : !d.account.cash && load(d, d.account.key)}
+          {d.account.deposit ? fromPortal(d, d.account.key) : d.account.cash ? cashLine(d, d.account.key) : load(d, d.account.key)}
         </>
       )}>
       {(d, reload) => (

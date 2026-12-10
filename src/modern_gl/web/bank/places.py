@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from modern_gl.application.bank import bank_places
 from modern_gl.application.bank.places import BankPlace
+from modern_gl.application.catalog import Catalog
 from modern_gl.domain.errors import NotFoundError
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
@@ -22,3 +23,10 @@ def place_of(conn: Connection, company_id: int, key: str) -> BankPlace:
     if found is None:
         raise NotFoundError(tr("Такого банковского счёта нет"))
     return found
+
+
+def account_names(conn: Connection, company_id: int) -> dict[int, str]:
+    """The GL accounts by name: a page of the bank says an account so, never by its
+    number (D276)."""
+    cat = Catalog(conn, company_id)
+    return {account_id: info.name for account_id, info in cat.accounts.items()}

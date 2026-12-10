@@ -44,7 +44,6 @@ def labels() -> dict[str, str]:
         "loadFile": tr("Загрузить выписку…"),
         "chooseFiles": tr("Выберите файлы выписок банка (Excel, CSV) — или перетащите их сюда"),
         "chooseAccount": tr("— выберите счёт —"),
-        "makeDrafts": tr("Создать черновики"),
         "done": tr("Готово"),
         "vat": tr("VÖEN"),
         "becomes": tr("Станет"),
@@ -62,7 +61,6 @@ def labels() -> dict[str, str]:
         "kindName": tr("Название вида: аренда, капвложения…"),
         "kindAccount": tr("Счёт вида — пусто: как у группы"),
         "lineHint": tr("Enter — дальше, на сумме — провести; Esc — очистить"),
-        "addHandLine": tr("+ Добавить строку вручную"),
         "enterAmount": tr("Впишите сумму"),
         "newAccount": tr("Новый счёт"),
         "accountKind": tr("Вид"),
@@ -79,6 +77,31 @@ def labels() -> dict[str, str]:
         "noUnpaid": tr("неоплаченных e-qaimə нет"),
         **split_labels(),
         **marked_labels(),
+        **newcomer_labels(),
+    }
+
+
+def newcomer_labels() -> dict[str, str]:
+    """What a newcomer is told (2026-12-10, D284): an empty place says what to do, an
+    empty cell offers its choice, the rare is named in «⋯»."""
+    return {
+        "handLine": tr("Добавить строку вручную"),
+        "cashLine": tr("Операция кассы"),
+        "draftsOnly": tr("Не проводить — создать черновики"),
+        "chooseKind": tr("— выберите вид —"),
+        "chooseLineAccount": tr("Выбрать счёт…"),
+        "noStatements": tr("выписок ещё нет"),
+        "emptyBank": tr(
+            "Выписок за этот период нет. Скачайте выписку в интернет-банке (Excel) и нажмите "
+            "«Загрузить выписку…»."
+        ),
+        "emptyDeposit": tr(
+            "Операций за этот период нет. «Загрузить с портала» прочитает депозитный счёт "
+            "ƏDV на портале e-taxes."
+        ),
+        "emptyCash": tr(
+            "Операций кассы за этот период нет. «Операция кассы» — записать приход или расход."
+        ),
     }
 
 

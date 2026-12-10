@@ -223,6 +223,14 @@ table.list tr.group td{padding-top:22px}
 table.list td,td.day,td.state{white-space:nowrap}
 table.list td.grow{white-space:normal;width:100%}
 table.list tbody tr:not(.group):hover td{background:var(--field)}
+/* lines loaded from outside: the name and what a line waits for take the lines they need,
+   nothing runs past the edge */
+table.rows td:not(.day):not(.num):not(.tick){white-space:normal}
+table.rows td.grow{min-width:160px;width:auto}
+table.rows td.grow .where{white-space:nowrap}
+table.rows td.state{min-width:130px}
+table.rows td.num,table.rows th.num{min-width:84px}
+table.rows select.kind{width:170px;text-overflow:ellipsis}
 .tone.green{color:var(--green)}
 .tone.amber{color:var(--amber)}
 .tone.red{color:var(--red)}

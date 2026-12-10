@@ -27,7 +27,7 @@ from modern_gl.web.sections import MAX_BODY
 from modern_gl.web.server import body_limit
 from modern_gl.web.site import Site
 from tests.helpers.kapital import AZN_IBAN, OWN_TIN, kapital_file
-from tests.helpers.web import get
+from tests.helpers.web import account_names, get
 
 BANK = "KAPITAL / 9900003611"
 LINES = [
@@ -131,9 +131,12 @@ def test_the_check_says_what_each_line_becomes_and_writes_nothing(site, folder, 
     assert file["chosen"] == folder[1]  # known by its IBAN
     assert [c["key"] for c in file["choices"]] == [folder[1]]
     rows = by_reference(seen)
-    assert rows["1001"]["becomes"] == "60.1 · MT260800000001"
+    names = account_names(folder[0] / "Firm.gl")  # by name, never by number (D276)
+    assert rows["1001"]["becomes"] == f"{names['60.1']} · MT260800000001"
     assert rows["1001"]["state"] == "новая — будет проведена"
-    assert rows["1002"]["becomes"] == "91.2"
+    assert (rows["1002"]["becomes"], rows["1002"]["account"]) == (names["91.2"], names["91.2"])
+    # a firm by its short name, the bank's own words under the mouse
+    assert (rows["1001"]["name"], rows["1001"]["fullName"]) == ("ALFA MMC", "ALFA MMC")
     assert rows["1003"]["state"] == "черновик: в назначении нет e-qaimə и долга нет — аванс?"
     assert (rows["1003"]["tone"], rows["1001"]["tone"]) == ("amber", None)
     assert seen["rows"][0]["reference"] == "1003"  # to check — first
@@ -172,6 +175,7 @@ def test_the_load_posts_the_lines_ticked_and_again_adds_nothing(site, folder, se
     assert rows["1003"]["state"].startswith("не загружена: галочка снята")
     assert documents(folder) == before + 2
     assert done["written"] is True
+    assert done["account"] == folder[1]  # «Готово» opens the account loaded
     _, again = post(site, "bank/file", {**body, "post": True})
     assert {r["state"] for r in again["rows"] if r["reference"] != "1003"} == {"уже есть"}
     assert documents(folder) == before + 2

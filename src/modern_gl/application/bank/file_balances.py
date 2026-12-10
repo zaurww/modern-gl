@@ -12,6 +12,7 @@ from modern_gl.application.bank.files import BankFile
 from modern_gl.application.bank.imported import DRAFT, POSTED, SKIPPED, ImportRow
 from modern_gl.application.bank.places import BankPlace
 from modern_gl.application.bank.statement import place_balance
+from modern_gl.application.bank.words import gap_text
 from modern_gl.domain.money import format_minor
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
@@ -54,7 +55,7 @@ def file_balances(
         drafts = net(DRAFT, place)
         if books + drafts != file.closing:
             differs = True
-            text += tr(" — разница {diff}", diff=format_minor(file.closing - books))
+            text += " — " + gap_text(file.closing - books)
             text += _why_differs(conn, company_id, file, place, rows, ticked, written)
         elif drafts:
             text += tr(

@@ -23,7 +23,7 @@ def checks_text(a: BankAccount) -> str:
         return ""
     parts = []
     if a.differences:
-        parts.append(tr("расхождение: {n}", n=a.differences))
+        parts.append(tr("не сходится с банком: {n}", n=a.differences))
     if a.unchecked:
         parts.append(tr("без остатка банка: {n}", n=a.unchecked))
     if not parts and a.last_statement:
@@ -47,14 +47,24 @@ def status_text(s: BankStatement) -> str:
     if s.status == OK:
         return tr("сверена")
     if s.status == DIFF and s.drafts:  # the drafts do not move the balance: say so
-        return tr(
-            "расхождение {amount} · черновиков {n}",
-            amount=format_minor(s.difference or 0),
-            n=s.drafts,
-        )
+        return gap_text(s.difference or 0) + tr(" · черновиков {n}", n=s.drafts)
     if s.status == DIFF:
-        return tr("расхождение {amount}", amount=format_minor(s.difference or 0))
+        return gap_text(s.difference or 0)
     return tr("остаток банка не введён")
+
+
+def gap_text(gap: int, portal: bool = False) -> str:
+    """A difference in words (2026-12-10: «расхождение 4 700.00» told a newcomer neither
+    between what nor which way): `gap` — the bank's (the portal's) balance less the
+    program's."""
+    amount = format_minor(abs(gap))
+    if portal:
+        if gap > 0:
+            return tr("на портале на {amount} ₼ больше, чем в программе", amount=amount)
+        return tr("на портале на {amount} ₼ меньше, чем в программе", amount=amount)
+    if gap > 0:
+        return tr("в банке на {amount} больше, чем в программе", amount=amount)
+    return tr("в банке на {amount} меньше, чем в программе", amount=amount)
 
 
 def status_tone(s: BankStatement) -> str:

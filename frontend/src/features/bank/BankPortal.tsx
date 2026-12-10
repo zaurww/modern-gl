@@ -1,16 +1,19 @@
 /** «ƏDV depozit с портала» (D112, D115, D272): the period to load (from the day after the
  * last loaded); «Загрузить с портала» — the server reads the portal (signing in by the
  * program's own window when needed, D273) and says what each operation becomes — nothing
- * written; a tick leaves one out; «Провести» (or «Создать черновики») writes the ticked.
+ * written; a tick leaves one out — shown at once, the balances follow when the server has
+ * counted them; «Провести» writes the ticked — the one button; drafts only — in «⋯».
  * The server decides everything; the browser never sees the portal's sign-in. While the
  * server reads the portal or writes, the page asks every second how far it got and counts
  * the seconds: a load that goes on is seen to go on. */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Problem } from "../../shared/api/http.ts";
 import { companyPath } from "../../shared/lib/address.ts";
 import { bindPortal, checkPortal, lineAccounts, loadPortal, portalProgress, signInPortal, type PortalAnswer, type PortalPage } from "./api.ts";
 import { NEW_KIND, Rows } from "./ImportRows.tsx";
+import { tickedRows } from "./tickedRows.ts";
 import { NewKind } from "./NewKind.tsx";
+import { More } from "../../shared/ui/More.tsx";
 import { PeriodPicker } from "../../shared/ui/PeriodPicker.tsx";
 
 const takenOf = (seen: PortalAnswer) => seen.rows.filter((r) => r.ticked).map((r) => r.reference);
@@ -47,9 +50,22 @@ export function BankPortal({ data }: { data: PortalPage }) {
   const reading = busy === labels.portalReads;
   const progress = useProgress(reading, company, account.key, labels.seconds);
 
+  const asked = useRef(0); // the last request: an answer to an earlier one is late
   /** Signed in first (the program's window, when no sign-in lives), then the server reads
-   * the portal. */
-  const ask = async (write: boolean, take: string[] | null, post = true, accounts = chosen, said = kinds) => {
+   * the portal. `quiet` — a tick: the page goes on, nothing waits; the sign-in gone
+   * meanwhile — asked aloud. */
+  const ask = async (write: boolean, take: string[] | null, post = true, accounts = chosen, said = kinds, quiet = false): Promise<void> => {
+    const mine = ++asked.current;
+    const body = { ...period, take, accounts, kinds: said };
+    if (quiet) {
+      try {
+        const answer = await checkPortal(company, account.key, body, new AbortController().signal);
+        if (mine === asked.current) setSeen(answer);
+        return;
+      } catch {
+        if (mine !== asked.current) return;
+      }
+    }
     setBusy(labels.portalWaits);
     try {
       const signed = await signInPortal(company, account.key);
@@ -59,7 +75,6 @@ export function BankPortal({ data }: { data: PortalPage }) {
         return;
       }
       setBusy(labels.portalReads);
-      const body = { ...period, take, accounts, kinds: said };
       setSeen(write ? await loadPortal(company, account.key, { ...body, post })
         : await checkPortal(company, account.key, body, new AbortController().signal));
       setProblem("");
@@ -67,6 +82,13 @@ export function BankPortal({ data }: { data: PortalPage }) {
       setProblem(e instanceof Problem ? e.message : String(e));
     }
     setBusy("");
+  };
+  /** A tick shown at once; what it changes — the balances after loading — asked quietly. */
+  const tick = (on: boolean, reference?: string) => {
+    if (!seen) return;
+    const next = tickedRows(seen, on, reference);
+    setSeen(next);
+    void ask(false, takenOf(next), true, chosen, kinds, true);
   };
 
   /** «Да» — the portal's firm is this company: remember its VÖEN, then read the portal. */
@@ -110,8 +132,9 @@ export function BankPortal({ data }: { data: PortalPage }) {
           <a className="primary" href={companyPath(company, `bank/${account.key}`)}>{labels.done}</a>
         ) : seen ? (
           <>
-            <button type="button" className="plain" disabled={Boolean(busy) || !seen.canWrite}
-              onClick={() => void ask(true, takenOf(seen), false)}>{labels.makeDrafts}</button>
+            {seen.canWrite && !busy && (
+              <More label={labels.more} items={[{ label: labels.draftsOnly, run: () => void ask(true, takenOf(seen), false) }]} />
+            )}
             <button type="button" className="primary" disabled={Boolean(busy) || !seen.canWrite}
               onClick={() => void ask(true, takenOf(seen))}>{labels.post}</button>
           </>
@@ -143,11 +166,7 @@ export function BankPortal({ data }: { data: PortalPage }) {
           )}
           {seen.rows.length > 0 && (
             <Rows rows={seen.rows} labels={labels} company={company} disabled={Boolean(busy)}
-              onTick={(reference, on) => {
-                const taken = takenOf(seen).filter((r) => r !== reference);
-                void ask(false, on ? [...taken, reference] : taken);
-              }}
-              onTickAll={(on) => void ask(false, on ? seen.rows.filter((r) => r.ticked !== null).map((r) => r.reference) : [])}
+              onTick={(reference, on) => tick(on, reference)} onTickAll={(on) => tick(on)}
               accounts={{
                 load: (q, signal) => lineAccounts(company, account.key, q, signal),
                 onPick: (party, picked) => {

@@ -248,6 +248,21 @@ class BankImportCommands(BankAdvanceCommands, BankStatementCommands):
             for x in data.lines
         )
 
+    def _made_row(
+        self,
+        company_id: int,
+        op: ImportedOperation,
+        data: BankOperationInput,
+        state: str,
+        why: str,
+        document: int | None,
+    ) -> ImportRow:
+        """The row of an operation made: its lines by code, and the accounts themselves —
+        a page says them by name (D276)."""
+        accounts = tuple(x.account_id for x in data.lines)
+        codes = self._line_codes(company_id, data)
+        return ImportRow(op, state, codes, why, document, accounts=accounts)
+
     def _import_closing(
         self, company_id: int, place: BankPlace, day: str, amount: int, source: str
     ) -> int:

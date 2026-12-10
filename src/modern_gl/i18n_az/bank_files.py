@@ -24,7 +24,6 @@ AZ: dict[str, str] = {
     "{account}: по выписке {bank} {currency}, в программе {books}": (
         "{account}: çıxarışa görə {bank} {currency}, proqramda {books}"
     ),
-    " — разница {diff}": " — fərq {diff}",
     " — сойдётся, когда будут проведены черновики ({drafts})": (
         " — qaralamalar keçiriləndə üst-üstə düşəcək ({drafts})"
     ),

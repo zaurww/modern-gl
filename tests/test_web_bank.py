@@ -84,6 +84,7 @@ def test_the_accounts_by_group_with_their_balance(site):
     azn = kapital(site)
     assert "code" not in azn and (azn["currency"], azn["balance"]) == ("", "8950.00")
     assert (azn["last"], azn["unchecked"], azn["differences"]) == ("2026-03-09", 2, 1)
+    assert azn["checks"] == "не сходится с банком: 1  ·  без остатка банка: 2"
     usd = kapital(site, "Kapital USD")
     assert (usd["currency"], usd["balance"]) == ("USD", "0.00")
 
@@ -102,6 +103,8 @@ def test_the_statements_of_an_account_newest_first(site):
         ("2026-03-01", "2026-03-01", "0.00", "10000.00", "0.00", "10000.00", "open"),
     ]
     assert answer["statements"][1]["difference"] == "-10.00"
+    # in words (2026-12-10): the bank says 9 040.00, the program 9 050.00
+    assert answer["statements"][1]["words"] == "в банке на 10.00 меньше, чем в программе"
 
 
 def test_a_statement_with_its_lines_and_running_balance(site):

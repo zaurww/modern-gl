@@ -9,7 +9,9 @@ export const period = (s: { from: string; to: string }) => (s.from === s.to ? da
 
 export function BankStatementsTable({ data }: { data: BankStatements }) {
   const { labels, company, account } = data;
-  if (!data.statements.length) return <p className="empty">{labels.nothing}</p>;
+  if (!data.statements.length) { // an empty place says what to do
+    return <p className="empty">{account.deposit ? labels.emptyDeposit : account.cash ? labels.emptyCash : labels.emptyBank}</p>;
+  }
   const open = (s: BankStatement) => companyPath(company, `bank/${account.key}/statement`, { from: s.from, to: s.to });
   return (
     <div className="wrap">

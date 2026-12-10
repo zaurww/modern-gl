@@ -306,7 +306,7 @@ class BankFileCommands(FileLinkCommands, BankSplitCommands):
             data = _as_input(replace(other, kind=TRANSFER, lines=(line,)))
             self.delete_bank_operation(company_id, other.id)
             state, why, document = self._post_or_draft(company_id, data, post)
-            return ImportRow(op, state, self._line_codes(company_id, data), why, document)
+            return self._made_row(company_id, op, data, state, why, document)
         data, _ = self._file_operation(company_id, op, None)
         lines = tuple(replace(x, amount=op.amount) for x in other.lines[:1])
         data = replace(data, lines=lines)
@@ -314,7 +314,7 @@ class BankFileCommands(FileLinkCommands, BankSplitCommands):
             "другая сторона перевода — операция №{n}: проверьте счёт и проведите", n=row["number"]
         )
         state, why, document = self._post_or_draft(company_id, data, False, why)
-        return ImportRow(op, state, self._line_codes(company_id, data), why, document)
+        return self._made_row(company_id, op, data, state, why, document)
 
     def _file_parties(
         self, company_id: int, ops: Sequence[FileOperation]
@@ -403,9 +403,9 @@ class BankFileCommands(FileLinkCommands, BankSplitCommands):
             if state == POSTED:
                 reason = tr("на невыясненных: {why}", why=why)
                 self._note_by_document(company_id, document, reason)
-            return ImportRow(op, state, self._line_codes(company_id, unknown), reason, document)
+            return self._made_row(company_id, op, unknown, state, reason, document)
         state, reason, document = self._post_or_draft(company_id, data, post, why)
-        return ImportRow(op, state, self._line_codes(company_id, data), reason, document)
+        return self._made_row(company_id, op, data, state, reason, document)
 
     def _file_operation(
         self, company_id: int, op: FileOperation, counterparty: int | None

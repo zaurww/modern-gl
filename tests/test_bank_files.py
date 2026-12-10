@@ -719,9 +719,10 @@ def test_the_statement_says_why_a_line_waits(ledger, firm, files):
 
     [third] = [s for s in bank_statements(ledger.conn, cid, place) if s.date_from == "2026-08-03"]
     assert (third.difference, third.drafts) == (-40000, 2)
+    # in words (2026-12-10): the bank's balance is 400.00 less than the program's
     assert status_text(third) == tr(
-        "расхождение {amount} · черновиков {n}", amount=format_minor(-40000), n=2
-    )
+        "в банке на {amount} меньше, чем в программе", amount=format_minor(40000)
+    ) + tr(" · черновиков {n}", n=2)
 
     who = ledger.add_subconto_value(cid, ledger.subconto_kind_id(cid, "counterparty"), "Бета")
     beta = replace(beta, counterparty_id=who)  # a person says who it is, then posts
@@ -1029,7 +1030,8 @@ def test_the_window_shows_the_lines_to_check_first_and_posts(qtbot, firm, sessio
     tax = next(n for n, r in enumerate(rows) if r.op.reference == "1005")
     tree_item(dialog.rows, tax).setCheckState(0, Qt.CheckState.Unchecked)
     # the DSMF's 52.00 left out: the books will not meet the bank — said so
-    assert tr(" — разница {diff}", diff="-452.00") in dialog.balances.text()
+    less = tr("в банке на {amount} меньше, чем в программе", amount="452.00")
+    assert " — " + less in dialog.balances.text()
     left_out = tr("не загружено строк: {n} на {amount}", n=1, amount="-52.00")
     assert left_out in dialog.balances.text()  # what the difference is made of
     dialog.post_button.click()

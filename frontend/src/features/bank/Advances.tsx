@@ -73,10 +73,15 @@ function Offset({ data, close }: { data: OneStatement; close: () => void }) {
   );
 }
 
-export function StatementMenu({ data }: { data: OneStatement }) {
+/** «⋯» of a statement: the advances, and — a bank's statement — the line typed by hand. */
+export function StatementMenu({ data, onHandLine }: { data: OneStatement; onHandLine?: () => void }) {
   if (!data.writable || !data.entry) return null;
+  const { labels } = data;
   return (
-    <More label={data.labels.more}
-      items={[{ label: data.labels.offsetAdvances, ask: (close) => <Offset data={data} close={close} /> }]} />
+    <More label={labels.more}
+      items={[
+        { label: labels.offsetAdvances, ask: (close) => <Offset data={data} close={close} /> },
+        ...(onHandLine ? [{ label: labels.handLine, run: onHandLine }] : []),
+      ]} />
   );
 }

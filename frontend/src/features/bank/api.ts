@@ -110,7 +110,8 @@ export type FileRow = {
   reference: string;
   ticked: boolean | null; // null — nothing to tick: in the books already, or written
   date: string;
-  name: string;
+  name: string; // short («BETA MMC»)
+  fullName?: string; // as the bank or the portal writes it
   tin: string;
   in: string;
   out: string;
@@ -145,6 +146,7 @@ export type FilesAnswer = {
   differs: boolean;
   canWrite: boolean;
   written?: boolean;
+  account?: string | null; // written: the one account the files went to — «Готово» opens it
 };
 
 export type FilesRequest = {

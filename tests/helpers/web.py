@@ -73,3 +73,13 @@ def closing(site, code, subconto=""):
 
 def journal(site):
     return [d["number"] for d in get(site, f"/api/c/Alfa/journal?{MARCH}")["documents"]]
+
+
+def account_names(file) -> dict[str, str]:
+    """The names of a company file's accounts by code: a page of the bank says an account
+    by its name, never its number (D276)."""
+    conn = connect(file)
+    try:
+        return {r["code"]: r["name"] for r in conn.execute("SELECT code, name FROM accounts")}
+    finally:
+        conn.close()

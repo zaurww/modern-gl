@@ -48,7 +48,7 @@ export function BankAccountsTable({ data }: { data: BankAccounts }) {
                   <a className="link" href={companyPath(company, `bank/${a.key}`)}>{a.title}</a>
                   {a.currency && <span className="where"> · {a.currency}</span>}
                 </td>
-                <td>{a.last ? day(a.last) : ""}</td>
+                <td className={a.last ? "" : "where"}>{a.last ? day(a.last) : labels.noStatements}</td>
                 <td className={a.tone ? `tone ${a.tone}` : ""}>{a.checks}</td>
                 <td className="num">{amount(a.balance)}</td>
               </tr>

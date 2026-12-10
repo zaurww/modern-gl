@@ -410,7 +410,8 @@ def test_the_window_loads_the_period_chosen(qtbot, firm, deposit_session):
             "На портале сейчас {portal} ₼, в программе {books} ₼", portal="1 000.00", books="0.00"
         )
         + tr(", после загрузки будет {after} ₼", after="-952.44")
-        + tr(" — разница {diff} ₼", diff="1 952.44")
+        + " — "
+        + tr("на портале на {amount} ₼ больше, чем в программе", amount="1 952.44")
         + "."
     )
 

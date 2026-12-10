@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import base64
 import binascii
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -34,7 +34,7 @@ from modern_gl.domain.dates import date_range
 from modern_gl.domain.errors import LedgerError
 from modern_gl.i18n import tr
 from modern_gl.web.bank import new, split
-from modern_gl.web.bank.places import key_of, place_of
+from modern_gl.web.bank.places import account_names, key_of, place_of
 from modern_gl.web.bank.rows import rows_json
 
 NEW = "new"  # the key of the account the file brings (D245)
@@ -144,6 +144,7 @@ def check(ledger: Ledger, company_id: int, data: Mapping[str, Any]) -> dict[str,
     except LedgerError as e:
         return {**answer, "rows": [], "summary": str(e), "notes": notes, "canWrite": False}
     rows = drafts_first(seen.rows)
+    names = account_names(ledger.conn, company_id)
     take = data.get("take")
     ticked = [r for r in rows if r.state not in CHOICES or take is None or r.op.reference in take]
     waiting = [f.file_name for f in files if f.iban not in places]
@@ -154,7 +155,7 @@ def check(ledger: Ledger, company_id: int, data: Mapping[str, Any]) -> dict[str,
         **answer,
         **_balances(ledger, company_id, files, seen, rows, ticked, written=False),
         "rows": _with_parts(
-            ledger, company_id, rows, rows_json(rows, ticked, False, {}), seen, splits
+            ledger, company_id, rows, rows_json(rows, ticked, False, {}, names), seen, splits
         ),
         "newAccount": new.form(ledger.conn, company_id),  # the own account a line lacks
         "summary": text,
@@ -187,12 +188,20 @@ def load(ledger: Ledger, company_id: int, data: Mapping[str, Any]) -> dict[str, 
         "files": _files(found, places),
         "errors": [],
         **_balances(ledger, company_id, files, done, rows, rows, written=True),
-        "rows": rows_json(rows, rows, True, numbers),
+        "rows": rows_json(rows, rows, True, numbers, account_names(ledger.conn, company_id)),
+        # where «Готово» goes on: the account loaded, when the files are of one
+        "account": _one_key(places.values()),
         "summary": summary(done),
         "notes": [],
         "canWrite": False,
         "written": True,
     }
+
+
+def _one_key(places: Iterable[BankPlace | NewFileAccount]) -> str | None:
+    """The key of the one bank account the files went to; None — several, or a new one."""
+    keys = {key_of(p) if isinstance(p, BankPlace) else NEW for p in places}
+    return keys.pop() if len(keys) == 1 and NEW not in keys else None
 
 
 def _with_parts(

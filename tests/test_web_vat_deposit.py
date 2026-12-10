@@ -26,8 +26,8 @@ from modern_gl.web.server import alone
 from modern_gl.web.shared import portal as signing
 from modern_gl.web.site import Site
 from tests.helpers.eqaime import fake_token
-from tests.helpers.vat_deposit import OWN_TIN, PORTAL, FakeDepositPortal, as_json
-from tests.helpers.web import get
+from tests.helpers.vat_deposit import BETA_NAME, OWN_TIN, PORTAL, FakeDepositPortal, as_json
+from tests.helpers.web import account_names, get
 
 PERIOD = {"from": "2026-10-01", "to": "2026-10-03"}
 
@@ -148,15 +148,21 @@ def test_the_check_says_what_each_operation_becomes_and_writes_nothing(site, fol
     status, seen = post(site, f"bank/{folder[1]}/portal/check", PERIOD)
     assert status == 200, seen
     rows = by_reference(seen)
+    names = account_names(folder[0] / "Firm.gl")  # by name, never by number (D276)
     assert rows["2619000000000001"]["becomes"] == (
-        "62.1 · MT260411000001 540.00; 62.1 · MT260812000002 54.00"
+        f"{names['62.1']} · MT260411000001 540.00; {names['62.1']} · MT260812000002 54.00"
     )
-    assert rows["2619000000000002"]["becomes"] == "60.1 · MT261011000003"
-    assert rows["2619000000000003"]["becomes"].startswith("68.2")
+    assert rows["2619000000000002"]["becomes"] == f"{names['60.1']} · MT261011000003"
+    assert rows["2619000000000003"]["account"] == names["68.2"]
+    beta = rows["2619000000000001"]  # the legal form short, the portal's words under the mouse
+    assert (beta["name"], beta["fullName"]) == ("BETA MMC", BETA_NAME)
     assert rows["2619000000000001"]["state"] == "новая — будет проведена"  # Beta by VÖEN
     assert rows["id20261003100000"]["state"] == "новая — будет проведена"
     own = rows["id20261003110000"]  # from the company's own bank: which account — by hand
     assert (own["state"], own["tone"]) == ("черновик: строка 1: не указан счёт", "amber")
+    assert own["account"] == ""  # none yet: the page offers «Выбрать счёт…»
+    # in words: the portal 1 000.00; the books 0 + 594 − 12.44 − 940 + 90 = −268.44 after
+    assert seen["balances"].endswith("на портале на 1 268.44 ₼ больше, чем в программе.")
     assert "2619000000000004" not in rows  # rejected
     assert seen["balances"].startswith("На портале сейчас 1 000.00 ₼, в программе 0.00 ₼")
     assert seen["canWrite"] is True
@@ -373,7 +379,8 @@ def test_another_account_for_a_counterparty(site, folder, fake):
     signed(site, folder)
     status, seen = post(site, f"bank/{folder[1]}/portal/check", PERIOD)
     alfa = by_reference(seen)["2619000000000002"]
-    assert (alfa["becomes"], alfa["party"]) == ("60.1 · MT261011000003", "1100000001")
+    names = account_names(folder[0] / "Firm.gl")
+    assert (alfa["account"], alfa["party"]) == (names["60.1"], "1100000001")
     read = len(fake.calls)
     other = _account(folder, "76.3")  # with the counterparty, as 60
     chosen = {
@@ -384,8 +391,8 @@ def test_another_account_for_a_counterparty(site, folder, fake):
     status, again = post(site, f"bank/{folder[1]}/portal/check", chosen)
     assert status == 200, again
     rows = by_reference(again)
-    assert rows["2619000000000002"]["becomes"] == "76.3 · MT261011000003"
-    assert rows["2619000000000001"]["becomes"].startswith("62.1")
+    assert rows["2619000000000002"]["becomes"] == f"{names['76.3']} · MT261011000003"
+    assert rows["2619000000000001"]["account"] == names["62.1"]
     assert len(fake.calls) == read
     status, done = post(site, f"bank/{folder[1]}/portal", chosen)
     assert status == 200, done
@@ -417,11 +424,7 @@ def test_the_kind_said_for_a_counterparty(site, folder, fake):
     status, seen = post(site, f"bank/{folder[1]}/portal/check", PERIOD)
     assert status == 200, seen
     alfa = by_reference(seen)["2619000000000002"]
-    conn = connect(folder[0] / "Firm.gl")
-    try:
-        names = {r["code"]: r["name"] for r in conn.execute("SELECT code, name FROM accounts")}
-    finally:
-        conn.close()
+    names = account_names(folder[0] / "Firm.gl")
     assert (alfa["kind"], alfa["account"], alfa["invoices"]) == (
         "supplier",
         names["60.1"],

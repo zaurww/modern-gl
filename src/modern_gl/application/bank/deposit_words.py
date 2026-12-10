@@ -16,6 +16,7 @@ from modern_gl.application.bank.deposit_import import (
 )
 from modern_gl.application.bank.imported import DRAFT, POSTED
 from modern_gl.application.bank.operations import CUSTOMER, IN, OUT, SUPPLIER, TAX, TRANSFER
+from modern_gl.application.bank.words import gap_text
 from modern_gl.domain.dates import date_range
 from modern_gl.domain.money import format_minor
 from modern_gl.i18n import N_, tr
@@ -83,7 +84,7 @@ def balance_text(books: int, portal: int, after: int | None) -> tuple[str, bool]
     else:
         after = books
     if after != portal:
-        text += tr(" — разница {diff} ₼", diff=format_minor(portal - after))
+        text += " — " + gap_text(portal - after, portal=True)
     return text + ".", after != portal
 
 

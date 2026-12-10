@@ -1,9 +1,10 @@
 /** The lines loaded from outside — a bank's files (D269), the portal's ƏDV deposit (D272):
- * the date, who, the money, what each becomes, its state (a link to the document once
- * written); a tick leaves a line out. With `accounts` (the portal's deposit, D282) what a
- * line becomes is said apart: its kind — chosen, the account follows it — the account in
- * grey (another one: a button), the e-qaimə; both choices hold for every line of that
- * counterparty. */
+ * the date, who (the VÖEN beside the name), the money, what each becomes, its state (a link
+ * to the document once written); a tick leaves a line out. With `accounts` (the portal's
+ * deposit, D282) what a line becomes is said apart: its kind — chosen, the account follows
+ * it — the account in grey (another one: a button), the e-qaimə; both choices hold for
+ * every line of that counterparty. Nothing to choose from stays empty (2026-12-10): no
+ * kind — «выберите вид», no account — «Выбрать счёт…». */
 import { Fragment, useState } from "react";
 import type { Answer } from "../../shared/api/answer.ts";
 import { Picker } from "../../shared/ui/Picker.tsx";
@@ -44,7 +45,7 @@ const shown = (a: LineAccount) => a.label;
 
 export function Rows({ rows, labels, company, disabled, onTick, onTickAll, onOwnAccount, accounts, onSplit }: RowsProps) {
   const [splitting, setSplitting] = useState<string | null>(null); // the line whose parts are open
-  const width = accounts ? 9 : 7;
+  const width = accounts ? 8 : 6;
   const splitButton = (r: FileRow) => onSplit && r.split && splitting !== r.reference && (
     <>{" "}<button type="button" className="add hover" disabled={disabled} onClick={() => setSplitting(r.reference)}>{labels.split}</button></>
   );
@@ -82,7 +83,8 @@ export function Rows({ rows, labels, company, disabled, onTick, onTickAll, onOwn
   const some = tickable.some((r) => r.ticked);
   const [choosing, setChoosing] = useState<string | null>(null); // the row whose account is chosen
   const becomes = (r: FileRow, key: string) => {
-    if (!accounts || r.party === null) return r.becomes;
+    if (!accounts) return r.becomes;
+    if (r.party === null) return r.account || r.becomes; // the e-qaimə have a column of their own
     const party = r.party;
     if (choosing === key) {
       return (
@@ -97,8 +99,8 @@ export function Rows({ rows, labels, company, disabled, onTick, onTickAll, onOwn
       );
     }
     return (
-      <button type="button" className="choice" title={labels.changeAccount} disabled={disabled}
-        onClick={() => setChoosing(key)}>{r.account || r.becomes}</button>
+      <button type="button" className={r.account ? "choice" : "add"} title={labels.changeAccount} disabled={disabled}
+        onClick={() => setChoosing(key)}>{r.account || labels.chooseLineAccount}</button>
     );
   };
   const kind = (r: FileRow) => {
@@ -108,7 +110,7 @@ export function Rows({ rows, labels, company, disabled, onTick, onTickAll, onOwn
     return (
       <select className="kind" aria-label={labels.kind} title={labels.changeKind} value={r.kind ?? ""}
         disabled={disabled} onChange={(e) => accounts.onKind(party, e.target.value)}>
-        {r.kind ? null : <option value="" />}
+        {r.kind ? null : <option value="">{labels.chooseKind}</option>}
         {r.kinds.map((k) => <option key={k.kind} value={k.kind}>{k.label}</option>)}
         <option value={NEW_KIND}>{labels.newKind}</option>
       </select>
@@ -116,7 +118,7 @@ export function Rows({ rows, labels, company, disabled, onTick, onTickAll, onOwn
   };
   return (
     <div className="wrap">
-      <table className="full list">
+      <table className="full list rows">
         <thead>
           <tr>
             <th className="tick">
@@ -126,7 +128,7 @@ export function Rows({ rows, labels, company, disabled, onTick, onTickAll, onOwn
                   disabled={disabled} onChange={() => onTickAll(!all)} />
               )}
             </th>
-            <th>{labels.date}</th><th>{labels.counterparty}</th><th>{labels.vat}</th>
+            <th>{labels.date}</th><th>{labels.counterparty}</th>
             <th className="num">{labels.moneyIn}</th><th className="num">{labels.moneyOut}</th>
             {accounts ? (
               <><th>{labels.kind}</th><th>{labels.account}</th><th>{labels.invoices}</th></>
@@ -145,8 +147,7 @@ export function Rows({ rows, labels, company, disabled, onTick, onTickAll, onOwn
                 )}
               </td>
               <td className="day">{day(r.date)}</td>
-              <td className="grow">{r.name}</td>
-              <td className="where">{r.tin}</td>
+              <td className="grow" title={r.fullName}>{r.name}{r.tin && <span className="where"> · {r.tin}</span>}</td>
               <td className="num">{amount(r.in)}</td>
               <td className="num">{amount(r.out)}</td>
               {accounts ? (

@@ -35,7 +35,6 @@ from modern_gl.application.bank.deposit_words import (
 from modern_gl.application.bank.imported import KNOWN, POSTED, ImportRow
 from modern_gl.application.bank.places import BankPlace
 from modern_gl.application.bank.statement import place_balance
-from modern_gl.application.catalog import Catalog
 from modern_gl.application.ledger import Ledger
 from modern_gl.application.queries import document_numbers
 from modern_gl.domain.period_presets import portal_presets
@@ -45,7 +44,7 @@ from modern_gl.infrastructure.etaxes import EtaxesClient, PortalError, TokenExpi
 from modern_gl.infrastructure.etaxes import company_name as firm_name
 from modern_gl.infrastructure.etaxes import company_tin as firm_tin
 from modern_gl.web.bank import types
-from modern_gl.web.bank.places import place_of
+from modern_gl.web.bank.places import account_names, place_of
 from modern_gl.web.bank.rows import rows_json
 from modern_gl.web.shared.periods import presets
 from modern_gl.web.shared.portal import any_firm, forget, kept_token, sign_in, signed_in
@@ -290,11 +289,6 @@ def _kinds(data: Mapping[str, Any]) -> dict[str, str | int]:
     return {str(party): types.said(kind) for party, kind in said.items()}
 
 
-def _names(ledger: Ledger, company_id: int) -> dict[int, str]:
-    cat = Catalog(ledger.conn, company_id)
-    return {account_id: info.name for account_id, info in cat.accounts.items()}
-
-
 def _books(ledger: Ledger, company_id: int, place: BankPlace, today: date) -> int:
     return place_balance(ledger.conn, company_id, place, today.isoformat())
 
@@ -320,7 +314,7 @@ def _answer(  # noqa: PLR0913 what one answer of the page says
             ticked,
             after is None,
             numbers,
-            _names(ledger, company_id),
+            account_names(ledger.conn, company_id),
             types.company_types(ledger, company_id),
         ),
         "balances": text,
