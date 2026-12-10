@@ -44,7 +44,7 @@ def _side_accounts(accounts: dict, payable: bool) -> dict[str, str]:
 
 # Dt − Kt without a number on the accounts of the side, of the counterparty; `vat` — the
 # part of it to or from a deposit. An advance offset carries the number of its e-qaimə, yet
-# its advance side is no turnover of that e-qaimə (`rules.turnover_sides`): it is counted
+# its advance side is no turnover of that e-qaimə (`rules.turnover_sides`, D287): it is counted
 # here, or the advance it used up would pay a second time.
 # The postings are found by their account and then each asked whether its document is in
 # the book (`EXISTS`), not joined to the documents: a file without statistics yet (a year
