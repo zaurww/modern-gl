@@ -32,6 +32,7 @@ from modern_gl.application.queries import document_numbers
 from modern_gl.domain.dates import date_range
 from modern_gl.domain.errors import LedgerError
 from modern_gl.i18n import tr
+from modern_gl.web.bank import new
 from modern_gl.web.bank.places import key_of, place_of
 from modern_gl.web.bank.rows import rows_json
 
@@ -151,6 +152,7 @@ def check(ledger: Ledger, company_id: int, data: Mapping[str, Any]) -> dict[str,
         **answer,
         **_balances(ledger, company_id, files, seen, rows, ticked, written=False),
         "rows": rows_json(rows, ticked, False, {}),
+        "newAccount": new.form(ledger.conn, company_id),  # the own account a line lacks
         "summary": text,
         "notes": [n for n in notes if n],
         "canWrite": any(r.state != KNOWN for r in rows),

@@ -8,7 +8,14 @@ import type { Answer } from "../../shared/api/answer.ts";
 import { Problem } from "../../shared/api/http.ts";
 import { companyPath } from "../../shared/lib/address.ts";
 import { Rows } from "./ImportRows.tsx";
-import { checkFiles, loadFiles, type FilesAnswer, type FilesRequest, type SentFile } from "./api.ts";
+import { NewAccountCard } from "./NewAccount.tsx";
+import { checkFiles, loadFiles, type FileRow, type FilesAnswer, type FilesRequest, type NewAccount, type SentFile } from "./api.ts";
+
+/** The new account a line lacks, as its IBAN says: a currency named — a currency account. */
+function startOf(row: FileRow, byIban: Record<string, string>): Partial<NewAccount> {
+  const currency = row.ownCurrency && row.ownCurrency !== "AZN" ? byIban[row.ownCurrency] ?? "" : "";
+  return { iban: row.ownIban ?? "", kind: row.ownCurrency && row.ownCurrency !== "AZN" ? "currency" : "current", currency };
+}
 
 /** The bytes of a file as base64: JSON is the one way to the server. */
 async function sent(file: File): Promise<SentFile> {
@@ -28,6 +35,7 @@ export function BankFile({ data }: { data: Answer }) {
   const [seen, setSeen] = useState<FilesAnswer | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const [making, setMaking] = useState<FileRow | null>(null); // the line whose own account is made
 
   useEffect(() => {
     if (!request) return;
@@ -98,13 +106,20 @@ export function BankFile({ data }: { data: Answer }) {
           {[...seen.errors].map((text) => <p key={text} className="note tone red">{text}</p>)}
           {seen.notes.map((text) => <p key={text} className="note tone amber">{text}</p>)}
           <p className="note">{seen.summary}</p>
+          {making && seen.newAccount && (
+            <NewAccountCard key={making.ownIban} data={data} form={seen.newAccount}
+              start={startOf(making, seen.newAccount.byIban ?? {})}
+              onCancel={() => setMaking(null)}
+              onMade={() => { setMaking(null); change({}); }} />
+          )}
           {seen.rows.length > 0 && (
             <Rows rows={seen.rows} labels={labels} company={company} disabled={busy}
               onTick={(reference, on) => {
                 const taken = takenOf(seen).filter((r) => r !== reference);
                 change({ take: on ? [...taken, reference] : taken });
               }}
-              onTickAll={(on) => change({ take: on ? seen.rows.filter((r) => r.ticked !== null).map((r) => r.reference) : [] })} />
+              onTickAll={(on) => change({ take: on ? seen.rows.filter((r) => r.ticked !== null).map((r) => r.reference) : [] })}
+              onOwnAccount={seen.newAccount ? setMaking : undefined} />
           )}
           {seen.balances && <p className={seen.differs ? "note tone amber" : "note"}>{seen.balances}</p>}
         </>

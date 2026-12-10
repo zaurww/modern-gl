@@ -23,6 +23,7 @@ export type BankAccount = {
 export type NewAccountForm = {
   kinds: { kind: string; title: string; hint: string }[];
   currencies: { id: number; code: string }[];
+  byIban?: Record<string, string>; // the currency an IBAN names (its code) -> its id
 };
 
 export type BankAccounts = Answer & {
@@ -103,6 +104,8 @@ export type FileRow = {
   out: string;
   becomes: string;
   party: string | null; // whose account may be chosen (`accounts` of the request); null — not now
+  ownIban?: string; // the company's own account the transfer needs, not made yet
+  ownCurrency?: string; // its currency as the IBAN says; "" — not said
   // the ƏDV deposit's line apart (D282): its kind, the kinds of its way, the account by name, e-qaimə
   kind?: string | null; // a nature, or «#12» — the company's own kind (D282)
   nature?: string | null;
@@ -116,6 +119,7 @@ export type FileRow = {
 
 export type FilesAnswer = {
   files: FileAccount[];
+  newAccount?: NewAccountForm; // for the company's own account a line lacks
   errors: string[]; // the files not read
   rows: FileRow[];
   summary: string;

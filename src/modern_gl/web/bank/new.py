@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from modern_gl.application.bank.new_account import (
+    ISO_NUMERIC,
     KIND_HINTS,
     KIND_TITLES,
     KINDS,
@@ -22,8 +23,15 @@ from modern_gl.web.bank.places import key_of
 
 
 def form(conn: Connection, company_id: int) -> dict[str, Any]:
-    """What the form offers: the kinds with their hints, the currencies besides manat."""
+    """What the form offers: the kinds with their hints, the currencies besides manat; the
+    currencies by code — what an IBAN names (`currency_of_iban`) is chosen at once."""
     return {
+        "byIban": {
+            code: str(c.id)
+            for c in list_currencies(conn, company_id)
+            for number, code in ISO_NUMERIC.items()
+            if c.code == code and c.code != "AZN" and c.active
+        },
         "kinds": [
             {"kind": k, "title": tr(KIND_TITLES[k]), "hint": tr(KIND_HINTS[k])} for k in KINDS
         ],

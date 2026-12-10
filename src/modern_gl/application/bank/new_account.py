@@ -38,6 +38,18 @@ KIND_HINTS = {
 }
 
 
+# ISO 4217 numeric codes some banks put in the IBAN after «M» (Kapital Bank:
+# AZ79AIIB400600M944…, 944 — manat, 840 — dollar)
+ISO_NUMERIC = {"944": "AZN", "840": "USD", "978": "EUR", "643": "RUB", "826": "GBP", "949": "TRY"}
+
+
+def currency_of_iban(iban: str) -> str:
+    """The currency an IBAN names, as some banks write it («…M840…» — USD); "" — not
+    said: the user chooses."""
+    text = "".join(iban.split()).upper()
+    return ISO_NUMERIC.get(text[15:18], "") if text[14:15] == "M" else ""
+
+
 def kind_of_iban(kind: str, iban: str) -> str:
     """The Treasury's account of the ƏDV deposits is the ƏDV deposit, whatever was chosen."""
     return VAT_DEPOSIT if "".join(iban.split()).upper()[4:] == VAT_DEPOSITS else kind

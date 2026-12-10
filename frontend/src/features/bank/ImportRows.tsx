@@ -26,6 +26,8 @@ type RowsProps = {
   /** The tick in the heading: all the lines that can be ticked, or none (2026-12-10: one
    * line out of many could be left only by unticking the rest one by one). */
   onTickAll: (on: boolean) => void;
+  /** A line lacks the company's own account (a transfer): its state offers to make it. */
+  onOwnAccount?: (row: FileRow) => void;
   /** Another account for the counterparty: the accounts offered, the one taken. */
   accounts?: {
     load: (q: string, signal: AbortSignal) => Promise<LineAccount[]>;
@@ -36,7 +38,7 @@ type RowsProps = {
 
 const shown = (a: LineAccount) => a.label;
 
-export function Rows({ rows, labels, company, disabled, onTick, onTickAll, accounts }: RowsProps) {
+export function Rows({ rows, labels, company, disabled, onTick, onTickAll, onOwnAccount, accounts }: RowsProps) {
   const tickable = rows.filter((r) => r.ticked !== null);
   const all = tickable.length > 0 && tickable.every((r) => r.ticked);
   const some = tickable.some((r) => r.ticked);
@@ -116,7 +118,16 @@ export function Rows({ rows, labels, company, disabled, onTick, onTickAll, accou
                 </>
               ) : <td>{becomes(r, `${r.reference}-${i}`)}</td>}
               <td className={r.tone && r.tone !== "muted" ? `state tone ${r.tone}` : "state"}>
-                {r.number !== null ? <a className="link" href={companyPath(company, `doc/${r.number}`)}>{r.state}</a> : r.state}
+                {r.number !== null ? <a className="link" href={companyPath(company, `doc/${r.number}`)}>{r.state}</a>
+                  : r.ownIban && onOwnAccount ? (
+                    <>
+                      <button type="button" className="choice" title={labels.makeOwn} disabled={disabled}
+                        onClick={() => onOwnAccount(r)}>{r.state}</button>
+                      {" "}
+                      <button type="button" className="add" title={labels.makeOwn} disabled={disabled}
+                        onClick={() => onOwnAccount(r)}>{labels.makeOwnShort}</button>
+                    </>
+                  ) : r.state}
               </td>
             </tr>
           ))}

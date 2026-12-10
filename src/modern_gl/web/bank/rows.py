@@ -11,8 +11,9 @@ from typing import Any
 from modern_gl.application.bank.file_words import CHOICES, becomes, state
 from modern_gl.application.bank.import_commands import party_key
 from modern_gl.application.bank.imported import DRAFT, KNOWN, POSTED, SKIPPED, ImportRow
+from modern_gl.application.bank.new_account import currency_of_iban
 from modern_gl.application.bank.operation_types import OperationType
-from modern_gl.application.bank.operations import IN
+from modern_gl.application.bank.operations import IN, TRANSFER
 from modern_gl.domain.money import format_minor
 from modern_gl.web.bank.types import OWN, options
 
@@ -61,11 +62,22 @@ def rows_json(
                 "state": state(row, written),
                 "tone": _tone(row, written),
                 "number": numbers.get(row.document_id) if row.document_id else None,
+                # the company's own account a transfer came from (went to), not made yet:
+                # its IBAN — the line offers to make it (2026-12-10)
+                "ownIban": (iban := _missing_own(row) if not written else ""),
+                "ownCurrency": currency_of_iban(iban),  # "" — not said by the IBAN
             }
         )
         if names is not None:
             out[-1].update(_deposit(row, names, own))
     return out
+
+
+def _missing_own(row: ImportRow) -> str:
+    op = row.op
+    if row.state != DRAFT or op.kind != TRANSFER or getattr(op, "target", 0) is not None:
+        return ""
+    return str(getattr(getattr(op, "line", None), "iban", "") or "")
 
 
 def _deposit(

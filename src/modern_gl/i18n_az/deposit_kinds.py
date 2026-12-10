@@ -19,7 +19,6 @@ AZ = {
     "Впишите название вида": "Növün adını yazın",
     "Такой вид уже есть: {name}": "Belə növ artıq var: {name}",
     "+ Новый вид…": "+ Yeni növ…",
-    "Отметить все / снять все": "Hamısını seç / heç birini",
     "Название вида: аренда, капвложения…": "Növün adı: icarə, kapital xərclər…",
     "Счёт вида — пусто: как у группы": "Növün hesabı — boş: qrupun hesabı",
 }

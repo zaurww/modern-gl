@@ -209,3 +209,34 @@ def test_nothing_is_loaded_without_writing(folder, sent):
 
 def test_the_page_is_there_when_writing(site):
     assert get(site, "/api/c/Firm/bank/file")["labels"]["fromFile"] == "Выписка из файла"
+
+
+OTHER_OWN = "AZ35AIIB401600M8407152234102"  # the company's dollar account, not made yet
+
+
+def test_the_own_account_a_line_lacks_is_made_from_the_line(site, tmp_path):
+    """2026-12-10: a transfer from the company's own account the books do not have waits
+    as a draft; the line names the IBAN (dollar by the IBAN: «M840») and the page offers to
+    make the account — made, the same file checked again posts the line."""
+    line = ("2026-08-03", "3006 / 705", f"{OTHER_OWN} / Firm / {OWN_TIN}", "100", "100", "x")
+    path = kapital_file(tmp_path / "own.xlsx", AZN_IBAN, "AZN", "5000", [line])
+    files = [{"name": "own.xlsx", "data": base64.b64encode(path.read_bytes()).decode()}]
+    status, seen = post(site, "bank/file/check", {"files": files})
+    assert status == 200, seen
+    [row] = seen["rows"]
+    assert (row["ownIban"], row["ownCurrency"]) == (OTHER_OWN, "USD")
+    assert {k["kind"] for k in seen["newAccount"]["kinds"]} >= {"current", "currency"}
+    body = {"kind": "current", "iban": OTHER_OWN, "currency": "", "name": "", "digits": ""}
+    status, made = post(site, "bank/new", body)
+    assert status == 200, made
+    status, again = post(site, "bank/file/check", {"files": files})
+    [row] = again["rows"]
+    assert (row["state"], row["ownIban"]) == ("новая — будет проведена", "")
+
+
+def test_the_currency_an_iban_names():
+    from modern_gl.application.bank.new_account import currency_of_iban
+
+    assert currency_of_iban("AZ79AIIB400600M9447152225102") == "AZN"
+    assert currency_of_iban("AZ35 AIIB 4016 00M8 4071 5223 4102") == "USD"
+    assert currency_of_iban("AZ99AIIB40040000000000000099") == ""  # not said

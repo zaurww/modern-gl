@@ -1,19 +1,27 @@
 /** «Новый счёт» (D78): the kind (manat, currency, ƏDV deposit, card), the IBAN — it names the
  * bank and the name (the ƏDV deposit is named by itself, no field); the GL account is never
- * asked: it follows the kind on the server. Made, the account's statements open. */
+ * asked: it follows the kind on the server. Made, the account's statements open — or, from a
+ * statement's line that lacks it (`start`, `onMade`), the line is checked again. */
 import { useState } from "react";
 import { Problem } from "../../shared/api/http.ts";
 import { companyPath } from "../../shared/lib/address.ts";
-import { addAccount, type BankAccounts, type NewAccount, type NewAccountForm } from "./api.ts";
+import type { Answer } from "../../shared/api/answer.ts";
+import { addAccount, type NewAccount, type NewAccountForm } from "./api.ts";
 
 const DEPOSIT = "vat_deposit";
 const FOREIGN = ["currency", "card"];
 
-type Props = { data: BankAccounts; form: NewAccountForm; onCancel?: () => void };
+type Props = {
+  data: Pick<Answer, "labels" | "company">;
+  form: NewAccountForm;
+  start?: Partial<NewAccount>;
+  onMade?: (key: string) => void;
+  onCancel?: () => void;
+};
 
-export function NewAccountCard({ data, form, onCancel }: Props) {
+export function NewAccountCard({ data, form, start, onMade, onCancel }: Props) {
   const { labels, company } = data;
-  const [value, setValue] = useState<NewAccount>({ kind: form.kinds[0].kind, iban: "", currency: "", name: "", digits: "" });
+  const [value, setValue] = useState<NewAccount>({ kind: form.kinds[0].kind, iban: "", currency: "", name: "", digits: "", ...start });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const set = (part: Partial<NewAccount>) => { setValue({ ...value, ...part }); setProblem(""); };
@@ -23,7 +31,8 @@ export function NewAccountCard({ data, form, onCancel }: Props) {
     setBusy(true);
     try {
       const made = await addAccount(company, value);
-      location.href = companyPath(company, `bank/${made.key}`);
+      if (onMade) onMade(made.key);
+      else location.href = companyPath(company, `bank/${made.key}`);
     } catch (e) {
       setProblem(e instanceof Problem ? e.message : String(e));
       setBusy(false);
