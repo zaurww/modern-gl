@@ -28,6 +28,7 @@ from modern_gl.domain.money import format_minor, to_minor
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
 from modern_gl.web.bank.places import place_of
+from modern_gl.web.shared.cells import account_group
 
 LIMIT = 50
 
@@ -53,7 +54,8 @@ def _account(cat: Catalog, a: EntryAccount) -> dict[str, Any]:
         "id": account_id if bank is None else -bank,
         "account": account_id,
         "bank": bank,
-        "label": a.label,
+        "label": info.name if bank is None else a.label,  # D275: by name, not number
+        "group": account_group(cat, info) if bank is None else "",
         "analytics": None
         if kind is None
         else {

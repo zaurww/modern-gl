@@ -45,7 +45,7 @@ def save(site, body):
 
 def account(site, code):
     found = get(site, f"/api/c/Alfa/choices?what=account&q={code}")["items"]
-    return next(a for a in found if a["short"] == code)
+    return next(a for a in found if a["code"] == code)
 
 
 def supplier_b(site):

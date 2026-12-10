@@ -9,7 +9,8 @@ export type Position = { pos: number; kind: number; name: string; owner: number 
 /** An account as the server gives it: its subconto, its currency mode (0 manat, 1 only in
  * a currency, 2 either) and whether it counts how many. */
 export type AccountChoice = Choice & {
-  short: string;
+  short: string; // the name: an account is shown by name, not number (D275)
+  group?: string; // the group it is in, said in grey
   subconto: Position[];
   currency: number;
   counted: boolean;

@@ -69,7 +69,7 @@ def test_the_browser_gets_the_lines_as_the_form_keeps_them(site):
     assert reply.status == 200
     answer = json.loads(reply.body)
     [line] = answer["lines"]
-    assert line["debit"]["account"]["short"] == "531"
+    assert line["debit"]["account"]["code"] == "531"
     assert line["debit"]["subconto"][0]["label"] == "Поставщик B"
-    assert (line["credit"]["account"]["short"], line["amount"]) == ("221", "300")
+    assert (line["credit"]["account"]["code"], line["amount"]) == ("221", "300")
     assert answer["errors"] == []

@@ -12,13 +12,22 @@ LIMIT = 50  # a list shows the first matches; typing narrows it
 POSITIONS = 3
 
 
+def account_group(cat: Catalog, account: AccountInfo) -> str:
+    """The group an account is in, said in grey beside its name: two «Digər» apart."""
+    parent = cat.accounts.get(account.parent_id) if account.parent_id is not None else None
+    return parent.name if parent else ""
+
+
 def account_info(cat: Catalog, account: AccountInfo) -> dict[str, Any]:
-    """An account as a cell shows it: its subconto positions, the owner of each (the
-    counterparty whose contracts a contract cell lists)."""
+    """An account as a cell shows it — by its name, never its number (D275: charts number
+    differently; the number still finds it); its subconto positions, the owner of each
+    (the counterparty whose contracts a contract cell lists)."""
     return {
         "id": account.id,
-        "label": account.label,
-        "short": account.short,
+        "label": account.name,
+        "short": account.name,
+        "code": account.code,  # not shown: for the reports and the tests
+        "group": account_group(cat, account),
         "currency": account.currency,  # domain.currency: 0 manat, 1 only in currency, 2 either
         "counted": account.id in cat.counted,  # it may say how many (D199)
         "invoice": cat.takes_invoice(account.id),  # its lines may name an e-qaimə (D38)
