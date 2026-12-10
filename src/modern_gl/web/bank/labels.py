@@ -73,4 +73,22 @@ def labels() -> dict[str, str]:
         "nameHint": tr("Пусто — по банку из IBAN и валюте"),
         "cardDigits": tr("Последние 4 цифры карты"),
         "add": tr("Добавить"),
+        **split_labels(),
+    }
+
+
+def split_labels() -> dict[str, str]:
+    """The words of a line split into parts (D283)."""
+    return {
+        "split": tr("Разделить"),
+        "splitTitle": tr("Разделить строку банка на части"),
+        "splitLeft": tr("Осталось разнести {x}", x="{x}"),
+        "splitOver": tr("Лишнее {x}", x="{x}"),
+        "splitFits": tr("Сходится с суммой банка"),
+        "splitHint": tr("Уменьшите сумму — остаток перейдёт в новую часть"),
+        "addPart": tr("+ Ещё часть"),
+        "removePart": tr("Убрать часть"),
+        "partMemo": tr("Что оплачено"),
+        "sum": tr("Сумма"),
+        "save": tr("Сохранить"),
     }

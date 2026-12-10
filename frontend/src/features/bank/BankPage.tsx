@@ -73,7 +73,7 @@ export function BankPage({ company, rest }: { company: string; rest: string[] })
         {(d, reload) => (
           <>
             {d.opening && <OpeningOffer company={company} account={d.account.key} offer={d.opening} reload={reload} />}
-            <StatementTable data={d} />
+            <StatementTable data={d} reload={reload} />
             {d.entry && <TypedLine data={d} reload={reload} />}
           </>
         )}

@@ -19,7 +19,7 @@ from modern_gl.application.catalog import Catalog
 from modern_gl.application.queries import company_name, company_tax_id
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
-from modern_gl.web.bank import file, line, new, opening, portal, types
+from modern_gl.web.bank import file, line, new, opening, portal, split, types
 from modern_gl.web.bank.places import key_of, place_of
 from modern_gl.web.sections import Answer, Asked, Sent
 from modern_gl.web.shared.money import plain
@@ -203,6 +203,21 @@ def line_post(sent: Sent) -> Answer:
     """A statement's line typed, posted (D270)."""
     with sent.ledger() as (ledger, company_id):
         return line.post_line(ledger, company_id, sent.params["key"], sent.data)
+
+
+def line_parts(asked: Asked) -> Answer:
+    """The parts of the statement's line №`number` (`split.parts`)."""
+    view = asked.view
+    number = asked.query.get("number", "")
+    if not number.isdecimal():
+        raise ValueError(tr("Неверный запрос списка"))
+    return split.parts(view.conn, view.company_id, asked.params["key"], int(number))
+
+
+def line_split(sent: Sent) -> Answer:
+    """The statement's line split into parts (`split.split`)."""
+    with sent.ledger() as (ledger, company_id):
+        return split.split(ledger, company_id, sent.params["key"], sent.data)
 
 
 def _dates(view: View) -> tuple[str, str]:

@@ -173,6 +173,18 @@ table.sheet tfoot tr.total td{border-top:1px solid var(--text)}
 .bankline table.sheet{background:var(--field);border-radius:8px}
 .bankline td.memo{width:28%}
 .bankline td.day input{min-width:130px}
+th.act,td.act{width:1%;white-space:nowrap;text-align:right}
+td.act button.add{visibility:hidden}
+tr:hover>td.act button.add,td.act button.add:focus{visibility:visible}
+tr.open>td{padding:4px 0 12px;background:none}
+.split{background:var(--field);border-radius:10px;padding:12px 14px}
+.split .split-head{margin:0 0 8px}
+.split table.sheet{background:var(--canvas);border-radius:8px}
+.split .split-foot{margin:10px 0 0;gap:16px}
+.split .note{margin-top:6px}
+button.remove{font:inherit;border:0;background:none;color:var(--secondary);cursor:pointer;
+padding:4px 8px}
+button.remove:hover{color:var(--red)}
 ul.choices{position:absolute;z-index:10;left:0;top:100%;min-width:260px;max-height:280px;
   overflow:auto;margin:2px 0 0;padding:4px;list-style:none;background:var(--canvas);
   border:1px solid var(--pages-border);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12)}

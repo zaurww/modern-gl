@@ -20,6 +20,7 @@ from modern_gl.application.bank.entry_line import (
 )
 from modern_gl.application.bank.operations import IN, OUT
 from modern_gl.application.bank.places import BankPlace
+from modern_gl.application.bank.split import document_of
 from modern_gl.application.catalog import Catalog, search
 from modern_gl.application.invoices import OpenInvoice
 from modern_gl.application.invoices.free_money import unpaid_invoices
@@ -43,7 +44,7 @@ def entry_frame(cat: Catalog) -> dict[str, Any]:
     return {"counterpartyKind": kind, "counterpartyName": cat.kinds.get(kind or 0, "")}
 
 
-def _account(cat: Catalog, a: EntryAccount) -> dict[str, Any]:
+def account_item(cat: Catalog, a: EntryAccount) -> dict[str, Any]:
     """An account of the line and what it brings: the analytics cell, e-qaimə, the way
     money usually goes. `id` — the account, or minus the bank of a transfer."""
     account_id, bank = a.key
@@ -76,7 +77,7 @@ def accounts(cat: Catalog, place: BankPlace, text: str) -> list[dict[str, Any]]:
     found = [by_label[label] for label in search(list(by_label), text)]
     plain = [a for a in found if a.key[1] is None][:LIMIT]
     banks = [a for a in found if a.key[1] is not None]
-    return [_account(cat, a) for a in plain + banks]
+    return [account_item(cat, a) for a in plain + banks]
 
 
 def last_time(cat: Catalog, place: BankPlace, counterparty_id: int) -> dict[str, Any] | None:
@@ -86,7 +87,7 @@ def last_time(cat: Catalog, place: BankPlace, counterparty_id: int) -> dict[str,
         return None
     account_id, subconto = found
     account = next(a for a in entry_accounts(cat, place) if a.key == (account_id, None))
-    shown = _account(cat, account)
+    shown = account_item(cat, account)
     analytics = line_positions(cat, cat.accounts[account_id])[0]
     value = subconto[analytics] if analytics is not None and analytics < len(subconto) else None
     known = cat.value(value) if value is not None else None
@@ -97,9 +98,15 @@ def last_time(cat: Catalog, place: BankPlace, counterparty_id: int) -> dict[str,
 
 
 def invoices(
-    cat: Catalog, counterparty_id: int, account_id: int, day: str, text: str
+    cat: Catalog,
+    counterparty_id: int,
+    account_id: int,
+    day: str,
+    text: str,
+    without: int | None = None,
 ) -> list[dict[str, Any]]:
-    """The counterparty's unpaid e-qaimə on the day: owed to it, or by it."""
+    """The counterparty's unpaid e-qaimə on the day: owed to it, or by it. `without` — the
+    document being split: its own money without a number does not pay them."""
     return [
         {
             "id": n,
@@ -107,24 +114,24 @@ def invoices(
             "date": i.doc_date,
             "amount": format_minor(i.amount).replace(" ", ""),
         }
-        for n, i in enumerate(_unpaid(cat, counterparty_id, account_id, day))
+        for n, i in enumerate(_unpaid(cat, counterparty_id, account_id, day, without))
         if text.strip().lower() in i.invoice.lower()
     ][:LIMIT]
 
 
 def _unpaid(
-    cat: Catalog, counterparty_id: int | None, account_id: int, day: str
+    cat: Catalog, counterparty_id: int | None, account_id: int, day: str, without: int | None = None
 ) -> list[OpenInvoice]:
     info = cat.accounts.get(account_id)
     if counterparty_id is None or info is None or not cat.takes_invoice(account_id):
         return []
     payable = guessed_direction(info) == OUT
     return unpaid_invoices(
-        cat.conn, cat.company_id, counterparty_id, payable, date.fromisoformat(day)
+        cat.conn, cat.company_id, counterparty_id, payable, date.fromisoformat(day), without=without
     )
 
 
-def _id(value: object) -> int | None:
+def form_id(value: object) -> int | None:
     if value is None or value == "":
         return None
     if type(value) is not int:
@@ -154,15 +161,15 @@ def post_line(ledger: Ledger, company_id: int, key: str, data: Mapping[str, Any]
         raise ValueError(tr("Неверная дата")) from e
     if start and end and not start <= day <= end:
         raise ValueError(tr("Дата — в пределах выписки"))
-    account = _id(data.get("account"))
-    counterparty = _id(data.get("counterparty"))
+    account = form_id(data.get("account"))
+    counterparty = form_id(data.get("counterparty"))
     amount, direction = _amount(data)
     typed = str(data.get("invoice") or "").strip()
     line = TypedLine(
         day=day,
         counterparty_id=counterparty,
-        account=None if account is None else (account, _id(data.get("bank"))),
-        analytics=_id(data.get("analytics")),
+        account=None if account is None else (account, form_id(data.get("bank"))),
+        analytics=form_id(data.get("analytics")),
         invoice=typed,
         invoices=(),
         amount=amount,
@@ -182,7 +189,7 @@ def lists(
     `…/invoices?counterparty=&account=&date=&q=`."""
     place = place_of(conn, company_id, key)
     cat = Catalog(conn, company_id)
-    numbers = {k: query.get(k, "") for k in ("counterparty", "account")}
+    numbers = {k: query.get(k, "") for k in ("counterparty", "account", "number")}
     if not all(v.isdecimal() for v in numbers.values() if v):
         raise ValueError(tr("Неверный запрос списка"))
     counterparty = int(numbers["counterparty"]) if numbers["counterparty"] else None
@@ -196,6 +203,9 @@ def lists(
             date.fromisoformat(day)
         except ValueError as e:
             raise ValueError(tr("Неверный запрос списка")) from e
-        found = invoices(cat, counterparty, int(numbers["account"]), day, query.get("q", ""))
+        number = int(numbers["number"]) if numbers["number"] else None
+        without = None if number is None else document_of(conn, company_id, number)
+        account = int(numbers["account"])
+        found = invoices(cat, counterparty, account, day, query.get("q", ""), without)
         return {"items": found}
     raise ValueError(tr("Неверный запрос списка"))

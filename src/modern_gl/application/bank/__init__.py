@@ -76,6 +76,7 @@ from modern_gl.application.bank.places import (
     transfer_targets,
 )
 from modern_gl.application.bank.removal_commands import Removed
+from modern_gl.application.bank.split import BankSplitCommands, Part, operation_of, part_line
 from modern_gl.application.bank.statement import (
     Statement,
     StatementLine,
@@ -97,6 +98,7 @@ from modern_gl.application.bank.wrong_account_commands import (
 
 
 class BankModule(
+    BankSplitCommands,
     CustomsPaymentCommands,
     BankOperationTypeCommands,
     BankFileCommands,
@@ -145,10 +147,12 @@ __all__ = [
     "BankOperation",
     "BankOperationInput",
     "BankPlace",
+    "BankSplitCommands",
     "BankStatement",
     "BulkPosted",
     "CustomsPayment",
     "NotThisAccount",
+    "Part",
     "PeriodRemoved",
     "Removed",
     "Statement",
@@ -167,6 +171,8 @@ __all__ = [
     "load_bank_operation",
     "load_bank_operations",
     "next_to_check",
+    "operation_of",
+    "part_line",
     "payment_lines",
     "place_balance",
     "split_by_deposit",

@@ -1,10 +1,11 @@
 /** A statement (D78): its lines with the running balance, the balance at its start and
  * end, and what the bank says. A line opens its document. */
-import { useEffect } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { amount } from "../../shared/lib/amount.ts";
 import { companyPath } from "../../shared/lib/address.ts";
 import type { OneStatement, StatementLine } from "./api.ts";
 import { day } from "../../shared/lib/day.ts";
+import { Split } from "./Split.tsx";
 
 const kind = (x: StatementLine) => (x.number === null || x.balance === null ? "draft" : x.checked ? "" : "new");
 
@@ -31,9 +32,13 @@ export function Neighbours({ data }: { data: OneStatement }) {
   );
 }
 
-export function StatementTable({ data }: { data: OneStatement }) {
+/** A line can be split into parts (D283): «Разделить» shows on the line the
+ * mouse is over, the parts open under it. */
+export function StatementTable({ data, reload }: { data: OneStatement; reload: () => void }) {
   const { labels, company, statement: s } = data;
   const many = s.from !== s.to; // a period: each line says its day
+  const [splitting, setSplitting] = useState<number | null>(null);
+  const width = (many ? 7 : 6) + (data.writable ? 1 : 0);
   return (
     <>
       <div className="wrap">
@@ -44,12 +49,14 @@ export function StatementTable({ data }: { data: OneStatement }) {
               <th>{labels.number}</th><th>{labels.counterparty}</th><th>{labels.purpose}</th>
               <th className="num">{labels.moneyIn}</th><th className="num">{labels.moneyOut}</th>
               <th className="num">{labels.remainder}</th>
+              {data.writable && <th className="act" />}
             </tr>
           </thead>
           <tbody>
-            <tr className="total"><td colSpan={many ? 6 : 5}>{labels.atStart}</td><td className="num">{amount(s.opening)}</td></tr>
+            <tr className="total"><td colSpan={many ? 6 : 5}>{labels.atStart}</td><td className="num">{amount(s.opening)}</td>{data.writable && <td />}</tr>
             {s.lines.map((x, i) => (
-              <tr key={`${x.number}-${i}`} className={kind(x)}>
+              <Fragment key={`${x.number}-${i}`}>
+              <tr className={kind(x)}>
                 {many && <td className="day">{day(x.date)}</td>}
                 <td>{x.number !== null && <a className="link" href={companyPath(company, `doc/${x.number}`)}>{x.number}</a>}</td>
                 <td>{x.counterparty}</td>
@@ -57,9 +64,25 @@ export function StatementTable({ data }: { data: OneStatement }) {
                 <td className="num">{amount(x.in)}</td>
                 <td className="num">{amount(x.out)}</td>
                 <td className="num">{x.balance === null ? "" : amount(x.balance)}</td>
+                {data.writable && (
+                  <td className="act">
+                    {x.number !== null && splitting !== x.number && (
+                      <button type="button" className="add" onClick={() => setSplitting(x.number)}>{labels.split}</button>
+                    )}
+                  </td>
+                )}
               </tr>
+              {splitting !== null && splitting === x.number && (
+                <tr className="open">
+                  <td colSpan={width}>
+                    <Split data={data} number={x.number} onClose={() => setSplitting(null)}
+                      onSaved={() => { setSplitting(null); reload(); }} />
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             ))}
-            <tr className="total"><td colSpan={many ? 6 : 5}>{labels.atEnd}</td><td className="num">{amount(s.closing)}</td></tr>
+            <tr className="total"><td colSpan={many ? 6 : 5}>{labels.atEnd}</td><td className="num">{amount(s.closing)}</td>{data.writable && <td />}</tr>
           </tbody>
         </table>
       </div>

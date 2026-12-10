@@ -1,0 +1,137 @@
+"""One line of the bank split into parts (D283): 1000 came, 600 pays one
+e-qaimə, 400 another — or the debt and an advance, or two things of one payment. The bank's
+amount, day and reference stay; the parts must come to the amount to the kopeck. Each part
+is a line of the same operation: its account (and the bank of a transfer), its analytics,
+its e-qaimə, its amount and what it pays."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass, fields, replace
+
+from modern_gl.application.bank.commands import BankCommands
+from modern_gl.application.bank.entry_line import Key, line_positions, only_contract
+from modern_gl.application.bank.operations import BankLine, BankOperationInput, load_bank_operation
+from modern_gl.application.catalog import Catalog
+from modern_gl.application.common import with_reason
+from modern_gl.domain.errors import NotFoundError, ValidationError
+from modern_gl.domain.money import format_minor
+from modern_gl.i18n import tr
+from modern_gl.infrastructure.db import Connection, transaction
+
+
+@dataclass(frozen=True)
+class Part:
+    """A part as typed: the account (and the bank of a transfer), the analytics, the
+    e-qaimə, the amount, what it pays (empty — the operation's purpose)."""
+
+    account: Key | None
+    analytics: int | None
+    invoice: str
+    amount: int
+    memo: str = ""
+
+
+def operation_of(conn: Connection, company_id: int, number: int) -> int:
+    """The bank operation of the document №`number`; NotFoundError — not the bank's."""
+    row = conn.execute(
+        "SELECT o.id FROM bank_operations o JOIN documents d "
+        "ON d.company_id = o.company_id AND d.id = o.document_id "
+        "WHERE o.company_id = ? AND d.number = ?",
+        (company_id, number),
+    ).fetchone()
+    if row is None:
+        raise NotFoundError(tr("№{n} — не операция банка", n=number))
+    return int(row[0])
+
+
+def document_of(conn: Connection, company_id: int, number: int) -> int | None:
+    """The id of the document №`number`; None — none."""
+    row = conn.execute(
+        "SELECT id FROM documents WHERE company_id = ? AND number = ?", (company_id, number)
+    ).fetchone()
+    return None if row is None else int(row[0])
+
+
+def part_line(cat: Catalog, part: Part, counterparty_id: int | None, n: int) -> BankLine:
+    """The part as a line of the operation; ValidationError — what to fix in part `n`."""
+    info = cat.accounts.get(part.account[0]) if part.account else None
+    if info is None or part.account is None:
+        raise ValidationError(tr("Часть {n}: выберите счёт", n=n))
+    if part.amount <= 0:
+        raise ValidationError(tr("Часть {n}: сумма должна быть больше нуля", n=n))
+    values: list[int | None] = [None, None, None]
+    bank = part.account[1]
+    if bank is not None:
+        codes = cat.kind_codes
+        at = next(i for i, k in enumerate(info.sc_kinds) if codes.get(k or 0) == "bank_account")
+        values[at] = bank
+    else:
+        analytics, contract = line_positions(cat, info)
+        if analytics is not None:
+            if part.analytics is None and analytics not in info.sc_optional:
+                kind = cat.kinds.get(info.sc_kinds[analytics] or 0, "")
+                raise ValidationError(tr("Часть {n}: не заполнено «{kind}»", n=n, kind=kind))
+            values[analytics] = part.analytics
+        if contract is not None:
+            values[contract] = only_contract(cat, info, counterparty_id)
+    invoice = part.invoice.strip() if cat.takes_invoice(info.id) else ""
+    return BankLine(
+        account_id=info.id,
+        amount=part.amount,
+        subconto=tuple(values),
+        invoice=invoice,
+        memo=part.memo.strip(),
+    )
+
+
+class BankSplitCommands(BankCommands):
+    def split_bank_operation(
+        self, company_id: int, operation_id: int, parts: Sequence[Part], reason: str = ""
+    ) -> None:
+        """The operation's lines become the parts; the total stays the bank's. A posted
+        operation is posted again in place (D32), a draft stays a draft; the journal of
+        actions keeps the lines before and after."""
+        if not parts:
+            raise ValidationError(tr("Нет ни одной части"))
+        with transaction(self.conn):
+            op = load_bank_operation(self.conn, company_id, operation_id)
+            cat = Catalog(self.conn, company_id)
+            lines = tuple(
+                part_line(cat, p, op.counterparty_id, n) for n, p in enumerate(parts, start=1)
+            )
+            total = sum(x.amount for x in lines)
+            fact = op.bank_amount if op.bank_amount is not None else op.total
+            if total != fact:
+                raise ValidationError(
+                    tr(
+                        "части дают {parts}, а сумма строки — {bank}: разница {diff}",
+                        parts=format_minor(total),
+                        bank=format_minor(fact),
+                        diff=format_minor(abs(fact - total)),
+                    )
+                )
+            data = BankOperationInput(
+                **{f.name: getattr(op, f.name) for f in fields(BankOperationInput)}
+            )
+            posted = op.status == "posted"
+            self.save_bank_operation(
+                company_id,
+                replace(data, lines=lines),
+                operation_id,
+                post=posted,
+                checked=True if posted else None,
+            )
+            before = [_shown(x) for x in op.lines]
+            details = with_reason({"split": [before, [_shown(x) for x in lines]]}, reason)
+            self._audit(company_id, "bank_operation", operation_id, "update", details)
+
+
+def _shown(line: BankLine) -> dict[str, object]:
+    return {
+        "account_id": line.account_id,
+        "subconto": list(line.subconto),
+        "invoice": line.invoice,
+        "amount": line.amount,
+        "memo": line.memo,
+    }
