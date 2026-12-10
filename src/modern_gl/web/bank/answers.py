@@ -175,7 +175,7 @@ def statement_page(asked: Asked) -> Answer:
     if view.writable:
         shown["entry"] = line.entry_frame(Catalog(view.conn, view.company_id))
         place = place_of(view.conn, view.company_id, asked.params["key"])
-        shown["marked"] = marked.frame(place)
+        shown["marked"] = marked.frame(view.conn, view.company_id, place)
     shown["opening"] = _opening(view, asked.params["key"])
     return shown
 

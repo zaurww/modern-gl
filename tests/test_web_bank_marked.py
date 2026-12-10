@@ -251,3 +251,81 @@ def test_a_deleted_line_is_a_duplicate_or_not(site, firm):
     assert removed()["duplicate"] is False
     assert save(site, firm, "removed", {**body, "action": "duplicate"})[0] == 200
     assert removed()["duplicate"] is True
+
+
+# ---- the rest of «Отмечено»: posting, moving, another account, «not this account» -------
+
+
+def paşa_closing(site, firm):
+    answer = get(site, f"/api/c/Firm/bank/{firm[1]['other']}/statement?{MARCH}")
+    return answer["statement"]["closing"]
+
+
+def test_the_marked_drafts_posted_and_back(site, firm):
+    status, done = save(site, firm, "marked", {"action": "post", "numbers": [A, B]})
+    assert (status, done["message"]) == (200, "Проведено: 1")  # A is posted already
+    assert closing(site, firm) == "6700.00"  # 7 000.00 − B 300.00
+    assert save(site, firm, "undo", {"token": done["undo"]})[1] == {
+        "message": "Возвращено в черновики: 1"
+    }
+    assert (lines(site, firm)[B]["status"], closing(site, firm)) == ("draft", "7000.00")
+    # nothing to post among the marked: said, nothing done
+    status, said = save(site, firm, "marked", {"action": "post", "numbers": [A]})
+    assert (status, said["error"]) == (400, "Отметьте черновики банковских операций галочкой")
+
+
+def test_the_marked_posted_go_back_to_drafts(site, firm):
+    status, done = save(site, firm, "marked", {"action": "unpost", "numbers": [A, B]})
+    assert (status, done["message"]) == (200, "Возвращено в черновики: 1")
+    assert (lines(site, firm)[A]["status"], closing(site, firm)) == ("draft", "8500.00")
+    assert save(site, firm, "undo", {"token": done["undo"]})[1] == {"message": "Проведено: 1"}
+    assert (lines(site, firm)[A]["status"], closing(site, firm)) == ("posted", "7000.00")
+
+
+def test_the_marked_moved_to_another_account(site, firm):
+    other = firm[1]["other"]
+    offered = statement(site, firm)["marked"]["targets"]
+    assert offered == [{"key": other, "title": "Paşa AZN"}]
+    body = {"action": "move", "numbers": [C], "value": other}
+    assert save(site, firm, "marked", body) == (200, {"message": "Перенесено на Paşa AZN: 1"})
+    # 10 000.00 − A 1 500.00 here; C's 1 500.00 left Paşa, which had nothing
+    assert (closing(site, firm), paşa_closing(site, firm)) == ("8500.00", "-1500.00")
+    assert save(site, firm, "marked", {**body, "numbers": [A], "value": "999"})[0] == 404
+
+
+def test_another_account_on_the_marked_lines(site, firm):
+    key, ids = firm[1]["kapital"], firm[1]
+    used = get(site, f"/api/c/Firm/bank/{key}/directories?numbers={C}")["accounts"]
+    assert [a["label"] for a in used] == ["Общехозяйственные расходы"]  # by name (D276)
+    items = get(site, f"/api/c/Firm/bank/{key}/accounts?q=Расходы на продажу")["items"]
+    sales = next(a["id"] for a in items if a["label"] == "Расходы на продажу")
+    body = {"action": "account", "numbers": [C], "value": [used[0]["id"], sales]}
+    assert save(site, firm, "marked", body) == (200, {"message": "Счёт сменён у операций: 1"})
+    card = "/api/c/Firm/card?account={}&from=2026-03-01&to=2026-03-31&subconto=[{}]"
+    # 44 «Прочие»: C's 1 500.00 — the expense item went with the line; 26 has nothing
+    assert get(site, card.format("44", ids["misc"]))["card"]["closing_balance"] == "1500.00"
+    assert get(site, card.format("26", ids["misc"]))["card"]["closing_balance"] == "0.00"
+    assert save(site, firm, "marked", {**body, "value": [1]})[0] == 400
+
+
+def test_not_this_account_takes_the_banks_lines_with_no_trace(site, firm):
+    # a line typed by hand keeps them all
+    assert save(site, firm, "marked", {"action": "not-this", "numbers": [A, C]})[0] == 400
+    assert closing(site, firm) == "7000.00"
+    status, done = save(site, firm, "marked", {"action": "not-this", "numbers": [A]})
+    assert (status, done["message"]) == (200, "Убрано строк банка: 1")
+    left = statement(site, firm)["statement"]
+    assert [x["number"] for x in left["lines"]] == [1, B, C]  # not even crossed out
+    assert left["closing"] == "8500.00"
+    assert save(site, firm, "undo", {"token": done["undo"]})[1] == {
+        "message": "Возвращено операций: 1"
+    }
+    assert closing(site, firm) == "7000.00"
+    # a crossed-out line goes the same way
+    save(site, firm, "marked", {"action": "remove", "numbers": [B]})
+    removal = next(
+        x["removal"] for x in statement(site, firm)["statement"]["lines"] if x["removal"]
+    )
+    body = {"action": "not-this", "numbers": [], "removals": [removal]}
+    assert save(site, firm, "marked", body)[0] == 200
+    assert all(x["removal"] is None for x in statement(site, firm)["statement"]["lines"])

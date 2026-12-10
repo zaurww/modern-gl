@@ -6,6 +6,7 @@ the account, the directories of their lines' accounts."""
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterable, Sequence
 
 from modern_gl.application.bank.operations import (
@@ -109,3 +110,12 @@ def value_directories(
                 if kind is not None and cat.kind_codes.get(kind) not in _OWN_ACTIONS:
                     kinds[kind] = None
     return list(kinds), next(iter(parties)) if len(parties) == 1 else None
+
+
+def line_accounts(operations: Iterable[BankOperation]) -> list[int]:
+    """The accounts the marked operations' lines are on, the most used first («Сменить
+    счёт у отмеченных»)."""
+    used = Counter(
+        line.account_id for op in operations for line in op.lines if line.account_id is not None
+    )
+    return [account_id for account_id, _n in used.most_common()]
