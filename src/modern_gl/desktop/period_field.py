@@ -20,9 +20,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from modern_gl.desktop.period_window import PeriodWindow, Preset, portal_presets
+from modern_gl.desktop.period_window import PeriodWindow
 from modern_gl.desktop.widgets import icon_button
 from modern_gl.domain.period_input import Period, describe, parse_period, shift
+from modern_gl.domain.period_presets import Preset, portal_presets
 from modern_gl.domain.periods import MONTH, span_period, up_to
 from modern_gl.i18n import tr
 

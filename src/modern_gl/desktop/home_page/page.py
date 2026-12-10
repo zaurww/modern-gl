@@ -176,7 +176,7 @@ class HomePage(PageWidget):
             figure = format_minor(m.balance)
             if m.currency_balance is not None:
                 figure = f"{m.currency} {format_minor(m.currency_balance)}"
-            line = Line(m.name, m.account_code, figure, "negative" if m.balance < 0 else "")
+            line = Line(m.name, "", figure, "negative" if m.balance < 0 else "")
             section.add(line).opens(lambda: self.open_place.emit(("bank",)))
         if not rows:
             section.empty(tr("Нет движения денег"))

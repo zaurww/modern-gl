@@ -8,7 +8,6 @@ export type Tone = "green" | "amber" | "red" | null;
 export type BankAccount = {
   key: string; // "21-41": the GL account and the element of the bank account directory
   title: string;
-  code: string;
   currency: string; // "" — manat
   balance: string;
   last: string | null;
@@ -37,7 +36,7 @@ export type NewAccount = { kind: string; iban: string; currency: string; name: s
 export const addAccount = (company: string, body: NewAccount) =>
   post<{ key: string }>(company, "bank/new", body);
 
-export type Place = { key: string; title: string; code: string; currency: string; cash: boolean; deposit: boolean };
+export type Place = { key: string; title: string; currency: string; cash: boolean; deposit: boolean };
 
 export type BankStatement = {
   from: string;

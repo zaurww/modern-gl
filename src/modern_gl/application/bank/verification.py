@@ -84,7 +84,7 @@ def _differs(place: BankPlace, st: BankStatement) -> str:
 
 
 def _name(place: BankPlace) -> str:
-    return f"{place.name} ({place.account_code})"
+    return place.name
 
 
 def _amount(place: BankPlace, minor: int) -> str:

@@ -82,10 +82,10 @@ def test_the_accounts_by_group_with_their_balance(site):
     answer = accounts(site)
     assert [g["name"] for g in answer["groups"]] == ["Расчётные счета", "Валютные счета"]
     azn = kapital(site)
-    assert (azn["code"], azn["currency"], azn["balance"]) == ("51", "", "8950.00")
+    assert "code" not in azn and (azn["currency"], azn["balance"]) == ("", "8950.00")
     assert (azn["last"], azn["unchecked"], azn["differences"]) == ("2026-03-09", 2, 1)
     usd = kapital(site, "Kapital USD")
-    assert (usd["code"], usd["currency"], usd["balance"]) == ("52", "USD", "0.00")
+    assert (usd["currency"], usd["balance"]) == ("USD", "0.00")
 
 
 def test_the_statements_of_an_account_newest_first(site):
@@ -129,3 +129,20 @@ def test_no_such_account_is_said(site):
     assert (
         site.answer("/api/c/Firm/bank/999999/statement?from=2026-03-01&to=2026-03-01").status == 404
     )
+
+
+def test_every_page_has_the_usual_periods_and_the_months(site):
+    """The period window of the browser (D105): the same usual periods as the program's,
+    the months short in its grid and long in the field."""
+    page = get(site, "/api/c/Firm/bank")
+    assert [p["caption"] for p in page["presets"]] == [
+        "Этот месяц",
+        "Прошлый месяц",
+        "Этот квартал",
+        "Прошлый квартал",
+        "С начала года",
+        "Этот год",
+        "Прошлый год",
+    ]
+    assert page["calendar"]["monthsShort"][0] == "Jan"
+    assert page["calendar"]["months"][9] == "Октябрь"

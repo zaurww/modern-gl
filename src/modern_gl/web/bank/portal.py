@@ -12,6 +12,7 @@ from typing import Any
 
 from modern_gl.application.bank.deposit_import import (
     DepositFetched,
+    PortalLoad,
     fetch_deposit,
     next_to_load,
     portal_loads,
@@ -28,6 +29,7 @@ from modern_gl.application.bank.places import BankPlace
 from modern_gl.application.bank.statement import place_balance
 from modern_gl.application.ledger import Ledger
 from modern_gl.application.queries import company_tax_id, document_numbers
+from modern_gl.domain.period_presets import portal_presets
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
 from modern_gl.infrastructure.etaxes import EtaxesClient, PortalError, TokenExpiredError
@@ -35,6 +37,7 @@ from modern_gl.infrastructure.etaxes import company_name as firm_name
 from modern_gl.infrastructure.etaxes import company_tin as firm_tin
 from modern_gl.web.bank.places import place_of
 from modern_gl.web.bank.rows import rows_json
+from modern_gl.web.shared.periods import presets
 from modern_gl.web.shared.portal import any_firm, forget, kept_token, sign_in, signed_in
 
 
@@ -45,21 +48,44 @@ def deposit_place(conn: Connection, company_id: int, key: str) -> BankPlace:
     return place
 
 
-def page(conn: Connection, company_id: int, key: str, today: date) -> dict[str, Any]:
-    """The page before loading: what was loaded before, the period to load next — from
-    the day after the last one loaded up to today; nothing loaded yet — this month."""
+def page(
+    conn: Connection,
+    company_id: int,
+    key: str,
+    today: date,
+    asked: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """The page before loading: what was loaded before, the period to load — the one the
+    account's page showed (`asked`: its address), up to today; none — from the day after
+    the last one loaded up to today; nothing loaded yet — this month."""
     place = deposit_place(conn, company_id, key)
     loads = portal_loads(conn, company_id, place)
-    start = next_to_load(loads)
-    first = start if start and start <= today.isoformat() else today.replace(day=1).isoformat()
-    text, again = loaded_text(loads, first, today.isoformat())
+    first, last = _asked_period(asked or {}, today) or _next_period(loads, today)
+    text, again = loaded_text(loads, first, last)
     return {
         "account": {"key": key, "title": place.name},
-        "period": {"from": first, "to": today.isoformat()},
+        "period": {"from": first, "to": last},
+        "presets": presets([(k, c, (a, min(b, today))) for k, c, (a, b) in portal_presets(today)]),
         "loaded": text,
         "again": again,
         "changes": changed_since(conn, company_id, place),
     }
+
+
+def _asked_period(asked: Mapping[str, str], today: date) -> tuple[str, str] | None:
+    """The period the account's page passed on, its end no later than today."""
+    try:
+        first = date.fromisoformat(asked.get("from", ""))
+        last = min(date.fromisoformat(asked.get("to", "")), today)
+    except ValueError:
+        return None
+    return (first.isoformat(), last.isoformat()) if first <= last else None
+
+
+def _next_period(loads: list[PortalLoad], today: date) -> tuple[str, str]:
+    start = next_to_load(loads)
+    first = start if start and start <= today.isoformat() else today.replace(day=1).isoformat()
+    return first, today.isoformat()
 
 
 def _period(data: Mapping[str, Any], today: date) -> tuple[date, date]:

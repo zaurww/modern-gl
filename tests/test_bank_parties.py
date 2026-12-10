@@ -1,4 +1,4 @@
-"""The other side of a statement's line (D205, D-new-party-names): a sender with a VÖEN the
+"""The other side of a statement's line (D205, D279): a sender with a VÖEN the
 directory lacks is added under the bank's spelling, marked a guess — the tax portal's
 name replaces it by itself, whichever is loaded first. A sender without a VÖEN the
 directory lacks waits as a draft that keeps its name; the counterparty is found by it

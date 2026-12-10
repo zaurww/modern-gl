@@ -505,6 +505,6 @@ class BankActions(BulkActions):
         """The account to move the lines to, from a menu by the table."""
         menu = QMenu(self)
         for place in places:
-            menu.addAction(f"{place.account_code}  {place.name}").setData(place)
+            menu.addAction(place.name).setData(place)
         chosen = menu.exec(self.table.mapToGlobal(self.table.rect().center()))
         return chosen.data() if chosen is not None else None

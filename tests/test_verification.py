@@ -138,7 +138,7 @@ def test_a_journal_posting_to_51_after_the_statement_was_reconciled(ledger, kapi
     cid, a51, a80, azn, owner = kapital
     ledger.post_new(cid, "2026-03-02", [PostingInput(a80, a51, "50", [owner], [azn])])
     assert found(ledger.conn, cid)[BANK] == [
-        "Kapital (51), выписка 02.03.2026: по банку 8 800.00, в программе 8 750.00, разница 50.00"
+        "Kapital, выписка 02.03.2026: по банку 8 800.00, в программе 8 750.00, разница 50.00"
     ]
 
 
@@ -160,7 +160,7 @@ def test_a_reconciled_vat_deposit_period_changed_since(ledger, deposit_firm):
     fee(ledger, deposit_firm, "2026-10-02")
     [place] = [p for p in bank_places(ledger.conn, cid) if p.key == place.key]
     assert changes() == [
-        f"{place.name} ({place.account_code}): "
+        f"{place.name}: "
         + tr(
             "{period} сверен, но {side} изменилось: приход {was_in} → {now_in}, расход "
             "{was_out} → {now_out}, на конец {was_end} → {now_end}",

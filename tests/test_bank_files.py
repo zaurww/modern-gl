@@ -1151,7 +1151,7 @@ def test_a_file_of_an_account_not_known_waits_for_the_choice(
     qtbot.addWidget(dialog)
     box = dialog.accounts[other]
     assert box.currentData() is None
-    assert box.itemText(1) == "51  Новый счёт"
+    assert box.itemText(1) == "Новый счёт"
     assert box.itemText(2).startswith(tr("+ новый счёт: {name}", name=""))
     assert box.count() == 3
     assert dialog.status.text().startswith(tr("Выберите счёт для: {files}.", files="x.xlsx"))

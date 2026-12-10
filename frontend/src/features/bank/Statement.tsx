@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { amount } from "../../shared/lib/amount.ts";
 import { companyPath } from "../../shared/lib/address.ts";
 import type { OneStatement, StatementLine } from "./api.ts";
+import { day } from "../../shared/lib/day.ts";
 
 const kind = (x: StatementLine) => (x.number === null || x.balance === null ? "draft" : x.checked ? "" : "new");
 
@@ -49,7 +50,7 @@ export function StatementTable({ data }: { data: OneStatement }) {
             <tr className="total"><td colSpan={many ? 6 : 5}>{labels.atStart}</td><td className="num">{amount(s.opening)}</td></tr>
             {s.lines.map((x, i) => (
               <tr key={`${x.number}-${i}`} className={kind(x)}>
-                {many && <td>{x.date}</td>}
+                {many && <td className="day">{day(x.date)}</td>}
                 <td>{x.number !== null && <a className="link" href={companyPath(company, `doc/${x.number}`)}>{x.number}</a>}</td>
                 <td>{x.counterparty}</td>
                 <td>{x.memo}{x.note && <span className="hint"> · {x.note}</span>}</td>

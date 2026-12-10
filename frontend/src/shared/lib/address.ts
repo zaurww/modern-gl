@@ -13,7 +13,3 @@ export function pageOf(path: string): { company: string; page: string; rest: str
   return { company: decodeURIComponent(parts[1]), page: parts[2], rest: parts.slice(3) };
 }
 
-export function yearOf(period: Period, step: number): Period {
-  const year = Number(period.from.slice(0, 4)) + step;
-  return { from: `${year}-01-01`, to: `${year}-12-31`, book: period.book };
-}

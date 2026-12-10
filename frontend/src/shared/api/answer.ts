@@ -1,5 +1,6 @@
 /** What every `/api/c/<company>/<page>` answer has: the page around the figures (D258). */
 import type { Period } from "../lib/address.ts";
+import type { Calendar, Preset } from "../lib/period.ts";
 
 export type Pair = { debit: string; credit: string };
 export type Labels = Record<string, string>;
@@ -16,5 +17,7 @@ export type Answer = {
   labels: Labels;
   writable: boolean; // started with --write: the journal's documents can be entered
   nav: NavItem[]; // the sidebar, as the server's sections say
+  presets: Preset[]; // the usual periods of the period window (D105)
+  calendar: Calendar;
 };
 

@@ -99,7 +99,7 @@ def _files(
     out = []
     for f in found:
         file = f.file
-        options = [{"key": key_of(c), "label": f"{c.account_code}  {c.name}"} for c in f.choices]
+        options = [{"key": key_of(c), "label": c.name} for c in f.choices]
         if f.offer is not None:
             options.append({"key": NEW, "label": tr("+ новый счёт: {name}", name=f.offer.name)})
         chosen = places.get(file.iban)

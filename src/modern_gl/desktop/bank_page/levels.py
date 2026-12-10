@@ -50,8 +50,14 @@ def opens() -> Column:
 
 
 def where(account: BankAccount) -> str:
-    """ "AZN · 51"."""
-    return f"{account.place.currency or 'AZN'}  ·  {account.place.account_code}"
+    """The account's currency, «USD»; a manat account — nothing (the code of the chart is
+    not shown: it differs from firm to firm)."""
+    return account.place.currency or ""
+
+
+def account_title(account: BankAccount) -> str:
+    """ "Kapital USD  ·  USD" — the name, and the currency of a foreign one."""
+    return "  ·  ".join(x for x in (account.title, where(account)) if x)
 
 
 def period_text(s: BankStatement, weekday: bool = True) -> str:
@@ -86,8 +92,7 @@ def account_columns() -> list[Column]:
         return lambda r: get(r) if isinstance(r, BankAccount) else ""
 
     return [
-        Column(tr("Счёт"), lambda r: r.title),
-        Column("", on_account(where), width=110),  # "AZN · 51" by the name
+        Column(tr("Счёт"), lambda r: account_title(r) if isinstance(r, BankAccount) else r.title),
         Column(
             tr("Последняя выписка"),
             on_account(lambda a: ru_date(a.last_statement) if a.last_statement else ""),

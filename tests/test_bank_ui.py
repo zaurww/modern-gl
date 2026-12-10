@@ -249,25 +249,25 @@ def test_the_bank_account_is_one_field(qtbot, session, monkeypatch):
     from modern_gl.desktop.directories_page import ValueDialog
 
     page = new_page(qtbot, session)
-    assert page.bank.currentText() == "Kapital AZN  ·  51  ·  AZN"  # the first bank account
+    assert page.bank.currentText() == "Kapital AZN"  # the first bank account
     assert page.currency.isHidden()
-    choose(page.bank, "Kapital USD  ·  52  ·  USD")
+    choose(page.bank, "Kapital USD  ·  USD")
     assert page.bank_info is not None and page.bank_info.code == "52"
     assert page.bank_subconto()[0] == value(session, "Kapital USD")
     assert page.total.text() == "0.00 USD"
-    assert page.deposit.currentText() == "Kapital AZN  ·  54  ·  AZN"  # never used there
+    assert page.deposit.currentText() == "Kapital AZN"  # never used there
 
     def exec_(dialog):
         dialog.name.setText("Paşa Bank")
         return QDialog.DialogCode.Accepted
 
     monkeypatch.setattr(ValueDialog, "exec", exec_)
-    choose(page.bank, "Kapital AZN  ·  51  ·  AZN")
+    choose(page.bank, "Kapital AZN")
     page.bank.unknown.emit("Paşa")
     paşa = value(session, "Paşa Bank")
     assert page.bank_info is not None and page.bank_info.code == "51"
     assert page.bank_subconto()[0] == paşa
-    assert page.bank.currentText() == "Paşa Bank  ·  51  ·  AZN"
+    assert page.bank.currentText() == "Paşa Bank"
 
 
 def test_no_stray_windows_of_the_page(qtbot, session):
@@ -275,7 +275,7 @@ def test_no_stray_windows_of_the_page(qtbot, session):
     «Bank hesabları» box at the top left of the screen)."""
     page = new_page(qtbot, session)
     page.show()
-    choose(page.bank, "Kapital USD  ·  52  ·  USD")
+    choose(page.bank, "Kapital USD  ·  USD")
     stray = [
         w
         for w in QApplication.topLevelWidgets()

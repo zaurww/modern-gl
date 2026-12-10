@@ -123,7 +123,7 @@ class BankFileDialog(ImportWindow):
             else:  # an account of another IBAN or bank is not offered: add one, or its IBAN
                 box.addItem(tr("— нет счёта с IBAN {iban} —", iban=file.iban), None)
             for choice in choices:
-                box.addItem(f"{choice.account_code}  {choice.name}", choice)
+                box.addItem(choice.name, choice)
             if offer is not None:
                 box.addItem(tr("+ новый счёт: {name}", name=offer.name), offer)
             if found.chosen is not None and found.chosen in choices:

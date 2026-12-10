@@ -86,6 +86,32 @@ a.plain{text-decoration:none;display:inline-block}
   border-color:var(--accent)}
 .bar .step{padding:5px 11px;border-radius:7px;background:var(--field)}
 .bar .search{min-width:220px}
+/* the period: one field with ‹ ›, a click — the window (D105) */
+.period{position:relative;display:inline-flex;gap:4px;align-items:center}
+.period button{font:inherit;color:var(--text);background:var(--field);border:0;border-radius:7px;
+  padding:5px 11px;cursor:pointer}
+.period button:disabled{color:var(--muted);cursor:default}
+.period>.field{min-width:170px;text-align:left;font-weight:500}
+.period button:hover:not(:disabled){background:var(--sidebar-selection)}
+.period-window{position:absolute;top:calc(100% + 6px);left:0;z-index:20;display:grid;
+  grid-template-columns:170px auto;gap:6px 20px;padding:14px;background:var(--canvas);
+  border:1px solid var(--pages-border);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
+.period-window button{background:none;text-align:left}
+.period-window button.on{background:var(--accent);color:#fff}
+.period-window .presets{display:flex;flex-direction:column;gap:2px}
+.period-window .year{display:flex;flex-direction:column;gap:6px}
+.period-window .head{display:flex;align-items:center;justify-content:space-between}
+.period-window .months .row{display:grid;grid-template-columns:repeat(4,64px);gap:4px}
+.period-window .months button,.period-window .year>button{text-align:center}
+.period-window .months .row button:last-child{color:var(--secondary)}
+.period-window .months .row button.on:last-child{color:#fff}
+.period-window .dates{grid-column:1/3;display:flex;gap:10px;align-items:center;
+  border-top:1px solid var(--hairline);padding-top:10px}
+.period-window .dates label{display:flex;gap:6px;align-items:center;color:var(--secondary)}
+.period-window .dates input{font:inherit;color:var(--text);background:var(--field);border:0;
+  border-radius:7px;padding:4px 8px}
+.period-window .dates .primary{margin-left:auto;text-align:center;background:var(--accent);
+  color:#fff}
 .check{margin:0 0 12px;color:var(--secondary)}
 .check.ok{color:var(--green)}
 .check.bad{color:var(--red)}
@@ -163,6 +189,18 @@ button.add{font:inherit;border:0;background:none;color:var(--accent);cursor:poin
 .empty{color:var(--secondary);padding:48px 0;text-align:center}
 tr.group td{font-weight:600;padding-top:18px;border-bottom:1px solid var(--hairline)}
 td.where{color:var(--secondary);white-space:nowrap}
+.where{color:var(--secondary)}
+table.list{border-collapse:separate;border-spacing:0}
+table.list th{border-bottom:1px solid var(--hairline);padding:6px 10px}
+table.list td{border:0;border-bottom:1px solid var(--hairline);height:37px;padding:8px 10px;
+  line-height:20px}
+.wrap table.list td:first-child,
+.wrap table.list thead tr:first-child th:first-child{position:static;box-shadow:none;
+  background:none}
+table.list tr.group td{padding-top:22px}
+table.list td,td.day,td.state{white-space:nowrap}
+table.list td.grow{white-space:normal;width:100%}
+table.list tbody tr:not(.group):hover td{background:var(--field)}
 .tone.green{color:var(--green)}
 .tone.amber{color:var(--amber)}
 .tone.red{color:var(--red)}
@@ -171,7 +209,7 @@ tr.new td:first-child{box-shadow:inset 3px 0 0 var(--amber)}
 .hint{color:var(--secondary)}
 .neighbours{display:flex;gap:6px}
 .neighbours .off{opacity:.4;cursor:default}
-.list a{display:block;padding:9px 12px;border-bottom:1px solid var(--hairline)}
+div.list a{display:block;padding:9px 12px;border-bottom:1px solid var(--hairline)}
 .note{color:var(--secondary);margin-top:12px}
 .drop{display:block;border:1.5px dashed var(--header-text);border-radius:10px;padding:56px 24px;
 text-align:center;color:var(--secondary);cursor:pointer}

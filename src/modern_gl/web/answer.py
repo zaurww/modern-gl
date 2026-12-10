@@ -4,11 +4,14 @@ page around them, as JSON. Words come translated (`tr`): the browser has no dict
 from __future__ import annotations
 
 import json
+from datetime import date
 from typing import Any
 
 from modern_gl import i18n
+from modern_gl.domain.period_presets import report_presets
 from modern_gl.i18n import tr
 from modern_gl.web import sections
+from modern_gl.web.shared.periods import calendar, presets
 from modern_gl.web.view import View, book_names
 
 
@@ -35,6 +38,19 @@ def _frame_labels() -> dict[str, str]:
         "memo": tr("Содержание"),
         "sum": tr("Сумма"),
         "leftOut": tr("Ещё {n} строк не показано — выберите период короче", n="{n}"),
+        # the period window (D105)
+        "choosePeriod": tr("Выбрать период"),
+        "previousPeriod": tr("Предыдущий период  ↑"),
+        "nextPeriod": tr("Следующий период  ↓"),
+        "previousYear": tr("Прошлый год"),
+        "nextYear": tr("Следующий год"),
+        "wholeYear": tr("Весь год"),
+        "quarterShort": tr("{n} кв", n="{n}"),
+        "quarterLong": tr("{n} квартал {year}", n="{n}", year="{year}"),
+        "dateFrom": tr("С"),
+        "dateTo": tr("по"),
+        "ready": tr("Готово"),
+        "extendMonth": tr("Shift+щелчок — от начала периода до этого месяца"),
     }
 
 
@@ -51,6 +67,8 @@ def page(view: View, report: dict[str, Any]) -> str:
             "labels": labels(),
             "writable": view.writable,
             "nav": sections.nav(view.stock_only),
+            "presets": presets(report_presets(date.today())),
+            "calendar": calendar(),
             **report,
         }
     )

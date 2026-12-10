@@ -45,6 +45,7 @@ from modern_gl.desktop.bank_page.levels import (
     GroupRow,
     account_columns,
     account_rows,
+    account_title,
     line_columns,
     period_summary,
     period_text,
@@ -440,7 +441,7 @@ class BankPage(BankActions):
             self.model.set(statement_columns(account.place.is_cash), shown)
         kind = dict(ACCOUNT_KINDS)[account.kind]
         self.header.title.setText(account.title)
-        self.header.subtitle.setText(f"{where(account)}  ·  {tr(kind)}")
+        self.header.subtitle.setText("  ·  ".join(x for x in (where(account), tr(kind)) if x))
         hint = (
             tr("Двойной щелчок — документ, F7 или правый щелчок — его проводки.")
             if self.view == LINES
@@ -460,7 +461,7 @@ class BankPage(BankActions):
         self.header.title.setText(period_text(s))
         live = [line for line in lines.lines if line.status != "removed"]
         waiting = sum(1 for line in live if line.status == "draft" or not line.checked)
-        about = f"{account.title}  ·  {where(account)}"
+        about = account_title(account)
         if waiting:  # a statement checked line by line: what is left
             about += "  ·  " + tr("не проверено: {n}", n=waiting)
         if gone := len(lines.lines) - len(live):  # out of sight: where they are
