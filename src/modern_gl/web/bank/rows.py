@@ -8,6 +8,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from modern_gl.application.bank.file_words import CHOICES, becomes, state
+from modern_gl.application.bank.import_commands import party_key
 from modern_gl.application.bank.imported import DRAFT, KNOWN, POSTED, SKIPPED, ImportRow
 from modern_gl.application.bank.operations import IN
 from modern_gl.domain.money import format_minor
@@ -46,6 +47,8 @@ def rows_json(
                 "in": money if op.direction == IN else "",
                 "out": "" if op.direction == IN else money,
                 "becomes": becomes(row),
+                # whose account the user may choose (the page's `accounts`); None — not now
+                "party": party_key(op) if not written and row.state in (POSTED, DRAFT) else None,
                 "state": state(row, written),
                 "tone": _tone(row, written),
                 "number": numbers.get(row.document_id) if row.document_id else None,

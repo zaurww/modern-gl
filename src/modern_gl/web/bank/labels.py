@@ -51,6 +51,7 @@ def labels() -> dict[str, str]:
         "state": tr("Состояние"),
         "reading": tr("Читаю файлы…"),
         "lineAccount": tr("Счёт: поставщик, покупатель, налог…"),
+        "changeAccount": tr("Другой счёт — для всех операций этого контрагента"),
         "lineHint": tr("Enter — дальше, на сумме — провести; Esc — очистить"),
         "enterAmount": tr("Впишите сумму"),
         "newAccount": tr("Новый счёт"),

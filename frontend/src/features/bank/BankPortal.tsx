@@ -8,7 +8,7 @@
 import { useEffect, useState } from "react";
 import { Problem } from "../../shared/api/http.ts";
 import { companyPath } from "../../shared/lib/address.ts";
-import { bindPortal, checkPortal, loadPortal, portalProgress, signInPortal, type PortalAnswer, type PortalPage } from "./api.ts";
+import { bindPortal, checkPortal, lineAccounts, loadPortal, portalProgress, signInPortal, type PortalAnswer, type PortalPage } from "./api.ts";
 import { Rows } from "./ImportRows.tsx";
 import { PeriodPicker } from "../../shared/ui/PeriodPicker.tsx";
 
@@ -40,12 +40,13 @@ export function BankPortal({ data }: { data: PortalPage }) {
   const [question, setQuestion] = useState<{ ask: string; tin: string } | null>(null);
   const [busy, setBusy] = useState("");
   const [problem, setProblem] = useState("");
+  const [chosen, setChosen] = useState<Record<string, number>>({}); // counterparty → account
   const reading = busy === labels.portalReads;
   const progress = useProgress(reading, company, account.key, labels.seconds);
 
   /** Signed in first (the program's window, when no sign-in lives), then the server reads
    * the portal. */
-  const ask = async (write: boolean, take: string[] | null, post = true) => {
+  const ask = async (write: boolean, take: string[] | null, post = true, accounts = chosen) => {
     setBusy(labels.portalWaits);
     try {
       const signed = await signInPortal(company, account.key);
@@ -55,7 +56,7 @@ export function BankPortal({ data }: { data: PortalPage }) {
         return;
       }
       setBusy(labels.portalReads);
-      const body = { ...period, take };
+      const body = { ...period, take, accounts };
       setSeen(write ? await loadPortal(company, account.key, { ...body, post })
         : await checkPortal(company, account.key, body, new AbortController().signal));
       setProblem("");
@@ -129,6 +130,14 @@ export function BankPortal({ data }: { data: PortalPage }) {
               onTick={(reference, on) => {
                 const taken = takenOf(seen).filter((r) => r !== reference);
                 void ask(false, on ? [...taken, reference] : taken);
+              }}
+              accounts={{
+                load: (q, signal) => lineAccounts(company, account.key, q, signal),
+                onPick: (party, picked) => {
+                  const next = { ...chosen, [party]: picked };
+                  setChosen(next);
+                  void ask(false, takenOf(seen), true, next);
+                },
               }} />
           )}
           <p className={seen.differs ? "note tone amber" : "note"}>{seen.balances}</p>

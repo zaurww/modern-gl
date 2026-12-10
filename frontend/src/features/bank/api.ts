@@ -102,6 +102,7 @@ export type FileRow = {
   in: string;
   out: string;
   becomes: string;
+  party: string | null; // whose account may be chosen (`accounts` of the request); null — not now
   state: string;
   tone: "amber" | "red" | "muted" | null;
   number: number | null; // its document, once written
@@ -220,7 +221,8 @@ export type PortalAnswer = {
   written?: boolean;
 };
 
-export type PortalRequest = Period & { take?: string[] | null; post?: boolean };
+/** `accounts`: the account the user chose for a counterparty (its `party`) — the GL account. */
+export type PortalRequest = Period & { take?: string[] | null; post?: boolean; accounts?: Record<string, number> };
 
 /** The portal signed in (the program's window, minutes maybe — the server waits for it in a
  * request of its own); the company's VÖEN not known — is the portal's firm this company? */

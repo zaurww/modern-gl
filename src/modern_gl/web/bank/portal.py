@@ -211,7 +211,7 @@ def check(
     place = deposit_place(ledger.conn, company_id, key)
     period = (fetched.date_from, fetched.date_to)
     seen = ledger.bank.preview_vat_deposit(
-        company_id, place, fetched.operations, fetched.balance, period
+        company_id, place, fetched.operations, fetched.balance, period, _accounts(data)
     )
     take = data.get("take")
     ticked = [r for r in seen.rows if take is None or r.op.reference in take]
@@ -248,6 +248,7 @@ def load(
         (fetched.date_from, fetched.date_to),
         take=None if take is None else {str(t) for t in take},
         post=bool(data.get("post", True)),
+        accounts=_accounts(data),
     )
     ids = (r.document_id for r in done.rows if r.document_id)
     numbers = document_numbers(ledger.conn, company_id, ids)
@@ -257,6 +258,18 @@ def load(
         "canWrite": False,
         "written": True,
     }
+
+
+def _accounts(data: Mapping[str, Any]) -> dict[str, int]:
+    """The accounts the user chose on the page: the counterparty (`party` of a row) → the
+    GL account."""
+    chosen = data.get("accounts") or {}
+    if not isinstance(chosen, dict):
+        raise ValueError(tr("Неверный выбор счетов"))
+    try:
+        return {str(party): int(account) for party, account in chosen.items()}
+    except (TypeError, ValueError) as e:
+        raise ValueError(tr("Неверный выбор счетов")) from e
 
 
 def _books(ledger: Ledger, company_id: int, place: BankPlace, today: date) -> int:

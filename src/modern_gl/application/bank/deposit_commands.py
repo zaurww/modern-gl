@@ -5,7 +5,7 @@ reference, every day gets the balance by the portal."""
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 from modern_gl.application.bank.advances import payment_lines
@@ -61,14 +61,19 @@ class VatDepositCommands(BankImportCommands):
         *,
         take: Collection[str] | None = None,
         post: bool = True,
+        accounts: Mapping[str, int] | None = None,
     ) -> DepositImported:
         """Load the portal's operations into the deposit account: `operations` — from a day
         up to now, `balance` — the account's balance by the portal now; `period` — the
         days to load (the later operations only count the balance back), remembered as
         loaded (D115) unless `take` (the references to load; None — all) left one out;
-        `post` False — the new ones become drafts. Loading again adds nothing."""
+        `post` False — the new ones become drafts; `accounts` — the account the user chose
+        for a counterparty (`party_key` → the GL account), over the one guessed. Loading
+        again adds nothing."""
         with transaction(self.conn):
-            return self._import_deposit(company_id, place, operations, balance, period, take, post)
+            return self._import_deposit(
+                company_id, place, operations, balance, period, take, post, accounts or {}
+            )
 
     def preview_vat_deposit(
         self,
@@ -77,11 +82,14 @@ class VatDepositCommands(BankImportCommands):
         operations: Sequence[DepositOperation],
         balance: int,
         period: tuple[str, str] | None = None,
+        accounts: Mapping[str, int] | None = None,
     ) -> DepositImported:
         """What the import would do, nothing written: the import itself, rolled back — the
         preview and the import cannot differ."""
         with dry_run(self.conn):
-            done = self._import_deposit(company_id, place, operations, balance, period)
+            done = self._import_deposit(
+                company_id, place, operations, balance, period, accounts=accounts or {}
+            )
         done.rows = [replace(row, document_id=None) for row in done.rows]
         return done
 
@@ -94,8 +102,10 @@ class VatDepositCommands(BankImportCommands):
         period: tuple[str, str] | None,
         take: Collection[str] | None = None,
         post: bool = True,
+        accounts: Mapping[str, int] | None = None,
     ) -> DepositImported:
         done = DepositImported()
+        chosen = accounts or {}
         closings = day_closings(operations, balance)
         if period is not None:
             first, last = period
@@ -113,7 +123,15 @@ class VatDepositCommands(BankImportCommands):
         parties, added = self._import_parties(company_id, new)
         done.counterparties = len(added)
         rows += [
-            self._deposit_new(company_id, place, x, parties.get(party_key(x)), post, done)
+            self._deposit_new(
+                company_id,
+                place,
+                x,
+                parties.get(party_key(x)),
+                post,
+                done,
+                chosen.get(party_key(x)),
+            )
             for x in new
         ]
         self._forget_removed(
@@ -139,9 +157,11 @@ class VatDepositCommands(BankImportCommands):
         counterparty: int | None,
         post: bool,
         done: DepositImported,
+        account: int | None = None,
     ) -> ImportRow:
-        """A new operation posted (a draft, when posting fails — and why)."""
-        data = self._deposit_operation(company_id, place, op, counterparty)
+        """A new operation posted (a draft, when posting fails — and why); `account` — the
+        one the user chose for its counterparty."""
+        data = self._deposit_operation(company_id, place, op, counterparty, account)
         state, reason, document = self._post_or_draft(company_id, data, post)
         if state == POSTED:
             done.posted += 1
@@ -210,14 +230,23 @@ class VatDepositCommands(BankImportCommands):
         )
 
     def _deposit_operation(
-        self, company_id: int, place: BankPlace, op: DepositOperation, counterparty: int | None
+        self,
+        company_id: int,
+        place: BankPlace,
+        op: DepositOperation,
+        counterparty: int | None,
+        chosen: int | None = None,
     ) -> BankOperationInput:
-        """The operation as the line typed in the statement would be: the account of last
-        time (else 68.2 ƏDV by its role, the first account of the kind's type: 60, 62), the
-        ƏDV over the e-qaimə named, oldest first. A transfer from the company's bank:
+        """The operation as the line typed in the statement would be: the account the user
+        chose, else the account of last time (else 68.2 ƏDV by its role, the first account
+        of the kind's type: 60, 62 — not the codes: the company's chart may have others),
+        the ƏDV over the e-qaimə named, oldest first. A transfer from the company's bank:
         which bank — the user says (a draft)."""
         before = previous_lines(self.conn, company_id, place, op, counterparty)
         account, subconto = (before[0].account_id, before[0].subconto) if before else (None, ())
+        if chosen is not None and chosen != account:
+            self._account(company_id, chosen)  # the company's own: else NotFoundError
+            account, subconto = chosen, ()
         if account is None and op.kind == TAX:  # the deposit pays the budget only ƏDV
             account = self.ledger.account_role(company_id, OUTPUT_VAT)
         if account is None and op.kind != TRANSFER:

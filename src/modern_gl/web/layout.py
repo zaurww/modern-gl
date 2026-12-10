@@ -187,6 +187,9 @@ button.remove{border:0;background:none;color:var(--header-text);font-size:16px;c
 button.remove:hover:not(:disabled){color:var(--red)}
 button.remove:disabled{visibility:hidden}
 button.add{font:inherit;border:0;background:none;color:var(--accent);cursor:pointer;padding:0}
+button.choice{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0;
+  text-align:left;border-bottom:1px dashed var(--hairline)}
+button.choice:hover:not(:disabled){color:var(--accent);border-bottom-color:var(--accent)}
 .empty{color:var(--secondary);padding:48px 0;text-align:center}
 tr.group td{font-weight:600;padding-top:18px;border-bottom:1px solid var(--hairline)}
 td.where{color:var(--secondary);white-space:nowrap}

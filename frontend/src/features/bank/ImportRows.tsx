@@ -1,10 +1,13 @@
 /** The lines loaded from outside — a bank's files (D269), the portal's ƏDV deposit (D272):
  * the date, who, the money, what each becomes, its state (a link to the document once
- * written); a tick leaves a line out. */
+ * written); a tick leaves a line out. With `onAccount`, what a new line becomes is a button:
+ * another account for every line of that counterparty (the portal's deposit). */
+import { useState } from "react";
 import type { Answer } from "../../shared/api/answer.ts";
+import { Picker } from "../../shared/ui/Picker.tsx";
 import { amount } from "../../shared/lib/amount.ts";
 import { companyPath } from "../../shared/lib/address.ts";
-import type { FileRow } from "./api.ts";
+import type { FileRow, LineAccount } from "./api.ts";
 import { day } from "../../shared/lib/day.ts";
 
 type Labels = Answer["labels"];
@@ -15,9 +18,37 @@ type RowsProps = {
   company: string;
   disabled: boolean;
   onTick: (reference: string, on: boolean) => void;
+  /** Another account for the counterparty: the accounts offered, the one taken. */
+  accounts?: {
+    load: (q: string, signal: AbortSignal) => Promise<LineAccount[]>;
+    onPick: (party: string, account: number) => void;
+  };
 };
 
-export function Rows({ rows, labels, company, disabled, onTick }: RowsProps) {
+const shown = (a: LineAccount) => a.label;
+
+export function Rows({ rows, labels, company, disabled, onTick, accounts }: RowsProps) {
+  const [choosing, setChoosing] = useState<string | null>(null); // the row whose account is chosen
+  const becomes = (r: FileRow, key: string) => {
+    if (!accounts || r.party === null) return r.becomes;
+    const party = r.party;
+    if (choosing === key) {
+      return (
+        <Picker<LineAccount> value={null} shown={shown} detail={(a) => a.group} label={labels.account}
+          placeholder={labels.lineAccount} nothing={labels.noMatches}
+          load={async (q, signal) => (await accounts.load(q, signal)).filter((a) => a.bank === null)}
+          onPick={(a) => {
+            setChoosing(null);
+            if (a) accounts.onPick(party, a.account);
+          }}
+          onDone={() => setChoosing(null)} />
+      );
+    }
+    return (
+      <button type="button" className="choice" title={labels.changeAccount} disabled={disabled}
+        onClick={() => setChoosing(key)}>{r.becomes}</button>
+    );
+  };
   return (
     <div className="wrap">
       <table className="full list">
@@ -42,7 +73,7 @@ export function Rows({ rows, labels, company, disabled, onTick }: RowsProps) {
               <td className="where">{r.tin}</td>
               <td className="num">{amount(r.in)}</td>
               <td className="num">{amount(r.out)}</td>
-              <td>{r.becomes}</td>
+              <td>{becomes(r, `${r.reference}-${i}`)}</td>
               <td className={r.tone && r.tone !== "muted" ? `state tone ${r.tone}` : "state"}>
                 {r.number !== null ? <a className="link" href={companyPath(company, `doc/${r.number}`)}>{r.state}</a> : r.state}
               </td>

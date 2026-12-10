@@ -355,3 +355,56 @@ def test_only_a_firm_signed_in_now_can_be_remembered(site, folder, window):
     _without_tin(folder)
     status, _seen = post(site, f"bank/{folder[1]}/portal/tin", {"tin": "1999999999"})
     assert status == 400 and _tin(folder) is None
+
+
+def _account(folder, code):
+    conn = connect(folder[0] / "Firm.gl")
+    try:
+        cid = conn.execute("SELECT id FROM companies").fetchone()[0]
+        return Ledger(conn).account_id(cid, code)
+    finally:
+        conn.close()
+
+
+def test_another_account_for_a_counterparty(site, folder, fake):
+    """The company's chart may keep its suppliers elsewhere than 60: the account chosen on
+    the page for Alfa (VÖEN 1100000001) goes on its line — before loading and in the books;
+    Beta's lines keep their 62.1. The portal is not read again for the choice."""
+    signed(site, folder)
+    status, seen = post(site, f"bank/{folder[1]}/portal/check", PERIOD)
+    alfa = by_reference(seen)["2619000000000002"]
+    assert (alfa["becomes"], alfa["party"]) == ("60.1 · MT261011000003", "1100000001")
+    read = len(fake.calls)
+    other = _account(folder, "76.3")  # with the counterparty, as 60
+    chosen = {
+        **PERIOD,
+        "take": [r["reference"] for r in seen["rows"]],
+        "accounts": {"1100000001": other},
+    }
+    status, again = post(site, f"bank/{folder[1]}/portal/check", chosen)
+    assert status == 200, again
+    rows = by_reference(again)
+    assert rows["2619000000000002"]["becomes"] == "76.3 · MT261011000003"
+    assert rows["2619000000000001"]["becomes"].startswith("62.1")
+    assert len(fake.calls) == read
+    status, done = post(site, f"bank/{folder[1]}/portal", chosen)
+    assert status == 200, done
+    assert by_reference(done)["2619000000000002"]["state"] == "проведена"
+    assert by_reference(done)["2619000000000002"]["party"] is None  # written: no choice
+    conn = connect(folder[0] / "Firm.gl")
+    try:  # Alfa's 12.44 paid from the deposit: Дт 76.3 Кт 55
+        posted = conn.execute(
+            "SELECT p.amount FROM postings p WHERE p.debit_account_id = ? "
+            "AND p.credit_account_id = ?",
+            (other, folder[2].account_id),
+        ).fetchall()
+    finally:
+        conn.close()
+    assert [r["amount"] for r in posted] == [1244]
+
+
+def test_a_choice_of_no_account_is_refused(site, folder):
+    signed(site, folder)
+    body = {**PERIOD, "accounts": {"1100000001": "x"}}
+    status, seen = post(site, f"bank/{folder[1]}/portal/check", body)
+    assert status == 400 and "счетов" in seen["error"]
