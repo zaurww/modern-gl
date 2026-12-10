@@ -86,9 +86,14 @@ def window(token, monkeypatch):
 
 
 @pytest.fixture
-def site(folder, token, window, monkeypatch):
-    fake = FakeDepositPortal(as_json(PORTAL), token=token)
+def fake(token):
+    return FakeDepositPortal(as_json(PORTAL), token=token)
+
+
+@pytest.fixture
+def site(folder, fake, window, monkeypatch):
     monkeypatch.setattr(portal, "EtaxesClient", lambda t: EtaxesClient(t, send=fake))
+    monkeypatch.setattr(portal, "_READ", {})  # what was read: of this test only
     companies = Companies(Workspace(folder[0]))
     yield Site(companies, writable=True)
     companies.close()
@@ -168,17 +173,56 @@ def test_the_window_opens_once_and_the_token_is_kept(site, folder, window):
 
 
 def test_reading_the_portal_never_opens_the_window(site, folder, window):
-    """The check runs in the reader: it takes the token kept, it never waits for a window
-    (the whole site would wait with it)."""
+    """The check takes the token kept, it never waits for a window: the page signs in by a
+    request of its own first."""
     status, seen = post(site, f"bank/{folder[1]}/portal/check", PERIOD)
     assert status == 400 and "нажмите ещё раз" in seen["error"]
     assert window.opened == []
 
 
-def test_the_sign_in_runs_outside_the_reader():
+def test_the_sign_in_and_the_portal_run_outside_the_reader():
+    """The portal answers slowly: the rest of the site — the page asking how far the
+    reading got among it — goes on answering meanwhile."""
     assert alone("/api/c/Firm/bank/68-1/portal/signin")
-    assert not alone("/api/c/Firm/bank/68-1/portal/check")
+    assert alone("/api/c/Firm/bank/68-1/portal/check")
+    assert alone("/api/c/Firm/bank/68-1/portal")
     assert not alone("/api/c/Firm/doc")
+
+
+def test_the_page_is_told_how_far_the_reading_got(site, folder, monkeypatch):
+    """2026-12-10: «не могу понять, загрузка идёт или стоит». Each page of the portal
+    says the operations read so far; when done, nothing is said."""
+    signed(site, folder)
+    where = ("Firm", folder[1])
+    said = []
+    real = portal.say
+    monkeypatch.setattr(portal, "say", lambda w, text: said.append(text) or real(w, text))
+    status, _seen = post(site, f"bank/{folder[1]}/portal/check", PERIOD)
+    assert status == 200
+    assert said[0] == "Остаток ƏDV depozit на портале…"
+    assert "Загружено операций: 6" in said
+    assert said[-1] == ""
+    assert get(site, f"/api/c/Firm/bank/{folder[1]}/portal/progress") == {"step": ""}
+    portal.say(where, "Загружено операций: 3")
+    assert get(site, f"/api/c/Firm/bank/{folder[1]}/portal/progress") == {
+        "step": "Загружено операций: 3"
+    }
+    portal.say(where, "")
+
+
+def test_a_tick_and_the_load_do_not_read_the_portal_again(site, folder, fake):
+    """The portal is read once by «Загрузить с портала»; a tick and «Провести» take what
+    the page shows. Loaded — the next look reads the portal anew."""
+    signed(site, folder)
+    post(site, f"bank/{folder[1]}/portal/check", PERIOD)
+    read = len(fake.calls)
+    status, _seen = post(site, f"bank/{folder[1]}/portal/check", {**PERIOD, "take": []})
+    assert status == 200
+    status, done = post(site, f"bank/{folder[1]}/portal", {**PERIOD, "take": ["2619000000000002"]})
+    assert status == 200 and done["written"] is True
+    assert len(fake.calls) == read
+    post(site, f"bank/{folder[1]}/portal/check", {**PERIOD, "take": []})
+    assert len(fake.calls) > read
 
 
 def test_a_sign_in_for_another_firm_is_refused(site, folder, window):

@@ -2,15 +2,36 @@
  * last loaded); «Загрузить с портала» — the server reads the portal (signing in by the
  * program's own window when needed, D273) and says what each operation becomes — nothing
  * written; a tick leaves one out; «Провести» (or «Создать черновики») writes the ticked.
- * The server decides everything; the browser never sees the portal's sign-in. */
-import { useState } from "react";
+ * The server decides everything; the browser never sees the portal's sign-in. While the
+ * server reads the portal or writes, the page asks every second how far it got and counts
+ * the seconds: a load that goes on is seen to go on. */
+import { useEffect, useState } from "react";
 import { Problem } from "../../shared/api/http.ts";
 import { companyPath } from "../../shared/lib/address.ts";
-import { bindPortal, checkPortal, loadPortal, signInPortal, type PortalAnswer, type PortalPage } from "./api.ts";
+import { bindPortal, checkPortal, loadPortal, portalProgress, signInPortal, type PortalAnswer, type PortalPage } from "./api.ts";
 import { Rows } from "./ImportRows.tsx";
 import { PeriodPicker } from "../../shared/ui/PeriodPicker.tsx";
 
 const takenOf = (seen: PortalAnswer) => seen.rows.filter((r) => r.ticked).map((r) => r.reference);
+
+/** While `on`: the server's step (the operations read so far) and the seconds gone. */
+function useProgress(on: boolean, company: string, key: string, seconds: string): string {
+  const [step, setStep] = useState("");
+  const [gone, setGone] = useState(0);
+  useEffect(() => {
+    if (!on) return;
+    setStep("");
+    setGone(0);
+    const started = Date.now();
+    const timer = window.setInterval(() => {
+      setGone(Math.floor((Date.now() - started) / 1000));
+      portalProgress(company, key).then((p) => setStep(p.step), () => undefined);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [on, company, key]);
+  if (!on) return "";
+  return [step, gone ? seconds.replace("{n}", String(gone)) : ""].filter(Boolean).join(" · ");
+}
 
 export function BankPortal({ data }: { data: PortalPage }) {
   const { labels, company, account } = data;
@@ -19,6 +40,8 @@ export function BankPortal({ data }: { data: PortalPage }) {
   const [question, setQuestion] = useState<{ ask: string; tin: string } | null>(null);
   const [busy, setBusy] = useState("");
   const [problem, setProblem] = useState("");
+  const reading = busy === labels.portalReads;
+  const progress = useProgress(reading, company, account.key, labels.seconds);
 
   /** Signed in first (the program's window, when no sign-in lives), then the server reads
    * the portal. */
@@ -31,6 +54,7 @@ export function BankPortal({ data }: { data: PortalPage }) {
         setBusy("");
         return;
       }
+      setBusy(labels.portalReads);
       const body = { ...period, take };
       setSeen(write ? await loadPortal(company, account.key, { ...body, post })
         : await checkPortal(company, account.key, body, new AbortController().signal));
@@ -76,7 +100,7 @@ export function BankPortal({ data }: { data: PortalPage }) {
         <span className="grow">
           <PeriodPicker value={period} onChange={(p) => setPeriod({ ...period, ...p })} presets={data.presets} calendar={data.calendar}
             labels={labels} disabled={fixed} />
-          {busy && <span className="where"> {busy}</span>}
+          {busy && <span className="where" role="status"> {reading && progress ? progress : busy}</span>}
         </span>
         {written ? (
           <a className="primary" href={companyPath(company, `bank/${account.key}`)}>{labels.done}</a>

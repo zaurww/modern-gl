@@ -5,9 +5,9 @@ from __future__ import annotations
 AZ = {
     "Удалить загруженное за период…": "Dövr üzrə yüklənəni sil…",
     "Удалить строки, загруженные из банка и с портала, за {period}? Введённые вручную "
-    "останутся. Удалённые видны в выписке красным, пока их не загрузят снова.": (
+    "останутся, остальные удалятся совсем — потом загрузите выписку заново.": (
         "{period} üzrə bankdan və portaldan yüklənmiş sətirlər silinsin? Əllə daxil "
-        "edilənlər qalacaq. Silinənlər yenidən yüklənənədək çıxarışda qırmızı görünür."
+        "edilənlər qalacaq, qalanları tamamilə silinəcək — sonra çıxarışı yenidən yükləyin."
     ),
     "Удалено строк: {n}. Теперь загрузите выписку снова.": (
         "Silinən sətirlər: {n}. İndi çıxarışı yenidən yükləyin."

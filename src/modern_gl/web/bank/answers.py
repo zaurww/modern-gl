@@ -10,6 +10,7 @@ from typing import Any
 
 from modern_gl.application.bank import bank_accounts, bank_statements
 from modern_gl.application.bank.accounts import ACCOUNT_KINDS, BankAccount
+from modern_gl.application.bank.deposit_import import DepositFetched
 from modern_gl.application.bank.places import BankPlace
 from modern_gl.application.bank.statement import StatementLine, statement
 from modern_gl.application.bank.statements import BankStatement
@@ -210,16 +211,48 @@ def portal_page(asked: Asked) -> Answer:
     return portal.page(view.conn, view.company_id, asked.params["key"], date.today(), asked.query)
 
 
-def portal_check(sent: Sent) -> Answer:
-    """What loading the period from the portal would do, nothing written."""
+def _portal_read(sent: Sent, again: bool) -> DepositFetched:
+    """The portal read for the account — outside the reader, no connection held while the
+    portal answers (`portal.read_portal`)."""
     with sent.ledger() as (ledger, company_id):
-        return portal.check(ledger, company_id, sent.params["key"], sent.data, date.today())
+        portal.deposit_place(ledger.conn, company_id, sent.params["key"])
+        tin = company_tax_id(ledger.conn, company_id) or ""
+    where = (sent.company, sent.params["key"])
+    return portal.read_portal(where, tin, sent.data, date.today(), again)
+
+
+def portal_check(sent: Sent) -> Answer:
+    """What loading the period from the portal would do, nothing written: the first look
+    reads the portal anew, a tick takes what was read."""
+    fetched = _portal_read(sent, again=sent.data.get("take") is None)
+    with sent.ledger() as (ledger, company_id):
+        key = sent.params["key"]
+        return portal.check(ledger, company_id, key, sent.data, date.today(), fetched)
 
 
 def portal_load(sent: Sent) -> Answer:
-    """The portal's operations ticked into the books."""
-    with sent.ledger() as (ledger, company_id):
-        return portal.load(ledger, company_id, sent.params["key"], sent.data, date.today())
+    """The portal's operations ticked into the books — those the page showed."""
+    fetched = _portal_read(sent, again=False)
+    where = (sent.company, sent.params["key"])
+    try:
+        with sent.ledger() as (ledger, company_id):
+            return portal.load(
+                ledger,
+                company_id,
+                sent.params["key"],
+                sent.data,
+                date.today(),
+                fetched,
+                lambda text: portal.say(where, text),
+            )
+    finally:
+        portal.say(where, "")
+        portal.forget_read(where)
+
+
+def portal_progress(asked: Asked) -> Answer:
+    """How far the reading of the portal got: the page asks while it waits."""
+    return portal.progress((asked.view.company, asked.params["key"]))
 
 
 def loaded_remove(sent: Sent) -> Answer:

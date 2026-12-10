@@ -232,6 +232,10 @@ export const signInPortal = (company: string, key: string) =>
 export const checkPortal = (company: string, key: string, body: PortalRequest, signal: AbortSignal) =>
   post<PortalAnswer>(company, `bank/${key}/portal/check`, body, signal);
 
+/** How far the reading of the portal got ("" — not reading): the page asks while it waits. */
+export const portalProgress = (company: string, key: string) =>
+  get<{ step: string }>(company, `bank/${key}/portal/progress`, {});
+
 /** «Да»: the firm signed in on the portal is this company — its VÖEN remembered (D113). */
 export const bindPortal = (company: string, key: string, tin: string) =>
   post<{ done: true }>(company, `bank/${key}/portal/tin`, { tin });

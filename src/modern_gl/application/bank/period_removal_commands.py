@@ -1,9 +1,11 @@
 """«Удалить загруженное за период»: a statement loaded wrong is deleted at once and loaded
 again — every line of the account in the period that a bank's file or the portal brought
-(D243: each stays listed as removed until the next load brings it back, `_forget_removed`);
-lines typed by hand stay. The portal's loads inside the period are forgotten too: the
-next load is not «loaded already». All or none: a line of the closed period keeps them
-all, and the message names its number."""
+— for good: unlike one line deleted (D243), none stays listed as removed, and the bank's
+lines deleted before in the period are no more listed either: the user starts the period
+anew, and a statement of red lines only would be noise (2026-12-10). The lines marked as
+the bank's duplicates stay marked. Lines typed by hand stay. The portal's loads inside the
+period are forgotten too: the next load is not «loaded already». All or none: a line of
+the closed period keeps them all, and the message names its number."""
 
 from __future__ import annotations
 
@@ -47,6 +49,7 @@ class BankPeriodRemovalCommands(BankRemovalCommands):
                 )
             ]
             removed = self.remove_bank_operations(company_id, ids)
+            self._forget_removals(company_id, place, date_from, date_to)
             loads = self.conn.execute(
                 "DELETE FROM bank_portal_loads WHERE company_id = ? AND account_id = ? "
                 "AND COALESCE(value_id, 0) = ? AND date_from >= ? AND date_to <= ?",
@@ -61,3 +64,14 @@ class BankPeriodRemovalCommands(BankRemovalCommands):
                     {"value_id": place.value_id, "from": date_from, "to": date_to},
                 )
         return PeriodRemoved(removed, loads)
+
+    def _forget_removals(
+        self, company_id: int, place: BankPlace, date_from: str, date_to: str
+    ) -> None:
+        for r in self.conn.execute(
+            "DELETE FROM bank_operation_removals WHERE company_id = ? AND account_id = ? "
+            "AND COALESCE(value_id, 0) = ? AND doc_date BETWEEN ? AND ? AND is_duplicate = 0 "
+            "RETURNING id, number",
+            (company_id, place.account_id, place.value_id or 0, date_from, date_to),
+        ).fetchall():
+            self._audit(company_id, "bank_removal", r["id"], "delete", {"number": r["number"]})

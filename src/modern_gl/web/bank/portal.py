@@ -2,11 +2,19 @@
 operations read from the tax portal for a period, what each becomes — nothing written —
 then the ones ticked loaded. The portal is signed in by the program's own window on this
 computer, for this company's VÖEN only (D113, D273); the token never reaches the browser.
-`application.bank` decides everything; here it is said as JSON."""
+`application.bank` decides everything; here it is said as JSON.
+
+Reading the portal takes a while (a page of operations at a time): it runs outside the reader
+(`Write(alone=True)`), holding no connection, and says how far it got (`progress`) — the
+page asks every second; what was read is kept a few minutes (`_READ`), so a tick and
+«Провести» do not read the portal again (2026-12-10: the user could not tell whether the
+load went on or stood)."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import threading
+import time
+from collections.abc import Callable, Mapping
 from datetime import date
 from typing import Any
 
@@ -28,7 +36,7 @@ from modern_gl.application.bank.imported import KNOWN, POSTED, ImportRow
 from modern_gl.application.bank.places import BankPlace
 from modern_gl.application.bank.statement import place_balance
 from modern_gl.application.ledger import Ledger
-from modern_gl.application.queries import company_tax_id, document_numbers
+from modern_gl.application.queries import document_numbers
 from modern_gl.domain.period_presets import portal_presets
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
@@ -99,16 +107,46 @@ def _period(data: Mapping[str, Any], today: date) -> tuple[date, date]:
     return first, last
 
 
-def _fetch(
-    conn: Connection, company_id: int, data: Mapping[str, Any], today: date
+Where = tuple[str, str]  # the company (its file's name), the account's key
+
+_STEPS: dict[Where, str] = {}  # what the reading of the portal does now, by company and account
+_READ: dict[Where, tuple[tuple[str, str], DepositFetched, float]] = {}  # the last read
+_HELD = threading.Lock()  # both: held a moment only
+KEEP_READ = 10 * 60  # seconds: as long as the portal's token lives
+
+
+def say(where: Where, text: str) -> None:
+    """How far the reading of the portal got; '' — done."""
+    with _HELD:
+        if text:
+            _STEPS[where] = text
+        else:
+            _STEPS.pop(where, None)
+
+
+def progress(where: Where) -> dict[str, Any]:
+    """What the page shows while it waits."""
+    with _HELD:
+        return {"step": _STEPS.get(where, "")}
+
+
+def read_portal(
+    where: Where, tin: str, data: Mapping[str, Any], today: date, again: bool
 ) -> DepositFetched:
-    """The portal's operations by the token kept for this company's VÖEN (D113): the page
-    signed in just before (`signin`), nothing here waits for the portal's window."""
+    """The portal's operations of the period by the token kept for this company's VÖEN
+    (D113): the page signed in just before (`signin`), nothing here waits for the portal's
+    window. `again` — read anew; else the period read a moment ago is taken as it was."""
     first, last = _period(data, today)
-    tin = company_tax_id(conn, company_id) or ""
+    period = (first.isoformat(), last.isoformat())
+    with _HELD:
+        kept = _READ.get(where)
+    if not again and kept and kept[0] == period and time.monotonic() - kept[2] < KEEP_READ:
+        return kept[1]
     token = kept_token(tin)
     try:
-        return fetch_deposit(EtaxesClient(token), first, today, tin, lambda _: None, last)
+        fetched = fetch_deposit(
+            EtaxesClient(token), first, today, tin, lambda text: say(where, text), last
+        )
     except TokenExpiredError as e:
         forget(tin)
         raise ValueError(
@@ -116,6 +154,17 @@ def _fetch(
         ) from e
     except PortalError as e:
         raise ValueError(str(e)) from e
+    finally:
+        say(where, "")
+    with _HELD:
+        _READ[where] = (period, fetched, time.monotonic())
+    return fetched
+
+
+def forget_read(where: Where) -> None:
+    """The books changed by what was read: the next check reads the portal anew."""
+    with _HELD:
+        _READ.pop(where, None)
 
 
 def signin(tin: str | None, company: str) -> dict[str, Any]:
@@ -149,13 +198,17 @@ def bind(ledger: Ledger, company_id: int, data: Mapping[str, Any]) -> dict[str, 
 
 
 def check(
-    ledger: Ledger, company_id: int, key: str, data: Mapping[str, Any], today: date
+    ledger: Ledger,
+    company_id: int,
+    key: str,
+    data: Mapping[str, Any],
+    today: date,
+    fetched: DepositFetched,
 ) -> dict[str, Any]:
     """What loading the period would do, nothing written; `take` — the references ticked
-    (None — all): the balances are said as they will be. The portal is signed in
-    before (`signin`)."""
+    (None — all): the balances are said as they will be. The portal read before
+    (`read_portal`)."""
     place = deposit_place(ledger.conn, company_id, key)
-    fetched = _fetch(ledger.conn, company_id, data, today)
     period = (fetched.date_from, fetched.date_to)
     seen = ledger.bank.preview_vat_deposit(
         company_id, place, fetched.operations, fetched.balance, period
@@ -173,12 +226,20 @@ def check(
 
 
 def load(
-    ledger: Ledger, company_id: int, key: str, data: Mapping[str, Any], today: date
+    ledger: Ledger,
+    company_id: int,
+    key: str,
+    data: Mapping[str, Any],
+    today: date,
+    fetched: DepositFetched,
+    step: Callable[[str], None] = lambda _: None,
 ) -> dict[str, Any]:
-    """The operations ticked into the books: posted, or all of them drafts (`post`)."""
+    """The operations ticked into the books: posted, or all of them drafts (`post`);
+    `step` — how many are being written, said to the page meanwhile."""
     place = deposit_place(ledger.conn, company_id, key)
-    fetched = _fetch(ledger.conn, company_id, data, today)
     take = data.get("take")
+    count = len(fetched.operations) if take is None else len(take)
+    step(tr("Записываю в книгу операций: {n}…", n=count))
     done = ledger.bank.import_vat_deposit(
         company_id,
         place,
