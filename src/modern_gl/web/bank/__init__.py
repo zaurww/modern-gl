@@ -7,6 +7,7 @@ from __future__ import annotations
 from functools import partial
 
 from modern_gl.web.bank.answers import (
+    account_add,
     accounts_page,
     file_check,
     file_load,
@@ -39,6 +40,7 @@ register(
             *(Read(f"bank/{{key}}/{w}", partial(line_lists, w), writable=True) for w in LISTS),
         ),
         writes=(
+            Write("bank/new", account_add),
             Write("bank/file", file_load, max_body=MAX_FILES),
             Write("bank/file/check", file_check, max_body=MAX_FILES),
             Write("bank/{key}/line", line_post),

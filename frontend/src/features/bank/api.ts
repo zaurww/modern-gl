@@ -20,7 +20,22 @@ export type BankAccount = {
   tone: Tone;
 };
 
-export type BankAccounts = Answer & { groups: { kind: string; name: string; accounts: BankAccount[] }[] };
+/** What the form of a new account offers (only with `--write`). */
+export type NewAccountForm = {
+  kinds: { kind: string; title: string; hint: string }[];
+  currencies: { id: number; code: string }[];
+};
+
+export type BankAccounts = Answer & {
+  groups: { kind: string; name: string; accounts: BankAccount[] }[];
+  newAccount?: NewAccountForm;
+};
+
+export type NewAccount = { kind: string; iban: string; currency: string; name: string; digits: string };
+
+/** A new bank account: the GL account follows its kind (the server decides); its key. */
+export const addAccount = (company: string, body: NewAccount) =>
+  post<{ key: string }>(company, "bank/new", body);
 
 export type Place = { key: string; title: string; code: string; currency: string; cash: boolean; deposit: boolean };
 
