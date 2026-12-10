@@ -13,7 +13,7 @@ from collections.abc import Callable
 from PySide6.QtWidgets import QMessageBox
 
 from modern_gl.application.bank import BulkPosted, NotThisAccount, Removed, StatementLine
-from modern_gl.application.bank.words import removed_text
+from modern_gl.application.bank.words import not_this_text, reasons, removed_text
 from modern_gl.desktop.reports_page import MenuAction, ReportPage
 from modern_gl.domain.errors import LedgerError
 from modern_gl.i18n import tr
@@ -190,18 +190,3 @@ class RemovalActions(ReportPage):
             self.s.notify(str(e))
             return
         self.refresh()
-
-
-def not_this_text(done: NotThisAccount) -> str:
-    """«Убрано строк банка: 2 · остаток банка снят за 2 дн. · IBAN счёта снят»."""
-    text = tr("Убрано строк банка: {n}", n=len(done.operations) + len(done.removals))
-    if done.closings:
-        text += "  ·  " + tr("остаток банка снят за {n} дн.", n=len(done.closings))
-    if done.ibans:
-        text += "  ·  " + tr("IBAN счёта снят")
-    return text
-
-
-def reasons(result: BulkPosted) -> str:
-    """«№163: строка 1: не указан счёт» — a line for each operation left as it was."""
-    return "\n".join(f"№{number}: {why}" for number, why in result.failed)
