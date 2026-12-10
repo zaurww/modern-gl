@@ -48,3 +48,22 @@ def test_the_portal_window_builds_its_browser_first(qtbot, monkeypatch):
     assert dialog.view.loaded is not None
     assert dialog.view.loaded.toString() == portal_login.LOGIN_URL
     assert "1234567890" in dialog.state.text() or dialog.state.text()
+
+
+def test_the_lone_portal_window_lets_keepass_over_it(qtbot):
+    """2026-12-10: the window for the browser stayed «always on top» — KeePass, from which
+    the password is typed, could not be put over it. On top only to come forward."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QDialog
+
+    dialog = QDialog()
+    qtbot.addWidget(dialog)
+    dialog.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
+    dialog.show()
+    qtbot.waitExposed(dialog)
+
+    portal_login.let_others_over(dialog)
+
+    handle = dialog.windowHandle()
+    assert not handle.flags() & Qt.WindowType.WindowStaysOnTopHint
+    assert dialog.isVisible()

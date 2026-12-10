@@ -169,9 +169,20 @@ def sign_in(parent: QWidget | None = None, company: str = "") -> str | None:
         dialog.show()
         dialog.raise_()
         dialog.activateWindow()
+        # on top only to come forward: then an ordinary window, so that KeePass and other
+        # windows can be put over it (the password is typed from them)
+        QTimer.singleShot(1500, lambda: let_others_over(dialog))
     if dialog.exec() == QDialog.DialogCode.Accepted:
         return dialog.token
     return None
+
+
+def let_others_over(dialog: QDialog) -> None:
+    """Drop «always on top» from a window already shown: through its native window, which
+    changes the flag in place (the widget's own setter would hide and recreate it)."""
+    handle = dialog.windowHandle()
+    if handle is not None:
+        handle.setFlag(Qt.WindowType.WindowStaysOnTopHint, False)
 
 
 _TOKEN: list[str] = []  # the portal session open in the program: in memory only (D72)
