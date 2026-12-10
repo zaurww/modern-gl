@@ -12,7 +12,9 @@ from modern_gl.domain.money import format_minor
 from modern_gl.i18n import tr
 
 if TYPE_CHECKING:
+    from modern_gl.application.bank.batch_commands import BulkPosted
     from modern_gl.application.bank.removal_commands import Removed
+    from modern_gl.application.bank.wrong_account_commands import NotThisAccount
 
 
 def checks_text(a: BankAccount) -> str:
@@ -70,3 +72,18 @@ def removed_text(done: Removed, others: int = 0, duplicate: bool = False) -> str
     if others:
         text += "  ·  " + tr("других документов {n} — не тронуты", n=others)
     return text
+
+
+def not_this_text(done: NotThisAccount) -> str:
+    """«Убрано строк банка: 2 · остаток банка снят за 2 дн. · IBAN счёта снят»."""
+    text = tr("Убрано строк банка: {n}", n=len(done.operations) + len(done.removals))
+    if done.closings:
+        text += "  ·  " + tr("остаток банка снят за {n} дн.", n=len(done.closings))
+    if done.ibans:
+        text += "  ·  " + tr("IBAN счёта снят")
+    return text
+
+
+def reasons(result: BulkPosted) -> str:
+    """«№163: строка 1: не указан счёт» — a line for each operation left as it was."""
+    return "\n".join(f"№{number}: {why}" for number, why in result.failed)
