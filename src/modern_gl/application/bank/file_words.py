@@ -7,13 +7,9 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 
 from modern_gl.application.bank.file_commands import FileImported
-from modern_gl.application.bank.files import BankFile
 from modern_gl.application.bank.imported import DRAFT, KNOWN, LINKED, POSTED, SKIPPED, ImportRow
-from modern_gl.application.invoices import eqaime_known
-from modern_gl.domain.dates import date_range
 from modern_gl.domain.money import format_minor
 from modern_gl.i18n import tr
-from modern_gl.infrastructure.db import Connection
 
 CHOICES = (POSTED, DRAFT, LINKED)  # what can be left out; KNOWN is in the books already
 
@@ -105,22 +101,4 @@ def rates_text(missing: Mapping[str, Sequence[str]]) -> str:
         return ""
     return tr(
         "Нет курса ЦБА: {what}. Без курса строки этих дней не проводятся.", what=", ".join(parts)
-    )
-
-
-def eqaime_advice(
-    conn: Connection, company_id: int, files: Sequence[BankFile], seen: FileImported
-) -> str:
-    """Senders the directory lacks and no e-qaimə of the files' months known: the
-    names and the unpaid come from the portal — better loaded first (D205, D206)."""
-    if not seen.unknown_parties or not files:
-        return ""
-    first = min(f.date_from for f in files)
-    last = max(f.date_to for f in files)
-    if eqaime_known(conn, company_id, first[:8] + "01", last):
-        return ""
-    return tr(
-        "За {period} e-qaimə не загружены: контрагентов и неоплаченные программа берёт "
-        "из них. Лучше сначала загрузить e-qaimə с портала, потом выписку.",
-        period=date_range(first, last, "–"),
     )

@@ -65,6 +65,7 @@ class SubcontoInfo:
     parent_id: int | None = None  # the group it is in
     is_group: bool = False  # a folder of elements, never chosen on a posting
     tags: frozenset[int] = frozenset()  # «Связанная сторона», «Арендодатель» (D64)
+    provisional: bool = False  # the name only a bank's file gave: the portal's replaces it
 
     @property
     def label(self) -> str:
@@ -154,7 +155,7 @@ class Catalog:
         self._by_kind: dict[int, list[SubcontoInfo]] = {k: [] for k in self.kinds}
         for r in self.conn.execute(
             "SELECT id, kind_id, name, code, active, currency_id, owner_id, tax_id, "
-            "nonresident, country, parent_id, is_group FROM subconto_values "
+            "nonresident, country, parent_id, is_group, name_provisional FROM subconto_values "
             "WHERE company_id = ? ORDER BY name",
             (self.company_id,),
         ):
@@ -173,6 +174,7 @@ class Catalog:
                     r["parent_id"],
                     bool(r["is_group"]),
                     frozenset(value_tags.get(r["id"], ())),
+                    bool(r["name_provisional"]),
                 )
             )
         for values in self._by_kind.values():

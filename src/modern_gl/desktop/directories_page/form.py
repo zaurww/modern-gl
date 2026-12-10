@@ -253,6 +253,8 @@ class DirectoriesForm(PageWidget):
                 if v.parent_id == value.id and not v.is_group
             )
             text = f"{text}   {count}" if count else text
+        if value.provisional:  # the portal's name replaces it by itself
+            text = f"{text}  ·  {tr('имя из банка')}"
         if not value.active:
             text = f"{text}  ·  {tr('скрыт')}"
         return " " * 2 * depth + text  # an element of a group stands past its icon

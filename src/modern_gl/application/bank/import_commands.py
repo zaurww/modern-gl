@@ -133,8 +133,20 @@ class BankImportCommands(BankAdvanceCommands, BankStatementCommands):
                     self.ledger.set_subconto_value_tax(company_id, existing, op.tin)
                 self.ledger.set_subconto_value_legal_name(company_id, existing, op.name)
                 added.add(existing)
+            elif op.name and self._guessed_name(company_id, existing):
+                # a bank's file named it first: the portal's name now
+                self.ledger.set_official_name(company_id, existing, op.name, short_name(op.name))
             found[key] = existing
         return found, added
+
+    def _guessed_name(self, company_id: int, value_id: int) -> bool:
+        """A counterparty without the portal's name yet: none, or a bank's file's guess."""
+        row = self.conn.execute(
+            "SELECT legal_name, name_provisional FROM subconto_values "
+            "WHERE company_id = ? AND id = ?",
+            (company_id, value_id),
+        ).fetchone()
+        return row is not None and (not row["legal_name"] or bool(row["name_provisional"]))
 
     def move_fees_to(self, company_id: int, fee_account: int) -> int:
         """The fees of the open period on other accounts go to `fee_account` (loaded before

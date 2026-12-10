@@ -1,17 +1,19 @@
-"""The other side of a statement's line (D205): the bank's file never adds a
-counterparty — the bank's spelling is a hint, the name comes from the tax portal. A line
-whose sender the directory lacks waits as a draft that keeps the sender's VÖEN and name;
-the counterparty is found by them once it is there.
+"""The other side of a statement's line (D205, D-new-party-names): a sender with a VÖEN the
+directory lacks is added under the bank's spelling, marked a guess — the tax portal's
+name replaces it by itself, whichever is loaded first. A sender without a VÖEN the
+directory lacks waits as a draft that keeps its name; the counterparty is found by it
+once it is there.
 
 One company (VÖEN 1400000001), Kapital AZN on 51, opening 5 000.00. Hand-calculated:
 
 File of 01.08–05.08:
-  03.08  −300.00  BETA MMC, VÖEN 2200000002, «avans»           → draft, no counterparty
-  03.08  −118.00  BETA MMC, «MT260800000007»                   → draft, no counterparty
-  05.08  +500.00  VIAL-CAS-BEL abroad, no VÖEN                 → draft, no counterparty
+  03.08  −300.00  BETA MMC, VÖEN 2200000002, «avans»     → draft of «BETA MMC» (a guess)
+  03.08  −118.00  BETA MMC, «MT260800000007»             → draft of «BETA MMC» (a guess)
+  05.08  +500.00  VIAL-CAS-BEL abroad, no VÖEN           → draft, no counterparty
 
-Then the purchases come (as the e-qaimə import brings them): «BETA TREYD MMC» with that
-VÖEN, 02.08 — MT260800000007 for 118.00 and MT260800000009 for 200.00. The drafts find it:
+Then the purchases come (as the e-qaimə import brings them): «"BETA TREYD" MƏHDUD
+MƏSULİYYƏTLİ CƏMİYYƏTİ» with that VÖEN — the guess becomes «BETA TREYD MMC» — of 02.08:
+MT260800000007 for 118.00 and MT260800000009 for 200.00. The drafts are spread again:
   −300.00, no number: over the unpaid ones, oldest first — 118.00 [..07] + 182.00 [..09]
   −118.00, «..07»: unpaid 118.00, not exceeded — 118.00 [..07]
 """
@@ -25,6 +27,7 @@ from modern_gl.application.bank.file_import import iban_places
 from modern_gl.application.bank.files import read_bank_file
 from modern_gl.application.bank.imported import DRAFT
 from modern_gl.application.bank.operations import BankOperationInput
+from modern_gl.application.eqaime.counterparties import NewCounterparty, add_counterparties
 from modern_gl.application.ledger.inputs import PostingInput
 from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.i18n import tr
@@ -46,7 +49,11 @@ LATER = [
 
 @pytest.fixture
 def firm(ledger):
-    cid = ledger.create_company("ООО Стороны выписки")
+    return firm_of(ledger)
+
+
+def firm_of(ledger, name="ООО Стороны выписки"):
+    cid = ledger.create_company(name)
     ledger.set_company_tax_id(cid, OWN_TIN)
     apply_chart_template(ledger, cid, "1c77", "ru")
     acc = {c: ledger.account_id(cid, c) for c in ("26", "51", "60.1", "62.1", "80")}
@@ -86,12 +93,30 @@ def counterparties(ledger, firm) -> int:
     ).fetchone()[0]
 
 
+BETA_OFFICIAL = '"BETA TREYD" MƏHDUD MƏSULİYYƏTLİ CƏMİYYƏTİ'
+
+
+def from_the_portal(ledger, cid, tin: str, official: str, name: str) -> int:
+    """The counterparty as the e-qaimə import adds it — or takes it, the bank's file
+    having added it first."""
+    party = NewCounterparty(tin, official, name)
+    return add_counterparties(ledger, cid, [party])[party.key]
+
+
+def directory_row(ledger, value_id):
+    return tuple(
+        ledger.conn.execute(
+            "SELECT name, tax_id, legal_name, name_provisional FROM subconto_values WHERE id = ?",
+            (value_id,),
+        ).fetchone()
+    )
+
+
 def purchases_of_beta(ledger, firm) -> int:
-    """Beta as the e-qaimə import adds it — the portal's name, the VÖEN — and its two
+    """Beta as the e-qaimə import brings it — the portal's name, the VÖEN — and its two
     purchases of 02.08: 118.00 and 200.00."""
     cid, acc = firm["cid"], firm["acc"]
-    beta = ledger.add_subconto_value(cid, firm["kind"], "BETA TREYD MMC")
-    ledger.set_subconto_value_tax(cid, beta, BETA_TIN)
+    beta = from_the_portal(ledger, cid, BETA_TIN, BETA_OFFICIAL, "BETA TREYD MMC")
     ledger.post_new(
         cid,
         "2026-08-02",
@@ -107,23 +132,26 @@ def purchases_of_beta(ledger, firm) -> int:
     return beta
 
 
-def test_the_file_adds_no_counterparty(ledger, firm, file):
+def test_the_file_adds_a_sender_with_voen_under_the_banks_name(ledger, firm, file):
     cid = firm["cid"]
     before = counterparties(ledger, firm)
     done = ledger.bank.import_bank_files(cid, [file], firm["places"])
-    assert counterparties(ledger, firm) == before  # the owner alone, as it was
-    assert (done.posted, done.drafts, done.unknown_parties) == (0, 3, 2)
-    reasons = {row.op.reference: (row.state, row.reason) for row in done.rows}
-    waits = tr("контрагента нет в справочнике: {name}, VÖEN {tin}", name="BETA MMC", tin=BETA_TIN)
-    assert reasons["1003"] == (DRAFT, waits)
-    assert reasons["1004"] == (DRAFT, waits)
-    assert reasons["1007"] == (DRAFT, tr("контрагента нет в справочнике: {name}", name=VIAL))
-
+    assert counterparties(ledger, firm) == before + 1  # Beta; Vial has no VÖEN
+    assert (done.posted, done.drafts, done.unknown_parties) == (0, 3, 1)
     ops = operations(ledger, cid)
     advance, named, abroad = ops["1003"], ops["1004"], ops["1007"]
-    for op in (advance, named, abroad):
-        assert (op.status, op.counterparty_id) == ("draft", None)
-        assert all(not any(line.subconto) for line in op.lines)  # nobody else's either
+    beta = advance.counterparty_id
+    assert directory_row(ledger, beta) == ("BETA MMC", BETA_TIN, None, 1)  # a guess
+    assert named.counterparty_id == beta
+    reasons = {row.op.reference: (row.state, row.reason) for row in done.rows}
+    assert reasons["1003"] == (DRAFT, tr("в назначении нет e-qaimə и долга нет — аванс?"))
+    assert reasons["1004"] == (
+        DRAFT,
+        tr("e-qaimə {n} нет среди неоплаченных у контрагента", n="MT260800000007"),
+    )
+    assert reasons["1007"] == (DRAFT, tr("контрагента нет в справочнике: {name}", name=VIAL))
+    assert (abroad.status, abroad.counterparty_id) == ("draft", None)
+    assert all(not any(line.subconto) for line in abroad.lines)  # nobody else's either
     assert (advance.party_tin, advance.party_name) == (BETA_TIN, "BETA MMC")
     assert (abroad.party_tin, abroad.party_name) == ("", VIAL)
     assert lines(ledger, advance) == [("60.1", 30000, "")]
@@ -131,13 +159,15 @@ def test_the_file_adds_no_counterparty(ledger, firm, file):
     assert lines(ledger, abroad) == [("62.1", 50000, "")]
 
 
-def test_the_drafts_find_the_counterparty_once_it_is_there(ledger, firm, file):
+def test_the_portal_names_it_and_the_drafts_are_spread_again(ledger, firm, file):
     cid = firm["cid"]
     ledger.bank.import_bank_files(cid, [file], firm["places"])
-    assert ledger.bank.adopt_parties(cid) == 0  # nobody to find yet
+    guessed = operations(ledger, cid)["1003"].counterparty_id
     beta = purchases_of_beta(ledger, firm)
+    assert beta == guessed  # the same counterparty: its VÖEN
+    assert directory_row(ledger, beta) == ("BETA TREYD MMC", BETA_TIN, BETA_OFFICIAL, 0)
 
-    assert ledger.bank.adopt_parties(cid) == 2
+    assert ledger.bank.adopt_parties(cid) == 0  # nobody new: Beta was there
     ops = operations(ledger, cid)
     advance, named, abroad = ops["1003"], ops["1004"], ops["1007"]
     assert (advance.status, advance.counterparty_id) == ("draft", beta)
@@ -154,11 +184,47 @@ def test_the_drafts_find_the_counterparty_once_it_is_there(ledger, firm, file):
     }
     assert notes["1003"] == tr("в назначении нет e-qaimə — разложено по старым")
     assert notes["1004"] == ""
-    assert ledger.bank.adopt_parties(cid) == 0  # nothing left to find
-    assert (
-        ledger.conn.execute("SELECT name FROM subconto_values WHERE id = ?", (beta,)).fetchone()[0]
-        == "BETA TREYD MMC"
-    )  # the portal's name: the bank's is not written
+    assert ledger.bank.adopt_parties(cid) == 0  # nothing left to do
+    assert lines(ledger, operations(ledger, cid)["1003"]) == lines(ledger, advance)
+
+
+def what_came_out(ledger, firm):
+    """The directory's Beta and the bank's lines of Beta, by reference."""
+    ops = operations(ledger, firm["cid"])
+    beta = ops["1003"].counterparty_id
+    notes = {
+        r["reference"]: r["note"]
+        for r in ledger.conn.execute("SELECT reference, note FROM bank_operations")
+    }
+    paid = {ref: (lines(ledger, ops[ref]), notes[ref]) for ref in ("1003", "1004")}
+    return directory_row(ledger, beta), counterparties(ledger, firm), paid
+
+
+def test_the_order_of_loading_changes_nothing(ledger, firm, file):
+    """Bank then purchases, or purchases then bank: one Beta, the portal's name, the
+    same lines (the e-qaimə import has the bank's drafts spread again, `adopt_parties`)."""
+    cid = firm["cid"]
+    ledger.bank.import_bank_files(cid, [file], firm["places"])
+    purchases_of_beta(ledger, firm)
+    ledger.bank.adopt_parties(cid)
+    bank_first = what_came_out(ledger, firm)
+
+    other = firm_of(ledger, "ООО Сначала покупки")
+    purchases_of_beta(ledger, other)
+    ledger.bank.import_bank_files(other["cid"], [file], other["places"])
+    assert what_came_out(ledger, other) == bank_first
+    assert bank_first[0] == ("BETA TREYD MMC", BETA_TIN, BETA_OFFICIAL, 0)
+
+
+def test_a_name_a_person_gave_stays(ledger, firm, file):
+    """The guess «BETA MMC» renamed by a person «Бета»: the portal brings only the
+    official name."""
+    cid = firm["cid"]
+    ledger.bank.import_bank_files(cid, [file], firm["places"])
+    beta = operations(ledger, cid)["1003"].counterparty_id
+    ledger.update_subconto_value(cid, beta, "Бета")
+    assert purchases_of_beta(ledger, firm) == beta
+    assert directory_row(ledger, beta) == ("Бета", BETA_TIN, BETA_OFFICIAL, 0)
 
 
 def test_the_next_file_finds_it_before_its_lines(ledger, firm, file, tmp_path):
@@ -172,7 +238,7 @@ def test_the_next_file_finds_it_before_its_lines(ledger, firm, file, tmp_path):
     assert done.unknown_parties == 1  # VIAL-CAS-BEL still
     ops = operations(ledger, cid)
     assert [ops[ref].counterparty_id for ref in ("1003", "1004", "1101")] == [beta] * 3
-    assert counterparties(ledger, firm) == 2  # the owner and Beta
+    assert counterparties(ledger, firm) == 2  # the owner and Beta: one, by its VÖEN
 
 
 def test_a_sender_without_voen_is_known_as_last_time(ledger, firm, file, tmp_path):
@@ -233,22 +299,23 @@ def session(ledger, firm):
 
 
 def test_the_form_names_the_sender_and_adds_it(qtbot, ledger, firm, file, session, monkeypatch):
-    """The draft of −300.00 opened: «В выписке: BETA MMC, VÖEN 2200000002 — в справочнике
-    нет». The button opens the directory's window with the bank's name and VÖEN to check;
-    accepted — Beta is the counterparty of this line and of its other waiting line."""
+    """The draft of +500.00 opened (no VÖEN): «В выписке: VIAL… — в справочнике нет».
+    The button opens the directory's window with the bank's name to check; accepted —
+    Vial is the counterparty of this line."""
     from PySide6.QtWidgets import QDialog
 
+    from modern_gl.application.invoices.counterparties import short_name
     from modern_gl.desktop.bank_operation_page import BankOperationPage
     from modern_gl.desktop.directories_page import ValueDialog
 
     cid = firm["cid"]
     ledger.bank.import_bank_files(cid, [file], firm["places"])
-    advance = operations(ledger, cid)["1003"]
-    page = BankOperationPage(session, advance.id)
+    session.catalog.reload()
+    abroad = operations(ledger, cid)["1007"]
+    page = BankOperationPage(session, abroad.id)
     qtbot.addWidget(page)
-    who = tr("{name}, VÖEN {tin}", name="BETA MMC", tin=BETA_TIN)
     assert not page.party_note.isHidden()
-    assert page.party_text.text() == tr("В выписке: {who} — в справочнике нет", who=who)
+    assert page.party_text.text() == tr("В выписке: {who} — в справочнике нет", who=VIAL)
     assert page.btn_party.text() == tr("Добавить в справочник…")
     shown = {}
 
@@ -258,44 +325,37 @@ def test_the_form_names_the_sender_and_adds_it(qtbot, ledger, firm, file, sessio
 
     monkeypatch.setattr(ValueDialog, "exec", exec_)
     page.btn_party.click()
-    assert shown == {"name": "BETA MMC", "tin": BETA_TIN}
-    beta = ledger.conn.execute(
-        "SELECT id, name, legal_name FROM subconto_values WHERE company_id = ? AND tax_id = ?",
-        (cid, BETA_TIN),
-    ).fetchone()
-    assert (beta["name"], beta["legal_name"]) == ("BETA MMC", None)  # no official name yet
-    assert page.counterparty == beta["id"]
+    assert shown == {"name": short_name(VIAL), "tin": ""}
+    vial = ledger.conn.execute(
+        "SELECT id FROM subconto_values WHERE company_id = ? AND name = ?",
+        (cid, short_name(VIAL)),
+    ).fetchone()["id"]
+    assert page.counterparty == vial
     assert page.party_note.isHidden()
     assert not page.dirty  # as the import would have made it: saved already
-    ops = operations(ledger, cid)
-    assert [ops[ref].counterparty_id for ref in ("1003", "1004")] == [beta["id"]] * 2
-    assert ops["1007"].counterparty_id is None
+    assert operations(ledger, cid)["1007"].counterparty_id == vial
 
 
 def test_the_form_offers_the_one_found_meanwhile(qtbot, ledger, firm, file, session):
-    """Beta came with its purchases while the draft waited: the form says who it is in
-    the directory; «Подставить» — the lines over its unpaid e-qaimə."""
+    """«Vial» came into the directory under the bank's name while the draft waited: the
+    form says who it is; «Подставить» — this line is its."""
     from modern_gl.desktop.bank_operation_page import BankOperationPage
 
     cid = firm["cid"]
     ledger.bank.import_bank_files(cid, [file], firm["places"])
-    beta = purchases_of_beta(ledger, firm)
+    vial = ledger.add_subconto_value(cid, firm["kind"], VIAL)
     session.catalog.reload()
-    advance = operations(ledger, cid)["1003"]
-    page = BankOperationPage(session, advance.id)
+    abroad = operations(ledger, cid)["1007"]
+    page = BankOperationPage(session, abroad.id)
     qtbot.addWidget(page)
-    who = tr("{name}, VÖEN {tin}", name="BETA MMC", tin=BETA_TIN)
     assert page.party_text.text() == tr(
-        "В выписке: {who} — в справочнике это «{name}»", who=who, name="BETA TREYD MMC"
+        "В выписке: {who} — в справочнике это «{name}»", who=VIAL, name=VIAL
     )
     assert page.btn_party.text() == tr("Подставить")
-    assert operations(ledger, cid)["1003"].counterparty_id is None  # opening wrote nothing
+    assert operations(ledger, cid)["1007"].counterparty_id is None  # opening wrote nothing
     page.btn_party.click()
-    assert page.counterparty == beta
-    assert lines(ledger, operations(ledger, cid)["1003"]) == [
-        ("60.1", 11800, "MT260800000007"),
-        ("60.1", 18200, "MT260800000009"),
-    ]
+    assert page.counterparty == vial
+    assert lines(ledger, operations(ledger, cid)["1007"]) == [("62.1", 50000, "")]
 
 
 def test_a_posted_or_hand_made_operation_has_no_note(qtbot, ledger, firm, file, session):
@@ -306,33 +366,37 @@ def test_a_posted_or_hand_made_operation_has_no_note(qtbot, ledger, firm, file, 
     assert page.party_note.isHidden()
 
 
-def test_a_customer_is_found_the_same_way(ledger, firm, tmp_path):
+def test_a_customer_is_named_the_same_way(ledger, firm, tmp_path):
     """Sales, by hand: 03.08 +236.00 from GAMMA MMC (VÖEN 3300000003), «MT260800000011»,
-    the directory lacks it — a draft on 62.1, nobody added. Then its sale of 02.08 for
-    236.00 under the portal's name: the draft is Gamma's, 236.00 on that e-qaimə."""
+    the directory lacks it — «GAMMA MMC» added (a guess), a draft on 62.1. Then its sale
+    of 02.08 for 236.00 under the portal's name: the guess is renamed, the draft 236.00 on
+    that e-qaimə."""
     cid, acc = firm["cid"], firm["acc"]
     other = "AZ55AIIB00000000000000000003 / GAMMA MMC / 3300000003"
     money = ("2026-08-03", "1201 / 701", other, "236", "236", "MT260800000011 e-qaimeye esasen")
     path = kapital_file(tmp_path / "in.xlsx", AZN_IBAN, "AZN", "5000", [money])
     before = counterparties(ledger, firm)
     done = ledger.bank.import_bank_files(cid, [read_bank_file(path)], firm["places"])
-    assert (done.drafts, done.unknown_parties) == (1, 1)
-    assert counterparties(ledger, firm) == before
+    assert (done.drafts, done.unknown_parties) == (1, 0)
+    assert counterparties(ledger, firm) == before + 1
     waiting = operations(ledger, cid)["1201"]
-    assert (waiting.status, waiting.counterparty_id) == ("draft", None)
+    assert waiting.status == "draft"
+    assert directory_row(ledger, waiting.counterparty_id) == ("GAMMA MMC", "3300000003", None, 1)
     assert lines(ledger, waiting) == [("62.1", 23600, "MT260800000011")]
 
-    gamma = ledger.add_subconto_value(cid, firm["kind"], "GAMMA TİCARƏT MMC")
-    ledger.set_subconto_value_tax(cid, gamma, "3300000003")
+    official = '"GAMMA TİCARƏT" MƏHDUD MƏSULİYYƏTLİ CƏMİYYƏTİ'
+    gamma = from_the_portal(ledger, cid, "3300000003", official, "GAMMA TİCARƏT MMC")
+    assert gamma == waiting.counterparty_id
     ledger.post_new(
         cid,
         "2026-08-02",
         [PostingInput(acc["62.1"], acc["80"], "236", [gamma], [gamma], invoice="MT260800000011")],
     )
-    assert ledger.bank.adopt_parties(cid) == 1
+    assert ledger.bank.adopt_parties(cid) == 0
     found = operations(ledger, cid)["1201"]
     assert (found.status, found.counterparty_id) == ("draft", gamma)
     assert lines(ledger, found) == [("62.1", 23600, "MT260800000011")]
+    assert directory_row(ledger, gamma) == ("GAMMA TİCARƏT MMC", "3300000003", official, 0)
 
 
 # ---- a sender without a VÖEN, a counterparty with one (D231) ---------------

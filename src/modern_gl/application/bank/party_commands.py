@@ -1,7 +1,9 @@
-"""A payment's lines over what it pays, and the drafts that wait for a counterparty: a
-line of a bank's file whose sender the directory lacked finds the counterparty once it is
-there — an e-qaimə brought it, a person added it — and is spread over its unpaid e-qaimə
-as the import would have done. It stays a draft: a person checks it."""
+"""A payment's lines over what it pays, and the counterparty of a bank file's line: a
+sender with a VÖEN the directory lacks is added under the bank's spelling, marked a guess
+the tax portal's name replaces (whichever is loaded first, the same directory). A line
+without a VÖEN whose sender the directory lacked finds the counterparty once it is there —
+a person added it — and is spread over its unpaid e-qaimə as the import would have done.
+It stays a draft: a person checks it."""
 
 from __future__ import annotations
 
@@ -24,6 +26,7 @@ from modern_gl.application.bank.operations import (
 )
 from modern_gl.application.bank.parties import statement_party
 from modern_gl.application.invoices import PartyNumbers
+from modern_gl.application.invoices.counterparties import short_name
 from modern_gl.domain.accounts import ADVANCE_PAID, ADVANCE_RECEIVED
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import transaction
@@ -65,44 +68,60 @@ class BankPartyCommands(BankImportCommands):
     _known_numbers: PartyNumbers | None = None
 
     def adopt_parties(self, company_id: int) -> int:
-        """The drafts that wait for a counterparty (loaded from a file, not touched by a
-        person since) get the one found now by the sender's VÖEN or name. How many."""
+        """The drafts loaded from a file and not touched by a person since: one that waits
+        for a counterparty gets the one found now by the sender's VÖEN or name; one that
+        has it is spread again over what is unpaid now (the e-qaimə came after the bank).
+        How many got a counterparty."""
         with transaction(self.conn):
             return self._adopt_parties(company_id)
 
     def _adopt_parties(self, company_id: int) -> int:
-        ids = [
-            r["id"]
+        notes = {
+            r["id"]: r["note"]
             for r in self.conn.execute(
-                "SELECT o.id FROM bank_operations o "
+                "SELECT o.id, o.note FROM bank_operations o "
                 "JOIN documents d ON d.company_id = o.company_id AND d.id = o.document_id "
-                "WHERE o.company_id = ? AND d.status = 'draft' AND o.counterparty_id IS NULL "
+                "WHERE o.company_id = ? AND d.status = 'draft' "
                 "AND o.kind IN (?, ?) AND o.note <> '' "
                 "AND (o.party_tin <> '' OR o.party_name <> '') "
                 "ORDER BY d.doc_date, d.number",
                 (company_id, SUPPLIER, CUSTOMER),
             )
-        ]
+        }
+        ids = list(notes)
         waiting = load_bank_operations(self.conn, company_id, ids)
         found: dict[tuple[str, str], int | None] = {}
         adopted = 0
         for operation_id in ids:
             op = waiting[operation_id]
-            sender = (op.party_tin, op.party_name)
-            if sender not in found:
-                found[sender] = statement_party(self.conn, company_id, *sender)
-            party = found[sender]
+            party = op.counterparty_id
             if party is None:
-                continue
+                sender = (op.party_tin, op.party_name)
+                if sender not in found:
+                    found[sender] = self._bank_party(company_id, *sender)
+                party = found[sender]
+                if party is None:
+                    continue
+                adopted += 1
             lines, why = self._payment_lines(company_id, WaitingPayment(op), party)
+            same = party == op.counterparty_id and tuple(lines) == op.lines
+            if same and why == notes[operation_id]:
+                continue  # nothing new since the import
             data = BankOperationInput(
                 **{f.name: getattr(op, f.name) for f in fields(BankOperationInput)}
             )
             data = replace(data, counterparty_id=party, lines=tuple(lines))
             self.save_bank_operation(company_id, data, operation_id, post=False)
             self._set_note(company_id, operation_id, why)
-            adopted += 1
         return adopted
+
+    def _bank_party(self, company_id: int, tin: str, name: str) -> int | None:
+        """The counterparty of a bank file's sender; one with a VÖEN the directory lacks
+        is added with the bank's name as a guess (`add_provisional_counterparty`)."""
+        found = statement_party(self.conn, company_id, tin, name)
+        if found is None and tin:
+            found = self.ledger.add_provisional_counterparty(company_id, tin, short_name(name))
+        return found
 
     def _payment_lines(
         self, company_id: int, op: Payment, counterparty: int | None, waits: str = ""

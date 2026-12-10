@@ -19,7 +19,6 @@ from modern_gl.application.bank.file_places import FilePlaces, file_places
 from modern_gl.application.bank.file_words import (
     CHOICES,
     drafts_first,
-    eqaime_advice,
     preview_summary,
     rates_text,
     summary,
@@ -148,7 +147,6 @@ def check(ledger: Ledger, company_id: int, data: Mapping[str, Any]) -> dict[str,
     text = preview_summary(seen)
     if waiting:
         text = tr("Выберите счёт для: {files}.", files=", ".join(waiting)) + " " + text
-    notes.append(eqaime_advice(ledger.conn, company_id, files, seen))
     return {
         **answer,
         **_balances(ledger, company_id, files, seen, rows, ticked, written=False),

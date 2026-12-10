@@ -1,5 +1,5 @@
-"""The other side of a bank statement's line: the file adds no counterparty — a sender
-the directory lacks waits as a draft with the bank's VÖEN and name."""
+"""The other side of a bank statement's line: a sender with a VÖEN is added under the
+bank's name until the portal's replaces it; one without waits as a draft."""
 
 from __future__ import annotations
 
@@ -8,11 +8,7 @@ AZ = {
         "kontragent soraqçada yoxdur: {name}, VÖEN {tin}"
     ),
     "контрагента нет в справочнике: {name}": "kontragent soraqçada yoxdur: {name}",
-    "За {period} e-qaimə не загружены: контрагентов и неоплаченные программа берёт "
-    "из них. Лучше сначала загрузить e-qaimə с портала, потом выписку.": (
-        "{period} üçün e-qaimə yüklənməyib: proqram kontragentləri və ödənilməmişləri "
-        "onlardan götürür. Əvvəlcə portaldan e-qaimə, sonra çıxarışı yükləmək daha yaxşıdır."
-    ),
+    "имя из банка": "ad bankdan",
     "Оплачено без номера": "Nömrəsiz ödənilib",
     "контрагент в выписке не назван": "çıxarışda kontragent göstərilməyib",
     ", контрагентов нет в справочнике: {n}": ", soraqçada olmayan kontragentlər: {n}",

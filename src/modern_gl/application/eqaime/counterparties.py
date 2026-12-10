@@ -65,7 +65,9 @@ def add_counterparties(
         kind = ledger.subconto_kind_id(company_id, "counterparty")
         for party in parties:
             existing = known_counterparty(ledger.conn, company_id, party.tax_id, party.portal_name)
-            if existing is not None:
+            if existing is not None:  # a bank's file named it first: the portal's name now
+                if party.portal_name:
+                    ledger.set_official_name(company_id, existing, party.portal_name, party.name)
                 ids[party.key] = existing
                 continue
             name = " ".join(party.name.split()) or party.portal_name or party.tax_id
@@ -159,15 +161,18 @@ def apply_renames(ledger: Ledger, company_id: int, renames: Sequence[RenamedCoun
 
 
 def remember_legal_names(ledger: Ledger, company_id: int, plans: Sequence[InvoicePlan]) -> None:
-    """Known counterparties without an official name get the one of their e-qaimə."""
+    """Known counterparties without an official name get the one of their e-qaimə; one
+    a bank's file named first takes its short form as the name too."""
     for plan in plans:
         if plan.counterparty_id is None or not plan.invoice.party_name:
             continue
         row = ledger.conn.execute(
-            "SELECT legal_name FROM subconto_values WHERE company_id = ? AND id = ?",
+            "SELECT legal_name, name_provisional FROM subconto_values "
+            "WHERE company_id = ? AND id = ?",
             (company_id, plan.counterparty_id),
         ).fetchone()
-        if row is not None and not row["legal_name"]:
-            ledger.set_subconto_value_legal_name(
-                company_id, plan.counterparty_id, plan.invoice.party_name
+        if row is not None and (not row["legal_name"] or row["name_provisional"]):
+            official = plan.invoice.party_name
+            ledger.set_official_name(
+                company_id, plan.counterparty_id, official, short_name(official)
             )

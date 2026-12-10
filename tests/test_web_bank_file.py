@@ -134,7 +134,7 @@ def test_the_check_says_what_each_line_becomes_and_writes_nothing(site, folder, 
     assert rows["1001"]["becomes"] == "60.1 · MT260800000001"
     assert rows["1001"]["state"] == "новая — будет проведена"
     assert rows["1002"]["becomes"] == "91.2"
-    assert rows["1003"]["state"].startswith("черновик: контрагента нет в справочнике")
+    assert rows["1003"]["state"] == "черновик: в назначении нет e-qaimə и долга нет — аванс?"
     assert (rows["1003"]["tone"], rows["1001"]["tone"]) == ("amber", None)
     assert seen["rows"][0]["reference"] == "1003"  # to check — first
     assert all(r["ticked"] is True for r in seen["rows"])

@@ -136,6 +136,23 @@ def test_the_import_posts_what_is_known_and_drafts_the_rest(ledger, firm):
     assert (op.kind, own.status, own_lines) == (TRANSFER, "draft", [(None, 20000, "")])
 
 
+def test_the_portal_names_a_counterparty_a_bank_file_guessed(ledger, firm):
+    """Beta came first from a bank's file: «Beta Mmc» by its VÖEN, a guess. The
+    portal's «"BETA" MƏHDUD MƏSULİYYƏTLİ CƏMİYYƏTİ» replaces it, short: «BETA MMC» — the
+    same counterparty, nobody added."""
+    cid, place = firm["cid"], firm["place"]
+    guessed = ledger.add_provisional_counterparty(cid, "2222222222", "Beta Mmc")
+    done = ledger.bank.import_vat_deposit(cid, place, operations(), 100000)
+    assert done.counterparties == 0
+    beta = load_bank_operation(ledger.conn, cid, by_reference(ledger, cid)["2619000000000001"])
+    assert beta.counterparty_id == guessed
+    row = ledger.conn.execute(
+        "SELECT name, legal_name, name_provisional FROM subconto_values WHERE id = ?",
+        (guessed,),
+    ).fetchone()
+    assert tuple(row) == ("BETA MMC", '"BETA" MƏHDUD MƏSULİYYƏTLİ CƏMİYYƏTİ', 0)
+
+
 def test_the_preview_shows_what_the_import_does_and_writes_nothing(ledger, firm):
     cid, place = firm["cid"], firm["place"]
     before = ledger.conn.execute("SELECT COUNT(*) FROM documents").fetchone()[0]

@@ -182,8 +182,9 @@ class SubcontoCommands(LedgerBase):
         with transaction(self.conn):
             old = self._subconto_value(company_id, value_id)
             try:
-                self.conn.execute(
-                    "UPDATE subconto_values SET name = ?, code = ? WHERE company_id = ? AND id = ?",
+                self.conn.execute(  # a name a person (or the portal) gave is no guess
+                    "UPDATE subconto_values SET name = ?, code = ?, name_provisional = 0 "
+                    "WHERE company_id = ? AND id = ?",
                     (name, code, company_id, value_id),
                 )
             except IntegrityError as e:
@@ -214,6 +215,30 @@ class SubcontoCommands(LedgerBase):
                 "legal_name",
                 {"from": old["legal_name"], "to": legal_name},
             )
+
+    def set_official_name(self, company_id: int, value_id: int, legal_name: str, name: str) -> None:
+        """The tax portal names a counterparty (e-qaimə, ƏDV DH): its official name is
+        remembered; a name only guessed from a bank's file gives way to `name` (the short
+        form of the official one), whichever was loaded first. A person's name stays."""
+        with transaction(self.conn):
+            old = self._subconto_value(company_id, value_id)
+            self.set_subconto_value_legal_name(company_id, value_id, legal_name)
+            name = " ".join(name.split())
+            if old["name_provisional"] and name:
+                self.update_subconto_value(company_id, value_id, name, old["code"])
+
+    def add_provisional_counterparty(self, company_id: int, tax_id: str, name: str) -> int:
+        """A counterparty a bank's file names by its VÖEN and the bank's spelling: the
+        payment is not kept waiting; the portal's name replaces this one by itself."""
+        with transaction(self.conn):
+            kind = self._kind_id(company_id, "counterparty")
+            value_id = self.add_subconto_value(company_id, kind, name.strip() or tax_id)
+            self.set_subconto_value_tax(company_id, value_id, tax_id)
+            self.conn.execute(
+                "UPDATE subconto_values SET name_provisional = 1 WHERE company_id = ? AND id = ?",
+                (company_id, value_id),
+            )
+        return value_id
 
     def set_subconto_value_active(self, company_id: int, value_id: int, active: bool) -> None:
         """Hide an element from entry lists (history and reports keep it), or show it again."""

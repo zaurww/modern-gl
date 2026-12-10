@@ -315,6 +315,7 @@ def main() -> None:
     tagged = session.catalog.values(partners)[1].id  # Бета: the dialog below shows it
     ledger.set_subconto_value_tags(cid, tagged, [related, landlord])
     ledger.set_subconto_value_tags(cid, acme, [related])
+    ledger.add_provisional_counterparty(cid, "2200000002", "GAMMA LOGISTIK MMC")  # a bank's guess
     session.catalog.reload()
     directories.refresh(select_kind=partners)
     shot("8b5_counterparties")

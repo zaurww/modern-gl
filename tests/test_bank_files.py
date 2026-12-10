@@ -74,7 +74,8 @@ from tests.helpers.qt import tree_item
 
 PERIOD = "01/08/2026 - 05/08/2026"
 BANK = "KAPITAL / 9900003611"
-BETA_WAITS = "контрагента нет в справочнике: BETA MMC, VÖEN 2200000002"
+# Beta, new: added under the bank's name (its VÖEN known), its payment an advance?
+BETA_WAITS = "в назначении нет e-qaimə и долга нет — аванс?"
 
 
 AZN_LINES = [
@@ -409,7 +410,7 @@ def test_the_import_posts_what_is_sure_and_drafts_the_rest(ledger, firm, files):
     )
     assert states[("1005", "out")][1] == "налог: выберите счёт (код бюджета 4121211)"
     assert states[("2003", "in")][1] == f"контрагента нет в справочнике: {VIAL}"
-    assert (done.posted, done.drafts, done.known, done.unknown_parties) == (6, 4, 0, 2)
+    assert (done.posted, done.drafts, done.known, done.unknown_parties) == (6, 4, 0, 1)
 
     ids = by_reference(ledger, cid)
     alfa, alfa_lines = lines(ledger, cid, ids["1001"])

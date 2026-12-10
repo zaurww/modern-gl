@@ -18,7 +18,6 @@ from modern_gl.application.bank.file_commands import FileImported
 from modern_gl.application.bank.file_places import file_places
 from modern_gl.application.bank.file_words import (
     drafts_first,
-    eqaime_advice,
     preview_summary,
     summary,
 )
@@ -71,10 +70,6 @@ class BankFileDialog(ImportWindow):
         self.rates_note.setWordWrap(True)
         self.rates_note.hide()
         self.root.addWidget(self.rates_note)
-        self.eqaime_note = QLabel()
-        self.eqaime_note.setWordWrap(True)
-        self.eqaime_note.hide()
-        self.root.addWidget(self.eqaime_note)
         self.fee_account = FeeAccountChoice(session, self.preview)
         self.root.addWidget(self.fee_account)
         self.rows = ImportRows()
@@ -162,11 +157,6 @@ class BankFileDialog(ImportWindow):
             self._show_rows([], text=str(e))
             return
         self.seen = seen
-        say(
-            self.eqaime_note,
-            eqaime_advice(self.s.conn, self.s.company_id, self.files, seen),
-            "warning",
-        )
         text = preview_summary(seen)
         if waiting:
             text = tr("Выберите счёт для: {files}.", files=", ".join(waiting)) + " " + text

@@ -47,7 +47,7 @@ from modern_gl.application.bank.operations import (
     default_memo,
     load_bank_operation,
 )
-from modern_gl.application.bank.parties import statement_party, unknown_party_text
+from modern_gl.application.bank.parties import unknown_party_text
 from modern_gl.application.bank.places import BankPlace
 from modern_gl.application.invoices import PartyNumbers
 from modern_gl.domain.accounts import BANK_FEE
@@ -294,15 +294,16 @@ class BankFileCommands(FileLinkCommands):
         self, company_id: int, ops: Sequence[FileOperation]
     ) -> tuple[dict[str, int], set[str]]:
         """`party_key` -> the counterparty of the suppliers and customers found (by the
-        VÖEN, the name, as last time), and the keys of those the directory lacks: the file
-        adds none — the bank's spelling is not a name."""
+        VÖEN, the name, as last time; one with a VÖEN the directory lacks is added, its
+        name a guess the portal's replaces), and the keys of those without a VÖEN the
+        directory lacks: the file adds none of them — a name alone is no firm."""
         found: dict[str, int] = {}
         unknown: set[str] = set()
         for op in ops:
             key = party_key(op)
             if op.kind not in (SUPPLIER, CUSTOMER) or not key or key in found or key in unknown:
                 continue
-            party = statement_party(self.conn, company_id, op.tin, op.name)
+            party = self._bank_party(company_id, op.tin, op.name)
             if party is None:
                 unknown.add(key)
             else:
