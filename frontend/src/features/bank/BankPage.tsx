@@ -20,7 +20,9 @@ export function BankPage({ company, rest }: { company: string; rest: string[] })
   );
   /** «Загрузить с портала» — the ƏDV deposit account's blue button (D272). */
   const fromPortal = (d: Answer, account: string) => d.writable && (
-    <a className="primary" href={companyPath(company, `bank/${account}/portal`)}>{d.labels.loadPortal}</a>
+    <a className="primary" href={companyPath(company, `bank/${account}/portal`, { from: d.period.from, to: d.period.to })}>
+      {d.labels.loadPortal}
+    </a>
   );
   if (key === "file") {
     return (

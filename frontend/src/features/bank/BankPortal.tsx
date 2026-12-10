@@ -8,6 +8,7 @@ import { Problem } from "../../shared/api/http.ts";
 import { companyPath } from "../../shared/lib/address.ts";
 import { bindPortal, checkPortal, loadPortal, signInPortal, type PortalAnswer, type PortalPage } from "./api.ts";
 import { Rows } from "./ImportRows.tsx";
+import { PeriodPicker } from "../../shared/ui/PeriodPicker.tsx";
 
 const takenOf = (seen: PortalAnswer) => seen.rows.filter((r) => r.ticked).map((r) => r.reference);
 
@@ -73,11 +74,8 @@ export function BankPortal({ data }: { data: PortalPage }) {
     <>
       <div className="bar">
         <span className="grow">
-          <input type="date" aria-label={labels.period} value={period.from} disabled={fixed}
-            onChange={(e) => setPeriod({ ...period, from: e.target.value })} />
-          {" – "}
-          <input type="date" aria-label={labels.period} value={period.to} disabled={fixed}
-            onChange={(e) => setPeriod({ ...period, to: e.target.value })} />
+          <PeriodPicker value={period} onChange={(p) => setPeriod({ ...period, ...p })} presets={data.presets} calendar={data.calendar}
+            labels={labels} disabled={fixed} />
           {busy && <span className="where"> {busy}</span>}
         </span>
         {written ? (

@@ -9,6 +9,7 @@ account, by hand); the rejected 50.00 is not there. The portal 1 000.00, the boo
 from __future__ import annotations
 
 import json
+from datetime import date
 
 import pytest
 
@@ -122,6 +123,18 @@ def test_the_page_says_nothing_was_loaded_yet(site, folder):
     assert page["loaded"] == "С портала в этот счёт ещё ничего не загружалось."
     assert page["again"] is False
     assert page["period"]["to"] >= page["period"]["from"]
+
+
+def test_the_page_keeps_the_period_of_the_accounts_page(site, folder):
+    """The account's page showed the whole year: the portal page loads that year — up to
+    today, the portal has nothing later; its usual periods are the portal's."""
+    today = date.today()
+    page = get(
+        site, f"/api/c/Firm/bank/{folder[1]}/portal?from={today.year}-01-01&to={today.year}-12-31"
+    )
+    assert page["period"] == {"from": f"{today.year}-01-01", "to": today.isoformat()}
+    assert page["presets"][0]["caption"] == "Вчера"
+    assert all(p["to"] <= today.isoformat() for p in page["presets"])
 
 
 def test_the_check_says_what_each_operation_becomes_and_writes_nothing(site, folder, token):

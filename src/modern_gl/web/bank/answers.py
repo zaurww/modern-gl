@@ -207,7 +207,7 @@ def file_load(sent: Sent) -> Answer:
 def portal_page(asked: Asked) -> Answer:
     """«ƏDV depozit с портала» (D272): what was loaded before, the period to load next."""
     view = asked.view
-    return portal.page(view.conn, view.company_id, asked.params["key"], date.today())
+    return portal.page(view.conn, view.company_id, asked.params["key"], date.today(), asked.query)
 
 
 def portal_check(sent: Sent) -> Answer:

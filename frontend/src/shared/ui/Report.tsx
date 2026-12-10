@@ -4,6 +4,7 @@ import { companyPath, type Period } from "../lib/address.ts";
 import type { Answer } from "../api/answer.ts";
 import { getPage, Problem } from "../api/http.ts";
 import { PeriodBar } from "./PeriodBar.tsx";
+import { describe } from "../lib/period.ts";
 import { Main, Shell } from "./Shell.tsx";
 
 /** Goes to an address of the same page: a new step of history, or (`replace`) the same one. */
@@ -79,12 +80,12 @@ export function Report<T extends Answer>(props: Props<T>) {
     return companyPath(company, page, Object.fromEntries(Object.entries(all).filter(([, v]) => v)));
   };
   const toPeriod = (next: Period) => address(next);
-  const subtitle = props.subtitle?.(data) ?? `${period.from} — ${period.to}`;
+  const subtitle = props.subtitle?.(data) ?? describe(period, data.calendar.months, labels.quarterLong);
   return (
     <Shell company={data.company} many={data.many || data.writable} period={period} labels={labels} nav={data.nav} current={current}
       title={title(data)} subtitle={subtitle} action={props.action?.(data)}>
       {bar !== "none" && (
-        <PeriodBar data={data} book={bar === "period"} address={toPeriod} onChange={(next) => go(toPeriod(next))}>
+        <PeriodBar data={data} book={bar === "period"} onChange={(next) => go(toPeriod(next))}>
           {props.barExtra?.(data, { address, go })}
         </PeriodBar>
       )}
