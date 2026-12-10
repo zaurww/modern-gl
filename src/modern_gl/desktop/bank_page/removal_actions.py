@@ -13,6 +13,7 @@ from collections.abc import Callable
 from PySide6.QtWidgets import QMessageBox
 
 from modern_gl.application.bank import BulkPosted, NotThisAccount, Removed, StatementLine
+from modern_gl.application.bank.words import removed_text
 from modern_gl.desktop.reports_page import MenuAction, ReportPage
 from modern_gl.domain.errors import LedgerError
 from modern_gl.i18n import tr
@@ -189,18 +190,6 @@ class RemovalActions(ReportPage):
             self.s.notify(str(e))
             return
         self.refresh()
-
-
-def removed_text(done: Removed, others: int = 0, duplicate: bool = False) -> str:
-    """«Удалено операций: 3 · строк банка 2 — в «Удалённых» выписки»."""
-    text = tr("Удалено операций: {n}", n=len(done.kept) + len(done.gone))
-    if done.kept and duplicate:
-        text += "  ·  " + tr("строк банка {n} — дубли", n=len(done.kept))
-    elif done.kept:
-        text += "  ·  " + tr("строк банка {n} — в «Удалённых» выписки", n=len(done.kept))
-    if others:
-        text += "  ·  " + tr("других документов {n} — не тронуты", n=others)
-    return text
 
 
 def not_this_text(done: NotThisAccount) -> str:

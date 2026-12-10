@@ -27,6 +27,7 @@ from modern_gl.application.bank import (
     next_to_check,
 )
 from modern_gl.application.bank.file_import import tax_lines_as_before
+from modern_gl.application.bank.words import removed_text
 from modern_gl.application.currencies import missing_rates_text
 from modern_gl.application.journal.kinds import document_title
 from modern_gl.application.journal.preview import PostingPreview
@@ -40,7 +41,6 @@ from modern_gl.desktop.bank_operation_page.counterparty import CounterpartyPart
 from modern_gl.desktop.bank_operation_page.folded import FoldedPart
 from modern_gl.desktop.bank_operation_page.lines import LinesPart
 from modern_gl.desktop.bank_page.cash_papers import save_cash_order
-from modern_gl.desktop.bank_page.removal_actions import removed_text
 from modern_gl.desktop.posting_preview import document_postings
 from modern_gl.desktop.rate_note import load_day_rates
 from modern_gl.desktop.session import Session
