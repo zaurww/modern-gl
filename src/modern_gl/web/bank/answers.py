@@ -19,7 +19,7 @@ from modern_gl.application.catalog import Catalog
 from modern_gl.application.queries import company_name, company_tax_id
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
-from modern_gl.web.bank import file, line, new, opening, portal, split, types
+from modern_gl.web.bank import file, line, marked, new, opening, portal, split, types
 from modern_gl.web.bank.places import key_of, place_of
 from modern_gl.web.sections import Answer, Asked, Sent
 from modern_gl.web.shared.money import plain
@@ -139,6 +139,9 @@ def _line(x: StatementLine) -> dict[str, Any]:
         "checked": x.checked,
         "note": x.note,
         "duplicate": x.duplicate,
+        # what can be marked (D256): a bank operation; a line deleted — by its removal (D243)
+        "operation": x.removal_id is None and x.kind not in ("", "conversion"),
+        "removal": x.removal_id,
     }
 
 
@@ -171,6 +174,8 @@ def statement_page(asked: Asked) -> Answer:
     shown = one_statement(view.conn, view.company_id, asked.params["key"], *_dates(view))
     if view.writable:
         shown["entry"] = line.entry_frame(Catalog(view.conn, view.company_id))
+        place = place_of(view.conn, view.company_id, asked.params["key"])
+        shown["marked"] = marked.frame(place)
     shown["opening"] = _opening(view, asked.params["key"])
     return shown
 
@@ -218,6 +223,38 @@ def line_split(sent: Sent) -> Answer:
     """The statement's line split into parts (`split.split`)."""
     with sent.ledger() as (ledger, company_id):
         return split.split(ledger, company_id, sent.params["key"], sent.data)
+
+
+def lines_found(asked: Asked) -> Answer:
+    """The lines of the statement the search leaves (`?from=…&to=…&q=`, D256)."""
+    view = asked.view
+    key, query = asked.params["key"], asked.query.get("q", "")
+    return marked.found(view.conn, view.company_id, key, *_dates(view), query)
+
+
+def marked_directories(asked: Asked) -> Answer:
+    """The directories the marked lines' accounts keep (`marked.directories`)."""
+    view = asked.view
+    numbers = asked.query.get("numbers", "")
+    return marked.directories(view.conn, view.company_id, asked.params["key"], numbers)
+
+
+def marked_change(sent: Sent) -> Answer:
+    """The marked lines changed at once, or deleted (`marked.change`)."""
+    with sent.ledger() as (ledger, company_id):
+        return marked.change(ledger, company_id, sent.company, sent.params["key"], sent.data)
+
+
+def removal_undo(sent: Sent) -> Answer:
+    """«Geri al» of a deletion (`marked.undo`)."""
+    with sent.ledger() as (ledger, company_id):
+        return marked.undo(ledger, company_id, sent.company, sent.params["key"], sent.data)
+
+
+def removed_change(sent: Sent) -> Answer:
+    """The deleted lines of the bank restored, or said duplicates (`marked.removed`)."""
+    with sent.ledger() as (ledger, company_id):
+        return marked.removed(ledger, company_id, sent.params["key"], sent.data)
 
 
 def _dates(view: View) -> tuple[str, str]:

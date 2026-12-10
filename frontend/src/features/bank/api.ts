@@ -77,6 +77,8 @@ export type StatementLine = {
   checked: boolean;
   note: string;
   duplicate: boolean;
+  operation: boolean; // a bank operation: it can be marked and changed with the others (D256)
+  removal: number | null; // a deleted line of the bank, by its removal (D243)
 };
 
 type Period = { from: string; to: string };
@@ -85,6 +87,7 @@ export type OneStatement = Answer & {
   account: Place;
   opening?: Opening | null;
   entry?: { counterpartyKind: number | null; counterpartyName: string }; // a line can be typed
+  marked?: { kinds: { kind: string; label: string }[] }; // the kinds the marked can be given
   before: Period | null; // the statement before it (Alt+←), null — none
   after: Period | null;
   statement: Partial<BankStatement> & { from: string; to: string; opening: string; closing: string; lines: StatementLine[] };

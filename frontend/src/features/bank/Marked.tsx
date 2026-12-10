@@ -1,0 +1,154 @@
+/** Over a statement's lines (D256, D243): the search — «azersun 1500», «-AA» — with what it
+ * found summed and «Отметить найденные»; «Отмечено: N» — what is done with the ticked lines,
+ * one menu: another counterparty, kind, expense item or contract, deleting (Del, «Geri al»
+ * takes it back), a deleted line restored or said a duplicate. A change asks in the menu's
+ * own panel; all the marked or none. */
+import { useEffect, useState, type ReactNode } from "react";
+import { Problem } from "../../shared/api/http.ts";
+import { More, type MoreItem } from "../../shared/ui/More.tsx";
+import { Picker } from "../../shared/ui/Picker.tsx";
+import { lineValues, type LineValue, type OneStatement } from "./api.ts";
+import { directoryValues, markedDirectories, type Directories, type MarkedChange } from "./markedApi.ts";
+import { lineKey, type Marked } from "./useMarked.ts";
+
+type PanelProps = { data: OneStatement; marked: Marked; close: () => void };
+const label = (item: { label: string }) => item.label;
+
+/** A change of the marked asked in the menu's panel: its cells, «Отмена» and «Применить». */
+function Panel(props: PanelProps & { hint: string; change: MarkedChange | null; children: ReactNode }) {
+  const { data: { labels }, marked, close, change } = props;
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const apply = () => {
+    if (!change) return;
+    setBusy(true);
+    marked.change(change).then(close, (e) => {
+      setBusy(false);
+      setProblem(labels.notChanged.replace("{e}", e instanceof Problem ? e.message : String(e)));
+    });
+  };
+  return (
+    <form className="ask" onSubmit={(e) => (e.preventDefault(), apply())}>
+      {props.children}
+      <p className="hint">{labels.markedHint.replace("{n}", String(marked.numbers.length))} {props.hint}</p>
+      {problem && <p className="check bad" role="alert">{problem}</p>}
+      <div className="buttons">
+        <button type="button" className="plain" onClick={close}>{labels.cancel}</button>
+        <button type="submit" className="primary" data-apply disabled={busy || !change}>{labels.apply}</button>
+      </div>
+    </form>
+  );
+}
+
+/** After a choice the focus goes to «Применить»: Enter applies. */
+const toApply = () => requestAnimationFrame(() => document.querySelector<HTMLElement>(".more [data-apply]")?.focus());
+
+function Counterparty(props: PanelProps) {
+  const { data, data: { labels, company } } = props;
+  const kind = data.entry?.counterpartyKind ?? null;
+  const [value, setValue] = useState<LineValue | null>(null);
+  if (kind === null) return null;
+  return (
+    <Panel {...props} hint="" change={value && { action: "counterparty", value: value.id }}>
+      <Picker<LineValue> value={value} shown={label} label={labels.counterparty} placeholder={labels.counterparty}
+        nothing={labels.noMatches} load={(q, signal) => lineValues(company, kind, q, signal)}
+        onPick={setValue} onDone={toApply} />
+    </Panel>
+  );
+}
+
+function Kind(props: PanelProps) {
+  const { data: { labels, marked: frame } } = props;
+  const [kind, setKind] = useState("");
+  return (
+    <Panel {...props} hint={labels.markedKindHint} change={kind ? { action: "kind", value: kind } : null}>
+      <select autoFocus aria-label={labels.operationKind} value={kind} onChange={(e) => (setKind(e.target.value), toApply())}>
+        <option value="">{labels.operationKind}</option>
+        {frame?.kinds.map((k) => <option key={k.kind} value={k.kind}>{k.label}</option>)}
+      </select>
+    </Panel>
+  );
+}
+
+/** An element of a directory of the lines' accounts: an expense item, a contract. */
+function Value(props: PanelProps) {
+  const { data: { labels, company }, data, marked } = props;
+  const [offered, setOffered] = useState<Directories | null>(null);
+  const [kind, setKind] = useState<number | null>(null);
+  const [value, setValue] = useState<LineValue | null>(null);
+  useEffect(() => {
+    markedDirectories(company, data.account.key, marked.numbers).then(
+      (answer) => {
+        setOffered(answer);
+        setKind(answer.directories[0]?.kind ?? null);
+      },
+      () => setOffered({ directories: [], owner: null }),
+    );
+  }, []);
+  if (!offered) return null;
+  if (kind === null) return <div className="ask"><p>{labels.markedNoDirectories}</p></div>;
+  return (
+    <Panel {...props} hint={labels.markedValueHint} change={value && { action: "value", value: value.id }}>
+      {offered.directories.length > 1 && (
+        <select aria-label={labels.directory} value={kind} onChange={(e) => (setKind(Number(e.target.value)), setValue(null))}>
+          {offered.directories.map((d) => <option key={d.kind} value={d.kind}>{d.name}</option>)}
+        </select>
+      )}
+      <Picker<LineValue> key={kind} value={value} shown={label} label={labels.element}
+        placeholder={offered.directories.find((d) => d.kind === kind)?.name ?? labels.element} nothing={labels.noMatches}
+        load={(q, signal) => directoryValues(company, kind, offered.owner, q, signal)} onPick={setValue} onDone={toApply} />
+    </Panel>
+  );
+}
+
+function items(data: OneStatement, marked: Marked): MoreItem[] {
+  const { labels } = data;
+  const ask = (Change: (props: PanelProps) => ReactNode) => (close: () => void) => <Change data={data} marked={marked} close={close} />;
+  const operations: MoreItem[] = [
+    { label: labels.markedCounterparty, ask: ask(Counterparty) },
+    { label: labels.markedKind, ask: ask(Kind) },
+    { label: labels.markedValue, ask: ask(Value) },
+    { label: labels.markedDelete, run: () => marked.remove() },
+    { label: labels.markedDuplicates, run: () => marked.remove(true) },
+  ];
+  const removed: MoreItem[] = [
+    { label: labels.restoreMarked, run: () => marked.removed("restore") },
+    { label: labels.isDuplicate, run: () => marked.removed("duplicate") },
+    { label: labels.notDuplicate, run: () => marked.removed("missing") },
+  ];
+  return [...(marked.numbers.length ? operations : []), ...(marked.removals.length ? removed : [])];
+}
+
+export function MarkedBar({ data, marked }: { data: OneStatement; marked: Marked }) {
+  const { labels } = data;
+  const { ticks, said, found } = marked;
+  const toTick = marked.shown.map(lineKey).filter((k) => k !== null && !ticks.has(k)) as string[];
+  return (
+    <>
+      <div className="bar">
+        <input type="search" className="search" value={marked.query} placeholder={labels.lineSearch} title={labels.lineSearchHint}
+          aria-label={labels.lineSearch} onChange={(e) => marked.search(e.target.value)}
+          onKeyDown={(e) => e.key === "Escape" && marked.search("")} />
+        {found && <span className="hint">{found.summary}</span>}
+        {found && data.writable && toTick.length > 0 && (
+          <button type="button" className="add" onClick={() => ticks.add(toTick)}>
+            {labels.tickFound.replace("{n}", String(toTick.length))}
+          </button>
+        )}
+        {ticks.count > 0 && (
+          <>
+            <More label={labels.markedCount.replace("{n}", String(ticks.count))}
+              text={labels.markedCount.replace("{n}", String(ticks.count))} items={items(data, marked)} />
+            <button type="button" className="add" onClick={ticks.clear}>{labels.unmark}</button>
+          </>
+        )}
+      </div>
+      {said && (
+        <p className={said.bad ? "note tone red said" : "note said"} role={said.bad ? "alert" : "status"}>
+          {said.text}
+          {said.undo && <button type="button" className="add" onClick={marked.undo}>{labels.undo}</button>}
+        </p>
+      )}
+    </>
+  );
+}

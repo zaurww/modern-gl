@@ -243,6 +243,19 @@ text-align:center;color:var(--secondary);cursor:pointer}
 .files select{font:inherit;color:var(--text);background:var(--field);border:0;border-radius:6px;
 padding:5px 8px}
 td.tick,th.tick{width:24px}
+td.tick input,th.tick input{margin:0;vertical-align:middle}
+/* the marked lines of a table (D285): «Отмечено: N» opens to the right, asks in its panel */
+.more.left .pop{left:0;right:auto}
+.more.left .item{white-space:nowrap}
+.more .ask select{width:100%;font:inherit;color:var(--text);background:var(--canvas);
+  border:1px solid var(--pages-border);border-radius:6px;padding:5px 8px;margin-bottom:8px}
+.more .ask .hint{font-size:13px}
+.said .add{margin-left:12px}
+/* a line of the bank deleted (D243): crossed out, red — money missing; a duplicate is quiet */
+tr.removed td{color:var(--red);text-decoration:line-through}
+tr.removed.dup td{color:var(--muted)}
+tr.removed td.tick,tr.removed td.act{text-decoration:none}
+tr.removed .state{display:inline-block;text-decoration:none}
 @media(max-width:720px){body{display:block}nav{width:auto;border-right:0;
   border-bottom:1px solid var(--hairline);padding:10px}nav .item{display:inline-block}
   nav .company{padding-bottom:6px}main{padding:18px 16px 32px;margin:0;border:0;
