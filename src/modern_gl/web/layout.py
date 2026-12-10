@@ -163,6 +163,16 @@ button.add{font:inherit;border:0;background:none;color:var(--accent);cursor:poin
 .empty{color:var(--secondary);padding:48px 0;text-align:center}
 tr.group td{font-weight:600;padding-top:18px;border-bottom:1px solid var(--hairline)}
 td.where{color:var(--secondary);white-space:nowrap}
+.where{color:var(--secondary)}
+table.list th{border-bottom:1px solid var(--hairline);padding:6px 10px}
+table.list td{border:0;border-bottom:1px solid var(--hairline);height:34px}
+.wrap table.list td:first-child,
+.wrap table.list thead tr:first-child th:first-child{position:static;box-shadow:none;
+  background:none}
+table.list tr.group td{padding-top:22px}
+table.list td,td.day,td.state{white-space:nowrap}
+table.list td.grow{white-space:normal;width:100%}
+table.list tbody tr:not(.group):hover td{background:var(--field)}
 .tone.green{color:var(--green)}
 .tone.amber{color:var(--amber)}
 .tone.red{color:var(--red)}

@@ -40,8 +40,8 @@ def caption(text: str, name: str = "secondary") -> QLabel:
 
 
 def place_label(place: BankPlace) -> str:
-    """A bank account in one field: «ABB · 51 · AZN»."""
-    return f"{place.name}  ·  {place.account_code}  ·  {place.currency or 'AZN'}"
+    """A bank account in one field: «ABB USD · USD»; a manat one — its name alone."""
+    return "  ·  ".join(x for x in (place.name, place.currency) if x)
 
 
 def offer_invoices(

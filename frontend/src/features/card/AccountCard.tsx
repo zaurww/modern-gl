@@ -3,13 +3,14 @@ import { amount } from "../../shared/lib/amount.ts";
 import { companyPath } from "../../shared/lib/address.ts";
 import type { AccountCard as Data, CardLine } from "./api.ts";
 import type { Tools } from "../../shared/ui/Report.tsx";
+import { day } from "../../shared/lib/day.ts";
 
 const Num = ({ value }: { value: string }) => <td className="num">{amount(value)}</td>;
 
 function Line({ company, line }: { company: string; line: CardLine }) {
   return (
     <tr>
-      <td>{line.date}</td>
+      <td className="day">{day(line.date)}</td>
       <td><a className="link" href={companyPath(company, `doc/${line.document}`)}>{line.document}</a></td>
       <td>{line.memo}</td>
       <td>{line.corr_account}</td>

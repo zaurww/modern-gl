@@ -40,7 +40,6 @@ def _account(a: BankAccount) -> dict[str, Any]:
     return {
         "key": key_of(a.place),
         "title": a.title,
-        "code": a.place.account_code,
         "currency": a.place.currency,
         "balance": plain(a.balance),
         "last": a.last_statement,
@@ -70,7 +69,6 @@ def _place(place: BankPlace) -> dict[str, Any]:
     return {
         "key": key_of(place),
         "title": place.name,
-        "code": place.account_code,
         "currency": place.currency,
         "cash": place.is_cash,
         "deposit": place.account_type == "vat_deposit",  # loaded from the portal (D272)

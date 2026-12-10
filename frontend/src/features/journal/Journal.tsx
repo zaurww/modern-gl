@@ -4,6 +4,7 @@ import { amount } from "../../shared/lib/amount.ts";
 import { companyPath } from "../../shared/lib/address.ts";
 import type { Journal } from "./api.ts";
 import type { Tools } from "../../shared/ui/Report.tsx";
+import { day } from "../../shared/lib/day.ts";
 
 const PAUSE_MS = 250; // a word typed is one request, not one per letter
 
@@ -40,7 +41,7 @@ export function JournalTable({ data }: { data: Journal }) {
             {data.documents.map((doc) => (
               <tr key={doc.number} className={doc.draft ? "" : "done"}>
                 <td><a className="link" href={companyPath(data.company, `doc/${doc.number}`)}>{doc.number}</a></td>
-                <td>{doc.date}</td>
+                <td className="day">{day(doc.date)}</td>
                 <td>{doc.memo}</td>
                 <td>{doc.draft && <span className="dot">● </span>}{doc.status}</td>
                 <td className="num">{amount(doc.total)}</td>

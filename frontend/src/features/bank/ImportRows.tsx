@@ -5,6 +5,7 @@ import type { Answer } from "../../shared/api/answer.ts";
 import { amount } from "../../shared/lib/amount.ts";
 import { companyPath } from "../../shared/lib/address.ts";
 import type { FileRow } from "./api.ts";
+import { day } from "../../shared/lib/day.ts";
 
 type Labels = Answer["labels"];
 
@@ -19,7 +20,7 @@ type RowsProps = {
 export function Rows({ rows, labels, company, disabled, onTick }: RowsProps) {
   return (
     <div className="wrap">
-      <table className="full">
+      <table className="full list">
         <thead>
           <tr>
             <th /><th>{labels.date}</th><th>{labels.counterparty}</th><th>{labels.vat}</th>
@@ -36,13 +37,13 @@ export function Rows({ rows, labels, company, disabled, onTick }: RowsProps) {
                     onChange={(e) => onTick(r.reference, e.target.checked)} />
                 )}
               </td>
-              <td>{r.date}</td>
-              <td>{r.name}</td>
+              <td className="day">{day(r.date)}</td>
+              <td className="grow">{r.name}</td>
               <td className="where">{r.tin}</td>
               <td className="num">{amount(r.in)}</td>
               <td className="num">{amount(r.out)}</td>
               <td>{r.becomes}</td>
-              <td className={r.tone && r.tone !== "muted" ? `tone ${r.tone}` : ""}>
+              <td className={r.tone && r.tone !== "muted" ? `state tone ${r.tone}` : "state"}>
                 {r.number !== null ? <a className="link" href={companyPath(company, `doc/${r.number}`)}>{r.state}</a> : r.state}
               </td>
             </tr>

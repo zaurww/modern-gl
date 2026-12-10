@@ -62,7 +62,7 @@ export function BankPage({ company, rest }: { company: string; rest: string[] })
   }
   return (
     <Report<BankStatements> company={company} page={`bank/${key}`} current="bank" bar="dates"
-      title={(d) => d.account.title} subtitle={(d) => [d.account.currency, d.account.code].filter(Boolean).join(" · ")}
+      title={(d) => d.account.title} subtitle={(d) => d.account.currency}
       action={(d) => d.account.deposit ? fromPortal(d, d.account.key) : !d.account.cash && load(d, d.account.key)}>
       {(d) => <BankStatementsTable data={d} />}
     </Report>

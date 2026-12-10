@@ -82,10 +82,10 @@ def test_the_accounts_by_group_with_their_balance(site):
     answer = accounts(site)
     assert [g["name"] for g in answer["groups"]] == ["Расчётные счета", "Валютные счета"]
     azn = kapital(site)
-    assert (azn["code"], azn["currency"], azn["balance"]) == ("51", "", "8950.00")
+    assert "code" not in azn and (azn["currency"], azn["balance"]) == ("", "8950.00")
     assert (azn["last"], azn["unchecked"], azn["differences"]) == ("2026-03-09", 2, 1)
     usd = kapital(site, "Kapital USD")
-    assert (usd["code"], usd["currency"], usd["balance"]) == ("52", "USD", "0.00")
+    assert (usd["currency"], usd["balance"]) == ("USD", "0.00")
 
 
 def test_the_statements_of_an_account_newest_first(site):

@@ -3,8 +3,9 @@
 import { amount } from "../../shared/lib/amount.ts";
 import { companyPath } from "../../shared/lib/address.ts";
 import type { BankStatement, BankStatements } from "./api.ts";
+import { day } from "../../shared/lib/day.ts";
 
-export const period = (s: { from: string; to: string }) => (s.from === s.to ? s.from : `${s.from} — ${s.to}`);
+export const period = (s: { from: string; to: string }) => (s.from === s.to ? day(s.from) : `${day(s.from)} — ${day(s.to)}`);
 
 export function BankStatementsTable({ data }: { data: BankStatements }) {
   const { labels, company, account } = data;
@@ -12,7 +13,7 @@ export function BankStatementsTable({ data }: { data: BankStatements }) {
   const open = (s: BankStatement) => companyPath(company, `bank/${account.key}/statement`, { from: s.from, to: s.to });
   return (
     <div className="wrap">
-      <table className="full">
+      <table className="full list">
         <thead>
           <tr>
             <th>{labels.statement}</th>
@@ -25,7 +26,7 @@ export function BankStatementsTable({ data }: { data: BankStatements }) {
         <tbody>
           {data.statements.map((s) => (
             <tr key={s.from}>
-              <td><a className="link" href={open(s)}>{period(s)}</a></td>
+              <td className="grow"><a className="link" href={open(s)}>{period(s)}</a></td>
               <td className="num">{amount(s.opening)}</td>
               <td className="num">{amount(s.in)}</td>
               <td className="num">{amount(s.out)}</td>
