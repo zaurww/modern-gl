@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { Problem } from "../../shared/api/http.ts";
 import { companyPath } from "../../shared/lib/address.ts";
-import { bindPortal, checkPortal, loadPortal, type PortalAnswer, type PortalPage } from "./api.ts";
+import { bindPortal, checkPortal, loadPortal, signInPortal, type PortalAnswer, type PortalPage } from "./api.ts";
 import { Rows } from "./ImportRows.tsx";
 
 const takenOf = (seen: PortalAnswer) => seen.rows.filter((r) => r.ticked).map((r) => r.reference);
@@ -15,13 +15,21 @@ export function BankPortal({ data }: { data: PortalPage }) {
   const { labels, company, account } = data;
   const [period, setPeriod] = useState(data.period);
   const [seen, setSeen] = useState<PortalAnswer | null>(null);
+  const [question, setQuestion] = useState<{ ask: string; tin: string } | null>(null);
   const [busy, setBusy] = useState("");
   const [problem, setProblem] = useState("");
 
-  /** The server reads the portal — signing in first, in the program's window, when needed. */
+  /** Signed in first (the program's window, when no sign-in lives), then the server reads
+   * the portal. */
   const ask = async (write: boolean, take: string[] | null, post = true) => {
     setBusy(labels.portalWaits);
     try {
+      const signed = await signInPortal(company, account.key);
+      if (signed.ask) {
+        setQuestion({ ask: signed.ask, tin: signed.askTin ?? "" });
+        setBusy("");
+        return;
+      }
       const body = { ...period, take };
       setSeen(write ? await loadPortal(company, account.key, { ...body, post })
         : await checkPortal(company, account.key, body, new AbortController().signal));
@@ -37,7 +45,7 @@ export function BankPortal({ data }: { data: PortalPage }) {
     setBusy(labels.portalWaits);
     try {
       await bindPortal(company, account.key, tin);
-      setSeen(null);
+      setQuestion(null);
       await ask(false, null);
     } catch (e) {
       setProblem(e instanceof Problem ? e.message : String(e));
@@ -45,14 +53,14 @@ export function BankPortal({ data }: { data: PortalPage }) {
     }
   };
 
-  if (seen?.ask) {
-    const tin = seen.askTin ?? "";
+  if (question) {
+    const { tin } = question;
     return (
       <>
-        {seen.ask.split("\n\n").map((text) => <p key={text} className="note">{text}</p>)}
+        {question.ask.split("\n\n").map((text) => <p key={text} className="note">{text}</p>)}
         <div className="bar">
           <span className="grow" />
-          <button type="button" className="plain" disabled={Boolean(busy)} onClick={() => setSeen(null)}>{labels.no}</button>
+          <button type="button" className="plain" disabled={Boolean(busy)} onClick={() => setQuestion(null)}>{labels.no}</button>
           <button type="button" className="primary" disabled={Boolean(busy)} onClick={() => void bind(tin)}>{labels.yes}</button>
         </div>
         {problem && <p className="note tone red" role="alert">{problem}</p>}

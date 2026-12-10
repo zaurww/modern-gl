@@ -27,7 +27,7 @@ from modern_gl.application.bank.imported import KNOWN, POSTED, ImportRow
 from modern_gl.application.bank.places import BankPlace
 from modern_gl.application.bank.statement import place_balance
 from modern_gl.application.ledger import Ledger
-from modern_gl.application.queries import company_name, company_tax_id, document_numbers
+from modern_gl.application.queries import company_tax_id, document_numbers
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
 from modern_gl.infrastructure.etaxes import EtaxesClient, PortalError, TokenExpiredError
@@ -35,7 +35,7 @@ from modern_gl.infrastructure.etaxes import company_name as firm_name
 from modern_gl.infrastructure.etaxes import company_tin as firm_tin
 from modern_gl.web.bank.places import place_of
 from modern_gl.web.bank.rows import rows_json
-from modern_gl.web.shared.portal import any_firm, forget, portal_token, signed_in
+from modern_gl.web.shared.portal import any_firm, forget, kept_token, sign_in, signed_in
 
 
 def deposit_place(conn: Connection, company_id: int, key: str) -> BankPlace:
@@ -76,11 +76,11 @@ def _period(data: Mapping[str, Any], today: date) -> tuple[date, date]:
 def _fetch(
     conn: Connection, company_id: int, data: Mapping[str, Any], today: date
 ) -> DepositFetched:
-    """The portal's operations: signed in for this company's VÖEN (D113) by the program's
-    window on this computer when needed (`web.shared.portal`, D273)."""
+    """The portal's operations by the token kept for this company's VÖEN (D113): the page
+    signed in just before (`signin`), nothing here waits for the portal's window."""
     first, last = _period(data, today)
     tin = company_tax_id(conn, company_id) or ""
-    token = portal_token(tin)
+    token = kept_token(tin)
     try:
         return fetch_deposit(EtaxesClient(token), first, today, tin, lambda _: None, last)
     except TokenExpiredError as e:
@@ -92,22 +92,24 @@ def _fetch(
         raise ValueError(str(e)) from e
 
 
-def _whose(conn: Connection, company_id: int) -> dict[str, Any] | None:
-    """A company whose VÖEN is not known: the portal's window for any firm, then the
-    question whether the firm chosen there is this company (as the program asks, D113);
-    None — the VÖEN is known."""
-    if company_tax_id(conn, company_id):
-        return None
+def signin(tin: str | None, company: str) -> dict[str, Any]:
+    """The portal signed in for the company (D273), the program's window on this computer
+    when no token lives — minutes, maybe: called outside the reader (`Write(alone=True)`),
+    with no connection open. A company whose VÖEN is not known: the window for any firm,
+    then the question whether the firm chosen there is this company (as the program asks,
+    D113)."""
+    if tin:
+        sign_in(tin)
+        return {"done": True}
     token = any_firm()
-    tin = firm_tin(token)
     question = tr(
         "Портал открыт для «{name}» · VÖEN {tin}.\n\nЭто компания «{company}»? VÖEN "
         "запомнится, и данные другой фирмы в неё уже не загрузятся.",
         name=firm_name(token) or "—",
-        tin=tin,
-        company=company_name(conn, company_id),
+        tin=firm_tin(token),
+        company=company,
     )
-    return {"ask": question, "askTin": tin}
+    return {"ask": question, "askTin": firm_tin(token)}
 
 
 def bind(ledger: Ledger, company_id: int, data: Mapping[str, Any]) -> dict[str, Any]:
@@ -124,12 +126,9 @@ def check(
     ledger: Ledger, company_id: int, key: str, data: Mapping[str, Any], today: date
 ) -> dict[str, Any]:
     """What loading the period would do, nothing written; `take` — the references ticked
-    (None — all): the balances are said as they will be. A company without its VÖEN —
-    the question whose the portal's firm is (`_whose`)."""
+    (None — all): the balances are said as they will be. The portal is signed in
+    before (`signin`)."""
     place = deposit_place(ledger.conn, company_id, key)
-    unknown = _whose(ledger.conn, company_id)
-    if unknown:
-        return unknown
     fetched = _fetch(ledger.conn, company_id, data, today)
     period = (fetched.date_from, fetched.date_to)
     seen = ledger.bank.preview_vat_deposit(

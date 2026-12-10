@@ -10,14 +10,14 @@
 - **Номера — при слиянии:** решение в ветке — файл `docs/decisions/D-new-<slug>.md`, при слиянии — следующий номер `master` везде (`grep -rn "D-new"`, файл переименовать, индекс — `scripts/decisions_index.py`); миграция занята — переименовать, поправить `FROZEN`; номер сессии не нужен.
 - **Свои файлы, не общий конец:** запись сессии — `docs/history/sessions/`, переводы — `i18n_az/<функция>.py`; общие документы — короткие правки в конце.
 - **Слияние по одной ветке:** `git merge master` → `uv run pytest -q -n auto` → `git merge --ff-only` в `master`; `master` ушёл вперёд — повторить.
+- **После слияния — сам убрать хвосты:** свой worktree, ветку, `D:/pt-*`; чужой — если ветка в `master` и сессии нет.
 
 ## Команды
-- Тесты: `uv run pytest -q -n auto` (параллельно, pytest-xdist; один файл — без `-n`)
+- Тесты: `uv run pytest -q -n auto` (один файл — без `-n`)
 - Линтер: `uv run ruff check . && uv run ruff format --check .`
-- Типы: `uv run pyright` (тот же движок, что Pylance; должно быть 0 ошибок)
+- Типы: `uv run pyright` (0 ошибок)
 - Программа: `uv run modern-gl` — компании это файлы `*.gl` в «Документы\Modern GL» (`--data <папка>` — другая папка, запоминается); `--demo` добавляет демо-компанию в пустую папку; `--demo-year` — компанию с целым 2026 годом во всех модулях (`demo_year/`), `--demo-years` — за 2025 и 2026
 - Скриншоты для проверки дизайна: `uv run python scripts/screenshots.py <папка>` — после любых изменений UI смотреть их
-- Демо в консоли: `scripts/demo.py`
 - Размеры кода и документов: `uv run python tests/test_code_size.py`, `tests/test_docs_size.py`
 - Замеры на большой базе: `uv run python scripts/benchmark.py <папка>` (`--check` — перед выпуском)
 - CLI: `uv run modern-gl-cli chart|trial-balance|export|import <файл.gl>` — JSON (`docs/API.md`, D130)
@@ -45,7 +45,7 @@
 - Схема меняется только новой миграцией; старые миграции не редактировать.
 - **База за одним модулем (D77):** `sqlite3` импортирует только `infrastructure`; типы `Connection`/`Row`/ошибки — из `infrastructure.db`; SQL — не ухудшать переносимость (`string_agg`, не `GROUP_CONCAT`; без `PRAGMA`, `rowid`, `INSERT OR`) — следит `test_architecture.py`.
 - **Только склад (D90):** `session.stock_only` — страницы книг, корр. счета и ссылки на проводки не показываются; проводки создаются как обычно. Новая страница книг — в `SECTIONS`, но не в `STOCK_SECTIONS` (`main_window/sidebar.py`).
-- **Окно не открывает транзакцию (D93):** сценарий — один метод `Ledger`/`Inventory`; правила учёта — в `application`, не в виджете (`test_architecture.py`). Тяжёлое чтение страницы — через `Session.read` (у большой компании — в фоновом потоке, `desktop/background.py`); `fetch(conn)` читает только SQL, `present(data)` заполняет страницу.
+- **Окно не открывает транзакцию (D93):** сценарий — один метод `Ledger`/`Inventory`; правила учёта — в `application`, не в виджете (`test_architecture.py`). Тяжёлое чтение страницы — через `Session.read` (большой — в фоне, `desktop/background.py`); `fetch(conn)` читает только SQL, `present(data)` заполняет страницу.
 - **Только просмотр (D80):** компания может быть открыта снимком без права записи (`session.read_only`). Новая кнопка, которая что-то меняет, — через `hide_when_viewing(session.read_only, …)`; форма документа учитывает `session.read_only`; страница при открытии ничего не пишет — следит `tests/test_read_only_ui.py`.
 - Любое изменение логики учёта — с тестом, в котором ожидаемые цифры посчитаны вручную.
 - Сообщения об ошибках для пользователя — по-русски.

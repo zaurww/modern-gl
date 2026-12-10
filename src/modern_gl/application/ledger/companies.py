@@ -72,6 +72,13 @@ class CompanyCommands(LedgerBase):
                 company_id, "company", company_id, "set_tax_id", {"from": old, "to": tax_id}
             )
 
+    def change_company(self, company_id: int, name: str, tax_id: str | None) -> None:
+        """The company's card as one change: its name and its VÖEN (D113) — both or
+        neither. Audited, as each of them."""
+        with transaction(self.conn):
+            self.rename_company(company_id, name)
+            self.set_company_tax_id(company_id, tax_id)
+
     def set_parallel_books(self, company_id: int, on: bool) -> None:
         """Parallel books (IFRS, tax) on or off (D63): off hides the «Book» field of a
         document and the book switch of reports. Not while documents lie outside the

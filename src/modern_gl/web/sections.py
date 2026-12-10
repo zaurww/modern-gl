@@ -29,6 +29,7 @@ PACKAGES = {
     "document": "modern_gl.web.document",
     "cells": "modern_gl.web.cells",
     "bank": "modern_gl.web.bank",
+    "company": "modern_gl.web.company",
 }
 
 Answer = dict[str, Any]
@@ -87,11 +88,15 @@ class Read:
 @dataclass(frozen=True)
 class Write:
     """`POST /api/c/<company>/<path>`: always only with `--write`; `max_body` — the most it
-    may send (statement files are bigger than a document)."""
+    may send (statement files are bigger than a document); `alone` — it may wait minutes
+    (the portal's window, D273, D274): it runs in its own thread, not the reader's, so the rest of
+    the site goes on answering — it opens only its own connection (`Sent.ledger`) and holds
+    none while it waits."""
 
     path: str
     answer: Callable[[Sent], Answer]
     max_body: int = MAX_BODY
+    alone: bool = False
 
 
 @dataclass(frozen=True)
@@ -188,6 +193,12 @@ def body_limit(parts: Sequence[str]) -> int:
     """The most a POST to `/api/c/<company>/<parts>` may send."""
     found = find_write(parts)
     return found[1].max_body if found else MAX_BODY
+
+
+def alone(parts: Sequence[str]) -> bool:
+    """A POST to `/api/c/<company>/<parts>` runs outside the reader (`Write.alone`)."""
+    found = find_write(parts)
+    return bool(found and found[1].alone)
 
 
 def labels() -> dict[str, str]:

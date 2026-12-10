@@ -21,14 +21,14 @@ export function Shell({ company, many, period, labels, nav, current, title, subt
   return (
     <>
       <nav>
-        <a className="company" href="/">{company}</a>
+        <a className="company" href="/companies">{company}</a>
         {nav.map((n) => (
           <a key={n.section} className={n.section === current ? "item on" : "item"}
             href={companyPath(company, n.page, period)}>
             {n.title}
           </a>
         ))}
-        {many && <a className="item" href="/">{labels.allCompanies}</a>}
+        {many && <a className="item" href="/companies">{labels.allCompanies}</a>}
       </nav>
       <Main title={title} subtitle={subtitle} action={action}>{children}</Main>
     </>

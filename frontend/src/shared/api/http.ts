@@ -28,6 +28,15 @@ export async function getPage<T>(path: string, search: string, signal?: AbortSig
   return answer<T>(await fetch(`/api${path}${search}`, { signal }));
 }
 
+/** POST JSON to `/api<path>`: a page of no company (a new company). */
+export async function postPage<T>(path: string, body: object): Promise<T> {
+  return answer<T>(await fetch(`/api${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }));
+}
+
 /** GET `/api/c/<company>/<path>?<query>`. */
 export async function get<T>(company: string, path: string, query: Record<string, string>, signal?: AbortSignal): Promise<T> {
   return answer<T>(await fetch(apiPath(company, path, query), { signal }));

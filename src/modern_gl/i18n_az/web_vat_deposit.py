@@ -2,8 +2,11 @@
 the program's window (D273)."""
 
 AZ = {
-    "Читаю портал… Если откроется окно портала — войдите (ASAN İmza) и выберите фирму.": (
-        "Portal oxunur… Portal pəncərəsi açılsa — daxil olun (ASAN İmza) və firmanı seçin."
+    "Жду вход на портал: поверх браузера открылось отдельное окно «Вход на портал e-taxes» — "
+    "войдите в нём (ASAN İmza) и выберите фирму, окно закроется само.": (
+        "Portala girişi gözləyirəm: brauzerin üstündə ayrıca «e-taxes portalına giriş» "
+        "pəncərəsi açıldı — orada daxil olun (ASAN İmza) və firmanı seçin, pəncərə özü "
+        "bağlanacaq."
     ),
     "Период уже загружен: загрузка снова ничего не задвоит — добавятся только новые операции.": (
         "Dövr artıq yüklənib: yenidən yükləmə heç nəyi təkrarlamayacaq — yalnız yeni "

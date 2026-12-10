@@ -81,7 +81,7 @@ export function Report<T extends Answer>(props: Props<T>) {
   const toPeriod = (next: Period) => address(next);
   const subtitle = props.subtitle?.(data) ?? `${period.from} — ${period.to}`;
   return (
-    <Shell company={data.company} many={data.many} period={period} labels={labels} nav={data.nav} current={current}
+    <Shell company={data.company} many={data.many || data.writable} period={period} labels={labels} nav={data.nav} current={current}
       title={title(data)} subtitle={subtitle} action={props.action?.(data)}>
       {bar !== "none" && (
         <PeriodBar data={data} book={bar === "period"} address={toPeriod} onChange={(next) => go(toPeriod(next))}>

@@ -15,7 +15,7 @@ from modern_gl.domain.company import STOCK_ONLY
 from modern_gl.domain.errors import LedgerError, NotFoundError, ValidationError
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.backup import BackupError
-from modern_gl.web import answer, bundle, pages, sections
+from modern_gl.web import answer, bundle, companies, pages, sections
 from modern_gl.web.layout import CSS, company_path
 from modern_gl.web.view import View, book_of, iso_date
 
@@ -46,11 +46,14 @@ class Site:
             if not self.writable:
                 raise PermissionError(tr("Запись выключена: запустите modern-gl-web --write"))
             found = sections.find_write(parts[3:]) if parts[:2] == ["api", "c"] else None
-            if found is None:
+            if found is None and parts != ["api", "companies"]:
                 raise NotFoundError(tr("Такой страницы нет"))
             data = json.loads(body.decode("utf-8"))
             if not isinstance(data, dict):
                 raise ValueError(tr("Неверные данные формы"))
+            if found is None:  # a new company: the frame's, not a section's
+                made = companies.create(self.companies, data)
+                return Reply(HTTPStatus.OK, answer.as_json(made), JSON)
             _, write, params = found
             done = write.answer(sections.Sent(self.companies, parts[2], data, params))
             return Reply(HTTPStatus.OK, answer.as_json(done), JSON)
@@ -86,7 +89,12 @@ class Site:
         if not parts:
             if len(names) == 1:
                 return Reply(HTTPStatus.FOUND, location=company_path(names[0], sections.home()))
-            return Reply(HTTPStatus.OK, pages.companies(names))
+            return Reply(HTTPStatus.FOUND, location="/companies")
+        if parts == ["companies"]:
+            return Reply(HTTPStatus.OK, bundle.index())  # React asks /api/companies
+        if parts == ["api", "companies"]:
+            found = companies.listing(self.companies, self.writable)
+            return Reply(HTTPStatus.OK, answer.as_json(found), JSON)
         if len(parts) >= 4 and parts[:2] == ["api", "c"]:  # what the React pages read
             return Reply(HTTPStatus.OK, self._read(parts[2], parts[3:], query, names), JSON)
         if len(parts) >= 3 and parts[0] == "c":

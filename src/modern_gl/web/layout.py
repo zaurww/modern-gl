@@ -45,6 +45,15 @@ nav .item.on{background:var(--sidebar-selection)}
 nav .item:hover{color:var(--text);background:var(--sidebar-selection)}
 main{flex:1;min-width:0;padding:28px 36px 48px;margin:8px 8px 8px 0;background:var(--canvas);
   border:1px solid var(--pages-border);border-radius:10px}
+main:first-child{margin-left:8px}
+form.card{max-width:420px;margin-bottom:28px}
+form.card label{display:block;margin:14px 0 4px;color:var(--secondary)}
+form.card input,form.card select{width:100%;font:inherit;color:var(--text);background:var(--field);
+  border:0;border-radius:7px;padding:7px 10px}
+form.card input:focus,form.card select:focus{outline:2px solid var(--accent);outline-offset:-1px;
+  background:var(--canvas)}
+form.card .hint{color:var(--secondary);font-size:13px;margin:4px 0 0}
+form.card .buttons{display:flex;gap:8px;margin-top:20px}
 h1{font-size:24px;line-height:1.25;font-weight:700;margin:0}
 .head{display:flex;align-items:center;justify-content:space-between;gap:16px}
 .primary,.plain{font:inherit;font-weight:500;border:0;border-radius:7px;padding:6px 14px;

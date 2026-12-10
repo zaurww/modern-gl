@@ -21,6 +21,7 @@ from modern_gl.i18n import set_language
 from modern_gl.infrastructure.db import connect
 from modern_gl.infrastructure.etaxes import EtaxesClient
 from modern_gl.web.bank import portal
+from modern_gl.web.server import alone
 from modern_gl.web.shared import portal as signing
 from modern_gl.web.site import Site
 from tests.helpers.eqaime import fake_token
@@ -97,6 +98,13 @@ def post(site, path, body):
     return reply.status, json.loads(reply.body)
 
 
+def signed(site, folder):
+    """The page signs in first (D273): a request of its own, the window when needed."""
+    status, answer = post(site, f"bank/{folder[1]}/portal/signin", {})
+    assert status == 200, answer
+    return answer
+
+
 def documents(folder) -> int:
     conn = connect(folder[0] / "Firm.gl")
     try:
@@ -118,6 +126,7 @@ def test_the_page_says_nothing_was_loaded_yet(site, folder):
 
 def test_the_check_says_what_each_operation_becomes_and_writes_nothing(site, folder, token):
     before = documents(folder)
+    signed(site, folder)
     status, seen = post(site, f"bank/{folder[1]}/portal/check", PERIOD)
     assert status == 200, seen
     rows = by_reference(seen)
@@ -139,32 +148,49 @@ def test_the_check_says_what_each_operation_becomes_and_writes_nothing(site, fol
 
 def test_the_window_opens_once_and_the_token_is_kept(site, folder, window):
     for _ in range(2):
+        assert signed(site, folder) == {"done": True}
         status, _seen = post(site, f"bank/{folder[1]}/portal/check", PERIOD)
         assert status == 200
     assert window.opened == [OWN_TIN]
 
 
+def test_reading_the_portal_never_opens_the_window(site, folder, window):
+    """The check runs in the reader: it takes the token kept, it never waits for a window
+    (the whole site would wait with it)."""
+    status, seen = post(site, f"bank/{folder[1]}/portal/check", PERIOD)
+    assert status == 400 and "нажмите ещё раз" in seen["error"]
+    assert window.opened == []
+
+
+def test_the_sign_in_runs_outside_the_reader():
+    assert alone("/api/c/Firm/bank/68-1/portal/signin")
+    assert not alone("/api/c/Firm/bank/68-1/portal/check")
+    assert not alone("/api/c/Firm/doc")
+
+
 def test_a_sign_in_for_another_firm_is_refused(site, folder, window):
     window.token = fake_token("1999999999", name="BAŞQA MMC")
-    status, seen = post(site, f"bank/{folder[1]}/portal/check", PERIOD)
+    status, seen = post(site, f"bank/{folder[1]}/portal/signin", {})
     assert status == 400
     assert "BAŞQA MMC" in seen["error"] and OWN_TIN in seen["error"]
 
 
 def test_the_window_closed_says_so(site, folder, window):
     window.token = None
-    status, seen = post(site, f"bank/{folder[1]}/portal/check", PERIOD)
+    status, seen = post(site, f"bank/{folder[1]}/portal/signin", {})
     assert status == 400 and "окно портала закрыто" in seen["error"]
 
 
 def test_an_old_token_is_not_used_again(site, folder, window, token):
     signing._TOKENS[OWN_TIN] = fake_token(OWN_TIN, lifetime=-10)
+    signed(site, folder)
     status, _seen = post(site, f"bank/{folder[1]}/portal/check", PERIOD)
     assert status == 200 and window.opened == [OWN_TIN]
 
 
 def test_the_load_posts_and_loading_again_adds_nothing(site, folder, token):
     before = documents(folder)
+    signed(site, folder)
     status, done = post(site, f"bank/{folder[1]}/portal", PERIOD)
     assert status == 200, done
     assert done["written"] is True and done["canWrite"] is False
@@ -180,6 +206,7 @@ def test_the_load_posts_and_loading_again_adds_nothing(site, folder, token):
 def test_only_the_ticked_are_loaded(site, folder, token):
     before = documents(folder)
     body = {**PERIOD, "take": ["2619000000000002"]}
+    signed(site, folder)
     status, done = post(site, f"bank/{folder[1]}/portal", body)
     assert status == 200, done
     assert documents(folder) - before == 1
@@ -236,13 +263,13 @@ def test_without_its_vöen_the_company_is_asked_whose_the_firm_is(site, folder, 
     """As the program asks (D113): the window for any firm, then «Это компания …?»;
     «Да» remembers the VÖEN, and the portal is read without another window."""
     _without_tin(folder)
-    status, seen = post(site, f"bank/{folder[1]}/portal/check", PERIOD)
-    assert status == 200, seen
+    seen = signed(site, folder)
     assert window.opened == [""]  # any firm
     assert seen["askTin"] == OWN_TIN and "Это компания «Firm»?" in seen["ask"]
-    assert "rows" not in seen and _tin(folder) is None  # nothing remembered yet
+    assert _tin(folder) is None  # nothing remembered yet
     status, _done = post(site, f"bank/{folder[1]}/portal/tin", {"tin": OWN_TIN})
     assert status == 200 and _tin(folder) == OWN_TIN
+    assert signed(site, folder) == {"done": True}
     status, seen = post(site, f"bank/{folder[1]}/portal/check", PERIOD)
     assert status == 200 and seen["rows"] and window.opened == [""]
 

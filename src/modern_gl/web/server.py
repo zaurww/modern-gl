@@ -2,7 +2,8 @@
 
 The reports in a browser on this computer. The server listens on 127.0.0.1 only and answers
 only by an address of this computer (a site cannot reach it through a name of its own);
-nothing here writes. One thread reads: an SQLite connection stays where it was opened.
+One thread reads: an SQLite connection stays where it was opened; a POST that may wait
+minutes (the portal's window) runs in its own (`sections.Write.alone`).
 """
 
 from __future__ import annotations
@@ -40,6 +41,12 @@ def body_limit(target: str) -> int:
     return sections.body_limit(parts[3:]) if parts[:2] == ["api", "c"] else sections.MAX_BODY
 
 
+def alone(target: str) -> bool:
+    """A POST that may wait minutes (the portal's window): its own thread, not the reader."""
+    parts = [unquote(p) for p in urlsplit(target).path.split("/") if p]
+    return parts[:2] == ["api", "c"] and sections.alone(parts[3:])
+
+
 def make_handler(site: Site, reader: ThreadPoolExecutor) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         timeout = 30  # a browser keeps spare connections open without asking anything
@@ -68,6 +75,9 @@ def make_handler(site: Site, reader: ThreadPoolExecutor) -> type[BaseHTTPRequest
                 or not 0 < length <= limit
             ):
                 self._send(Reply(HTTPStatus.FORBIDDEN, kind="text/plain"))
+                return
+            if alone(self.path):
+                self._send(site.save(self.path, body))
                 return
             self._send(reader.submit(site.save, self.path, body).result())
 

@@ -15,6 +15,7 @@ from modern_gl.application.bank.statement import StatementLine, statement
 from modern_gl.application.bank.statements import BankStatement
 from modern_gl.application.bank.words import checks_text, checks_tone, status_text, status_tone
 from modern_gl.application.catalog import Catalog
+from modern_gl.application.queries import company_name, company_tax_id
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
 from modern_gl.web.bank import file, line, portal
@@ -212,6 +213,16 @@ def portal_load(sent: Sent) -> Answer:
     """The portal's operations ticked into the books."""
     with sent.ledger() as (ledger, company_id):
         return portal.load(ledger, company_id, sent.params["key"], sent.data, date.today())
+
+
+def portal_signin(sent: Sent) -> Answer:
+    """The portal signed in for the company — its window may take minutes: this runs alone,
+    outside the reader, and holds no connection while it waits (`portal.signin`)."""
+    with sent.ledger() as (ledger, company_id):
+        portal.deposit_place(ledger.conn, company_id, sent.params["key"])
+        tin = company_tax_id(ledger.conn, company_id)
+        name = company_name(ledger.conn, company_id)
+    return portal.signin(tin, name)
 
 
 def portal_tin(sent: Sent) -> Answer:

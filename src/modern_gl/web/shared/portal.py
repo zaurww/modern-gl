@@ -6,7 +6,11 @@ storage. So the server opens the program's own portal window on this computer
 (`modern-gl --portal-login`, `desktop/portal_signin`): the user signs in as in the program,
 the token comes back by the window's output. It is kept here, in memory only, by VÖEN, while
 it lives (10 minutes), and never goes to the browser. A server on another computer than the
-user's (D260) would open the window there: not for it yet."""
+user's (D260) would open the window there: not for it yet.
+
+The window may stay open for minutes: only a request of its own waits for it (a section's
+`Write(alone=True)`, `sign_in`); the pages that read the portal take the token kept
+(`kept_token`) and never wait — the rest of the site goes on answering meanwhile."""
 
 from __future__ import annotations
 
@@ -48,19 +52,35 @@ def window_sign_in(tin: str) -> str | None:
 SIGN_IN: Callable[[str], str | None] = window_sign_in  # the tests put a portal of their own
 
 _TOKENS: dict[str, str] = {}  # VÖEN → the token: in memory only (D72)
-_LOCK = threading.Lock()  # one window at a time: two pages do not open two
+_KEEP = threading.Lock()  # the tokens kept: held a moment only
+_WINDOW = threading.Lock()  # one window at a time: two pages do not open two
 
 
-def portal_token(tin: str) -> str:
-    """The token of the firm with the VÖEN `tin`: the one kept while it lives, else the
-    portal's window (it may take minutes: the request waits). A refusal — ValueError."""
-    tin = "".join(ch for ch in tin if ch.isdigit())
+def _digits(tin: str) -> str:
+    return "".join(ch for ch in tin if ch.isdigit())
+
+
+def _alive(tin: str) -> str | None:
+    with _KEEP:
+        token = _TOKENS.get(tin)
+    return token if token and token_alive(token) else None
+
+
+def _keep(tin: str, token: str) -> None:
+    with _KEEP:
+        _TOKENS[tin] = token
+
+
+def sign_in(tin: str) -> None:
+    """The portal signed in for the firm with the VÖEN `tin`: at once when a token lives,
+    else the portal's window (it may take minutes: this request waits, alone). A refusal —
+    ValueError."""
+    tin = _digits(tin)
     if not tin:
         raise ValueError(tr("У компании не указан VÖEN — укажите его в настройках компании"))
-    with _LOCK:
-        token = _TOKENS.get(tin)
-        if token and token_alive(token):
-            return token
+    with _WINDOW:
+        if _alive(tin):
+            return
         token = SIGN_IN(tin)
         if not token:
             raise ValueError(tr("Вход на портал не выполнен — окно портала закрыто"))
@@ -74,31 +94,37 @@ def portal_token(tin: str) -> str:
                     own=tin,
                 )
             )
-        _TOKENS[tin] = token
-        return token
+        _keep(tin, token)
 
 
 def any_firm() -> str:
     """For a company whose VÖEN is not known yet: the portal's window for whatever firm the
     user chooses there; its token, kept by its VÖEN — the page then asks whether that firm
     is this company (as the program does, D113)."""
-    with _LOCK:
+    with _WINDOW:
         token = SIGN_IN("")
         tin = company_tin(token) if token else ""
         if not token or not tin:
             raise ValueError(tr("Вход на портал не выполнен — окно портала закрыто"))
-        _TOKENS[tin] = token
+        _keep(tin, token)
         return token
+
+
+def kept_token(tin: str) -> str:
+    """The token kept for the VÖEN `tin`; none living — ValueError: the page signs in
+    first (`sign_in`), nothing here waits for a window."""
+    token = _alive(_digits(tin))
+    if not token:
+        raise ValueError(tr("Вход на портал устарел — нажмите ещё раз, откроется окно портала"))
+    return token
 
 
 def signed_in(tin: str) -> bool:
     """The portal is signed in for the firm with the VÖEN `tin` now."""
-    with _LOCK:
-        token = _TOKENS.get(tin)
-        return bool(token and token_alive(token))
+    return _alive(_digits(tin)) is not None
 
 
 def forget(tin: str) -> None:
     """The portal refused the token (401): the next request signs in again."""
-    with _LOCK:
-        _TOKENS.pop(tin, None)
+    with _KEEP:
+        _TOKENS.pop(_digits(tin), None)

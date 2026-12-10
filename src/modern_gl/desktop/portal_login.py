@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 
-from PySide6.QtCore import QStandardPaths, QTimer, QUrl
+from PySide6.QtCore import QStandardPaths, Qt, QTimer, QUrl
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QMessageBox, QVBoxLayout, QWidget
 
 from modern_gl.desktop.theme import fonts
@@ -164,6 +164,11 @@ def sign_in(parent: QWidget | None = None, company: str = "") -> str | None:
     except ImportError:  # a build without QtWebEngine (0.1.1 was one)
         QMessageBox.warning(parent, tr("Вход на портал e-taxes"), tr(NO_BROWSER))
         return None
+    if parent is None:  # alone, for the browser (D273): Windows would leave it behind
+        dialog.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
     if dialog.exec() == QDialog.DialogCode.Accepted:
         return dialog.token
     return None
