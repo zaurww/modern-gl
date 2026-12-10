@@ -26,13 +26,14 @@ from modern_gl.application.bank.file_words import (
 from modern_gl.application.bank.files import BankFile, read_bank_file
 from modern_gl.application.bank.imported import KNOWN, ImportRow
 from modern_gl.application.bank.places import BankPlace
+from modern_gl.application.catalog import Catalog
 from modern_gl.application.currencies import days_without_rate
 from modern_gl.application.ledger import Ledger
 from modern_gl.application.queries import document_numbers
 from modern_gl.domain.dates import date_range
 from modern_gl.domain.errors import LedgerError
 from modern_gl.i18n import tr
-from modern_gl.web.bank import new
+from modern_gl.web.bank import new, split
 from modern_gl.web.bank.places import key_of, place_of
 from modern_gl.web.bank.rows import rows_json
 
@@ -138,7 +139,8 @@ def check(ledger: Ledger, company_id: int, data: Mapping[str, Any]) -> dict[str,
     if not files:
         return {**answer, "rows": [], "summary": "", "notes": [], "canWrite": False}
     try:
-        seen = ledger.bank.preview_bank_files(company_id, files, places)
+        splits = split.sent_splits(data.get("splits"))
+        seen = ledger.bank.preview_bank_files(company_id, files, places, splits)
     except LedgerError as e:
         return {**answer, "rows": [], "summary": str(e), "notes": notes, "canWrite": False}
     rows = drafts_first(seen.rows)
@@ -151,7 +153,9 @@ def check(ledger: Ledger, company_id: int, data: Mapping[str, Any]) -> dict[str,
     return {
         **answer,
         **_balances(ledger, company_id, files, seen, rows, ticked, written=False),
-        "rows": rows_json(rows, ticked, False, {}),
+        "rows": _with_parts(
+            ledger, company_id, rows, rows_json(rows, ticked, False, {}), seen, splits
+        ),
         "newAccount": new.form(ledger.conn, company_id),  # the own account a line lacks
         "summary": text,
         "notes": [n for n in notes if n],
@@ -173,6 +177,7 @@ def load(ledger: Ledger, company_id: int, data: Mapping[str, Any]) -> dict[str, 
         places,
         take=None if take is None else {str(t) for t in take},
         post=bool(data.get("post", True)),
+        splits=split.sent_splits(data.get("splits")),
     )
     rows = drafts_first(done.rows)
     numbers = document_numbers(
@@ -188,6 +193,30 @@ def load(ledger: Ledger, company_id: int, data: Mapping[str, Any]) -> dict[str, 
         "canWrite": False,
         "written": True,
     }
+
+
+def _with_parts(
+    ledger: Ledger,
+    company_id: int,
+    rows: Sequence[ImportRow],
+    shown: list[dict[str, Any]],
+    seen: FileImported,
+    splits: Mapping[str, Any],
+) -> list[dict[str, Any]]:
+    """Each new line with what it is split by (D283): its bank account, its operation's
+    parts (`split`), whether the user split it, and the split offered (`offer`)."""
+    cat = Catalog(ledger.conn, company_id)
+    for row, out in zip(rows, shown, strict=True):
+        op = seen.operations.get(row.op.reference)
+        place = getattr(row.op, "place", None)
+        if op is None or not isinstance(place, BankPlace):
+            continue
+        out["split"] = {"key": key_of(place), **split.operation_parts(cat, op)}
+        out["splitBy"] = row.op.reference in splits
+        offered = seen.offers.get(row.op.reference)
+        if offered:
+            out["offer"] = split.offer_json(cat, offered)
+    return shown
 
 
 def _balances(

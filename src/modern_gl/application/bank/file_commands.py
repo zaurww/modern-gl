@@ -43,12 +43,16 @@ from modern_gl.application.bank.operations import (
     TAX,
     TRANSFER,
     BankLine,
+    BankOperation,
     BankOperationInput,
     default_memo,
     load_bank_operation,
 )
 from modern_gl.application.bank.parties import unknown_party_text
 from modern_gl.application.bank.places import BankPlace
+from modern_gl.application.bank.split import BankSplitCommands, Part
+from modern_gl.application.bank.split_offer import offered_parts
+from modern_gl.application.catalog import Catalog
 from modern_gl.application.invoices import PartyNumbers
 from modern_gl.domain.accounts import BANK_FEE
 from modern_gl.i18n import tr, trd
@@ -70,6 +74,10 @@ class FileImported:
     accounts: dict[str, BankPlace] = field(default_factory=dict)  # IBAN -> the file's account
     made: int = 0  # bank accounts made for files (D245)
     rows: list[ImportRow] = field(default_factory=list)  # in the order of the files
+    # the operation of each new line, by reference (a preview: to split it, D283)
+    operations: dict[str, BankOperation] = field(default_factory=dict)
+    # the split offered: several unpaid e-qaimə come to the line's amount (D283)
+    offers: dict[str, tuple[Part, ...]] = field(default_factory=dict)
 
     def count(self, rows: list[ImportRow]) -> None:
         self.rows = rows
@@ -121,7 +129,7 @@ def _as_input(op: BankOperationInput) -> BankOperationInput:
     return BankOperationInput(**{name: getattr(op, name) for name in names})
 
 
-class BankFileCommands(FileLinkCommands):
+class BankFileCommands(FileLinkCommands, BankSplitCommands):
     def import_bank_files(
         self,
         company_id: int,
@@ -130,22 +138,40 @@ class BankFileCommands(FileLinkCommands):
         *,
         take: Collection[str] | None = None,
         post: bool = True,
+        splits: Mapping[str, Sequence[Part]] | None = None,
     ) -> FileImported:
         """Load the files into the bank accounts `places` gives them (IBAN -> account; an
         account without an IBAN keeps the file's; a `NewFileAccount` is made); `take` — the
-        references to load (None — all), `post` False — the new ones become drafts."""
+        references to load (None — all), `post` False — the new ones become drafts;
+        `splits` — the lines the user split into parts, by reference (D283)."""
         with transaction(self.conn):
-            return self._import_with_accounts(company_id, files, places, take, post)
+            done = self._import_with_accounts(company_id, files, places, take, post)
+            if splits:
+                rows = self.split_imported(company_id, done.rows, splits, post=post, strict=True)
+                done.count(rows)
+            return done
 
     def preview_bank_files(
         self,
         company_id: int,
         files: Sequence[BankFile],
         places: Mapping[str, BankPlace | NewFileAccount],
+        splits: Mapping[str, Sequence[Part]] | None = None,
     ) -> FileImported:
-        """What the import would do, nothing written: the import itself, rolled back."""
+        """What the import would do, nothing written: the import itself, rolled back; the
+        operation each new line becomes — to split it (D283)."""
         with dry_run(self.conn):
             done = self._import_with_accounts(company_id, files, places, None, True)
+            if splits:
+                rows = self.split_imported(company_id, done.rows, splits, post=True, strict=False)
+                done.count(rows)
+            done.operations = self.imported_operations(company_id, done.rows)
+            cat = Catalog(self.conn, company_id)
+            done.offers = {
+                reference: parts
+                for reference, op in done.operations.items()
+                if reference not in (splits or {}) and (parts := offered_parts(cat, op))
+            }
         done.rows = [replace(row, document_id=None) for row in done.rows]
         return done
 

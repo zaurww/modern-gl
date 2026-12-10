@@ -122,6 +122,11 @@ export type FileRow = {
   state: string;
   tone: "amber" | "red" | "muted" | null;
   number: number | null; // its document, once written
+  // a new line (D283): the operation it becomes — its bank account and parts; split by the user;
+  // the split offered (several unpaid e-qaimə come to its amount exactly)
+  split?: Omit<LineParts, "number"> & { key: string };
+  splitBy?: boolean;
+  offer?: { text: string; parts: SplitPart[] };
 };
 
 export type FilesAnswer = {
@@ -143,6 +148,7 @@ export type FilesRequest = {
   places?: Record<string, string> | null; // IBAN -> account key; null — the program's choice
   take?: string[] | null; // the references ticked; null — all
   post?: boolean;
+  splits?: Record<string, SentPart[]>; // the lines split by the user, by reference (D283)
 };
 
 /** What loading the files would do (nothing written). */
@@ -285,12 +291,15 @@ export type LineParts = {
 export const lineParts = (company: string, key: string, number: number) =>
   get<LineParts>(company, `bank/${key}/parts`, { number: String(number) });
 
+/** A part as the server takes it: ids, not what the page shows. */
+export type SentPart = {
+  account: number | null; bank: number | null; analytics: number | null; invoice: string; amount: string; memo: string;
+};
+export const sentParts = (parts: SplitPart[]): SentPart[] => parts.map((p) => ({
+  account: p.account?.account ?? null, bank: p.account?.bank ?? null, analytics: p.analytics?.id ?? null,
+  invoice: p.invoice, amount: p.amount, memo: p.memo,
+}));
+
 /** The parts saved: the line keeps the bank's amount, day and reference. */
 export const splitLine = (company: string, key: string, number: number, parts: SplitPart[]) =>
-  post<{ done: true }>(company, `bank/${key}/split`, {
-    number,
-    parts: parts.map((p) => ({
-      account: p.account?.account ?? null, bank: p.account?.bank ?? null, analytics: p.analytics?.id ?? null,
-      invoice: p.invoice, amount: p.amount, memo: p.memo,
-    })),
-  });
+  post<{ done: true }>(company, `bank/${key}/split`, { number, parts: sentParts(parts) });

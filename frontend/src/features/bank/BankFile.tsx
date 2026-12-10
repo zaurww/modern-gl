@@ -9,7 +9,7 @@ import { Problem } from "../../shared/api/http.ts";
 import { companyPath } from "../../shared/lib/address.ts";
 import { Rows } from "./ImportRows.tsx";
 import { NewAccountCard } from "./NewAccount.tsx";
-import { checkFiles, loadFiles, type FileRow, type FilesAnswer, type FilesRequest, type NewAccount, type SentFile } from "./api.ts";
+import { checkFiles, loadFiles, sentParts, type FileRow, type FilesAnswer, type FilesRequest, type NewAccount, type SentFile } from "./api.ts";
 
 /** The new account a line lacks, as its IBAN says: a currency named — a currency account. */
 function startOf(row: FileRow, byIban: Record<string, string>): Partial<NewAccount> {
@@ -119,7 +119,13 @@ export function BankFile({ data }: { data: Answer }) {
                 change({ take: on ? [...taken, reference] : taken });
               }}
               onTickAll={(on) => change({ take: on ? seen.rows.filter((r) => r.ticked !== null).map((r) => r.reference) : [] })}
-              onOwnAccount={seen.newAccount ? setMaking : undefined} />
+              onOwnAccount={seen.newAccount ? setMaking : undefined}
+              onSplit={(reference, parts) => {
+                const splits = { ...request.splits };
+                if (parts) splits[reference] = sentParts(parts);
+                else delete splits[reference];
+                change({ splits });
+              }} />
           )}
           {seen.balances && <p className={seen.differs ? "note tone amber" : "note"}>{seen.balances}</p>}
         </>

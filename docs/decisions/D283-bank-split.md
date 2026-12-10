@@ -25,4 +25,6 @@
 `application/bank/split.py` (`BankSplitCommands.split_bank_operation`, `part_line`),
 `web/bank/split.py`, `frontend/src/features/bank/Split.tsx`, `splitModel.ts`.
 Тесты: `tests/test_web_bank_split.py` (цифры вручную), `splitModel.test.ts`.
-Не сделано: деление в списке загрузки файла; части с разными контрагентами.
+Дополнение: в списке загрузки файла — тот же «Böl» до проведения (части — к загрузке, «Əvvəlki
+kimi»). Платёж без номера загрузка раскладывает по старым; если точно сходятся другие e-qaimə
+(650 = 400 + 250), под строкой — «Belə böl» (`split_offer`). Не сделано: разные контрагенты.

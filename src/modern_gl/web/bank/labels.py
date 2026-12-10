@@ -91,4 +91,6 @@ def split_labels() -> dict[str, str]:
         "partMemo": tr("Что оплачено"),
         "sum": tr("Сумма"),
         "save": tr("Сохранить"),
+        "takeOffer": tr("Разделить так"),
+        "splitUndo": tr("Как было"),
     }

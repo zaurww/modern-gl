@@ -98,7 +98,6 @@ from modern_gl.application.bank.wrong_account_commands import (
 
 
 class BankModule(
-    BankSplitCommands,
     CustomsPaymentCommands,
     BankOperationTypeCommands,
     BankFileCommands,
