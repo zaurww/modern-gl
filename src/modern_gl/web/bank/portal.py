@@ -43,7 +43,7 @@ from modern_gl.infrastructure.db import Connection
 from modern_gl.infrastructure.etaxes import EtaxesClient, PortalError, TokenExpiredError
 from modern_gl.infrastructure.etaxes import company_name as firm_name
 from modern_gl.infrastructure.etaxes import company_tin as firm_tin
-from modern_gl.web.bank import types
+from modern_gl.web.bank import reconciled, types
 from modern_gl.web.bank.places import account_names, place_of
 from modern_gl.web.bank.rows import rows_json
 from modern_gl.web.shared.periods import presets
@@ -225,10 +225,15 @@ def check(
     after = _books(ledger, company_id, place, today) + sum(
         r.op.net for r in ticked if r.state == POSTED
     )
+    can_write = any(r.state != KNOWN for r in seen.rows)
     return {
         **_answer(ledger, company_id, place, fetched, seen.rows, ticked, today, after, {}),
         "summary": preview_summary(seen),
-        "canWrite": any(r.state != KNOWN for r in seen.rows),
+        "canWrite": can_write,
+        # nothing left to load: how the period agrees with the portal (D118)
+        "reconciliation": None
+        if can_write
+        else reconciled.seen(ledger.conn, company_id, place, fetched),
     }
 
 
@@ -265,6 +270,7 @@ def load(
         "summary": summary(done),
         "canWrite": False,
         "written": True,
+        "reconciliation": reconciled.seen(ledger.conn, company_id, place, fetched),
     }
 
 

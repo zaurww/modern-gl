@@ -38,6 +38,7 @@ from modern_gl.web.bank import (
     new,
     opening,
     portal,
+    reconciled,
     settings,
     split,
     types,
@@ -411,6 +412,14 @@ def portal_load(sent: Sent) -> Answer:
     finally:
         portal.say(where, "")
         portal.forget_read(where)
+
+
+def portal_reconciled(sent: Sent) -> Answer:
+    """The period the page showed marked reconciled with the portal (`reconciled.mark`)."""
+    fetched = _portal_read(sent, again=False)
+    with sent.ledger() as (ledger, company_id):
+        place = portal.deposit_place(ledger.conn, company_id, sent.params["key"])
+        return reconciled.mark(ledger, company_id, place, fetched)
 
 
 def portal_progress(asked: Asked) -> Answer:

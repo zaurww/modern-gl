@@ -76,4 +76,10 @@ AZ = {
         "Əvvəl yüklənmiş komissiyalar başqa hesabdadır: {n}."
     ),
     "Перенести на счёт комиссии": "Komissiya hesabına keçir",
+    "Сверка с порталом": "Portalla üzləşdirmə",
+    "Период отмечен сверенным": "Dövr üzləşdirilmiş kimi qeyd olunub",
+    "Что отличается": "Nə fərqlənir",
+    "Период не совпадает с порталом — сначала разберите расхождения": (
+        "Dövr portalla üst-üstə düşmür — əvvəlcə fərqləri aydınlaşdırın"
+    ),
 }

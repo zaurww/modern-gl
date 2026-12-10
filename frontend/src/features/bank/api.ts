@@ -290,7 +290,17 @@ export type PortalAnswer = {
   changes: string[];
   canWrite: boolean;
   written?: boolean;
+  reconciliation?: Reconciliation | null; // nothing left to load: how the period agrees (D118)
 };
+/** The period by the portal and the books: the words, the rows that differ; `marked` —
+ * reconciled already with these figures. */
+export type Reconciliation = {
+  agreed: boolean; marked: boolean; words: string;
+  rows: { day: string; who: string; amount: string; number: number | null; state: string }[];
+};
+/** The period the page showed marked reconciled with the portal. */
+export const markReconciled = (company: string, key: string, period: { from: string; to: string }) =>
+  post<{ done: true; message: string }>(company, `bank/${key}/portal/reconciled`, period);
 
 /** `accounts`: the account the user chose for a counterparty (its `party`) — the GL account. */
 export type PortalRequest = Period & { take?: string[] | null; post?: boolean; accounts?: Record<string, number>; kinds?: Record<string, string> };

@@ -15,6 +15,7 @@ import pytest
 
 from modern_gl.application.bank import BankPlace
 from modern_gl.application.ledger import Ledger
+from modern_gl.application.ledger.inputs import PostingInput
 from modern_gl.application.workspace import Workspace
 from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.assistant.companies import Companies
@@ -468,3 +469,62 @@ def test_a_kind_of_the_companys_own_from_the_list(site, folder):
         conn.close()
     assert (alfa["kind"], alfa["nature"], alfa["account"]) == (made["kind"], "supplier", name)
     assert {"kind": made["kind"], "label": "ƏDV поставщику · Kapital xərclər"} in alfa["kinds"]
+
+
+TWO_DAYS = {"from": "2026-10-01", "to": "2026-10-02"}
+
+
+def test_a_loaded_period_is_reconciled_with_the_portal(site, folder):
+    """01–02.10 by the portal: 1 000.00 now, 90 + 200 came after → 710.00 at the end;
+    in 594.00, out 12.44 + 940.00 = 952.44 → 1 068.44 at the start. The books start from
+    nothing: in and out are the same, the end is 594 − 952.44 = −358.44 — 1 068.44 apart."""
+    signed(site, folder)
+    assert post(site, f"bank/{folder[1]}/portal/check", TWO_DAYS)[0] == 200
+    status, done = post(site, f"bank/{folder[1]}/portal", {**TWO_DAYS, "post": True})
+    assert status == 200, done
+    found = done["reconciliation"]
+    assert (found["agreed"], found["marked"], found["rows"]) == (False, False, [])
+    assert found["words"] == (
+        "Совпадает 3, отличается 0, только на портале 0, только в программе 0"
+        "; остатки на конец расходятся на 1 068.44 ₼."
+    )
+    status, said = post(site, f"bank/{folder[1]}/portal/reconciled", TWO_DAYS)
+    assert (status, said["error"]) == (
+        400,
+        "Период не совпадает с порталом — сначала разберите расхождения",
+    )
+    # the opening balance of the account entered: 1 068.44 on 30.09 — the end is 710.00
+    conn = connect(folder[0] / "Firm.gl")
+    ledger = Ledger(conn)
+    cid = 1
+    owner = ledger.add_subconto_value(cid, ledger.subconto_kind_id(cid, "counterparty"), "Təsisçi")
+    ledger.post_new(
+        cid,
+        "2026-09-30",
+        [
+            PostingInput(
+                folder[2].account_id,
+                ledger.account_id(cid, "80"),
+                "1068.44",
+                [folder[2].value_id],
+                [owner],
+            )
+        ],
+    )
+    conn.close()
+    status, seen = post(site, f"bank/{folder[1]}/portal/check", TWO_DAYS)
+    assert status == 200, seen
+    found = seen["reconciliation"]
+    assert (seen["canWrite"], found["agreed"], found["marked"]) == (False, True, False)
+    assert found["words"] == "Всё совпадает: операции и остатки портала и программы одинаковы."
+    status, said = post(site, f"bank/{folder[1]}/portal/reconciled", TWO_DAYS)
+    assert status == 200, said
+    assert said["message"].startswith("Период 01.10–02.10.2026 отмечен сверенным")
+    status, seen = post(site, f"bank/{folder[1]}/portal/check", TWO_DAYS)
+    assert (seen["reconciliation"]["marked"], seen["changes"]) == (True, [])
+
+
+def test_while_there_is_something_to_load_nothing_is_reconciled(site, folder):
+    signed(site, folder)
+    status, seen = post(site, f"bank/{folder[1]}/portal/check", TWO_DAYS)
+    assert (status, seen["canWrite"], seen["reconciliation"]) == (200, True, None)
