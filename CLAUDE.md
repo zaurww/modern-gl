@@ -6,14 +6,16 @@
 Конец сессии: запись — свой файл `docs/history/sessions/ГГГГ-ММ-ДД-<ветка>.md`, сделанное убрать из `docs/STATUS.md`, обновить «Долг» в `docs/ENGINEERING.md`, проверки `docs/CODE_QUALITY.md` (разделы 4 и 5 — код и документы: `tests/test_docs_size.py`); раз в ~5 сессий и перед слиянием большой ветки — полный обзор кода и документов по чек-листам оттуда же.
 
 ## Параллельные сессии (D131)
-- **Сессия — в своём worktree и ветке** с первого шага (`git worktree add .claude/worktrees/<имя> -b claude/<имя> master`). Основная папка — только для слияния: там не работать, не оставлять незакоммиченного, чужое не трогать.
-- **Номера — при слиянии:** решение в ветке — файл `docs/decisions/D-new-<slug>.md`, при слиянии — следующий номер `master` везде (`grep -rn "D-new"`, файл переименовать, индекс — `scripts/decisions_index.py`); миграция занята — переименовать, поправить `FROZEN`; номер сессии не нужен.
-- **Свои файлы, не общий конец:** запись сессии — `docs/history/sessions/`, переводы — `i18n_az/<функция>.py`; общие документы — короткие правки в конце.
-- **Слияние по одной ветке:** `git merge master` → `uv run pytest -q -n auto` → `git merge --ff-only` в `master`; `master` ушёл вперёд — повторить.
-- **После слияния — сам убрать хвосты:** свой worktree, ветку, `D:/pt-*`; чужой — если ветка в `master` и сессии нет.
+- **Одна сессия** (`ListAgents` — других нет, в основной папке ничего чужого): работать прямо в основной папке, в `master`, коммит на каждую законченную правку. Появилась вторая — она уходит в рабочую папку.
+- **Несколько:** своя ветка в постоянной рабочей папке `.claude/worktrees/work1`, `work2`… (не удалять). Свободна — без незакоммиченного, её ветка в `master`, без живой сессии; там `git switch -c claude/<имя> master`; свободной нет — `git worktree add .claude/worktrees/workN -b claude/<имя> master`. Без своего `.venv`/`uv run`: `D:/GL AZE/.venv/Scripts/python.exe`, `PYTHONPATH=src`. Основная папка тогда — только для слияния, чужое не трогать.
+- **Номера — при слиянии:** решение в ветке — `docs/decisions/D-new-<slug>.md`, при слиянии — следующий номер `master` везде (`grep -rn "D-new"`, переименовать, индекс — `scripts/decisions_index.py`); миграция занята — переименовать, поправить `FROZEN`.
+- **Свои файлы:** запись сессии — `docs/history/sessions/`, переводы — `i18n_az/<функция>.py`; общие документы — короткие правки в конце.
+- **Тесты бережно:** в работе — тесты затронутых файлов; полный прогон — один раз в конце, `-n 3`, `--basetemp D:/pt-<имя>`.
+- **Слияние:** `git merge master` → полный прогон → `git merge --ff-only` в `master`; `master` ушёл вперёд — повторить (тесты пришедшего).
+- **После — сам убрать хвосты:** ветку, `D:/pt-*`; рабочую папку — `git switch --detach master`; чужой worktree — если ветка в `master` и сессии нет.
 
 ## Команды
-- Тесты: `uv run pytest -q -n auto` (один файл — без `-n`)
+- Тесты: `uv run pytest -q -n 3` (один файл — без `-n`; в рабочей папке — общим интерпретатором, см. выше)
 - Линтер: `uv run ruff check . && uv run ruff format --check .`
 - Типы: `uv run pyright` (0 ошибок)
 - Программа: `uv run modern-gl` — компании это файлы `*.gl` в «Документы\Modern GL» (`--data <папка>` — другая папка, запоминается); `--demo` добавляет демо-компанию в пустую папку; `--demo-year` — компанию с целым 2026 годом во всех модулях (`demo_year/`), `--demo-years` — за 2025 и 2026
@@ -34,7 +36,7 @@
 - `src/modern_gl/assistant` — MCP-сервер для AI (D83): `protocol`, `companies`, `server` (ответы — `reporting/answers.py`); `drafts` + `draft_tools` — черновики (D84, `--allow-drafts`); `edits` + `edit_tools` — правка проведённого (`--allow-edits`).
 - `src/modern_gl/web` — браузер: разделы-пакеты в реестре `sections` + `frontend/src/features/` (D271).
 - `src/modern_gl/infrastructure` — движок: `db.py`, `company_file.py` (файл компании движком), `backup.py`, `github_releases.py`; миграции (`migrations/NNNN_*.sql`), шаблоны плана `templates/`, CSV/Excel, порталы (`cbar`, `etaxes`).
-- `src/modern_gl/desktop` — интерфейс: `main_window/` (`MainWindow` — поля `CompanySession`, `PageStack`, `Navigator`, `ReportPlaces`), `document_page/` (документ), `postings/` (таблица ввода), `cell_editing` (ячейки как в 1С: списки с поиском, Enter/Tab, `resolve_choice`), `new_cell_value` (новый элемент из ячейки), `posting_preview` (F7), `period_field` + `period_window` + `day_calendar` (период и даты, D105, D129), `journal_page`, `trade_page` (покупки и продажи), `bank_page/` (D78: счета → выписки по дням со сверкой → выписка; `entry/` — строка ввода; ƏDV DH — `portal`, `deposit_*`) + `bank_operation_page/` (форма операции, F2), `eqaime_*`, `portal_login` (e-qaimə с портала), `inventory_page/` («Склад», D88), `inventory_document_page/` (покупка, продажа, складские документы), `landed_cost_page/` + `landed_cost_report_page` (доп. расходы, D85), `reports_page/` (отчёты; `report_table`), `list_table` (D133), `reports_hub/` («Все отчёты», D114), `directories_page/` (справочники; `values` — окно элемента), `conversion_page/`, `opening_balances_page` + `opening_postings`, `theme/` (цвета и шрифты), `icons` (Lucide, `icon()`), `resources/` (Inter — OFL, Lucide — ISC), `widgets.PageHeader` (шапка).
+- `src/modern_gl/desktop` — интерфейс PySide6 (с 2026-12-10 новое — только веб, программу не трогать): `main_window/`, `document_page/`, `postings/`, `cell_editing` (ячейки как в 1С), `period_field` (D105, D129), `bank_page/` (D78), `bank_operation_page/`, `portal_login`, `inventory_page/` (D88), `reports_page/`, `list_table` (D133), `reports_hub/` (D114), `directories_page/`, `theme/` (цвета и шрифты), `icons` (Lucide), `resources/` (Inter, Lucide), `widgets.PageHeader`.
 
 ## Правила
 - **Слои — только сверху вниз (D122):** `i18n` → `domain` → `infrastructure` → `application` → `reporting` → `desktop`/`assistant`/`api`/`web`; слой импортирует себя и слои ниже (`test_architecture.py`), новый пакет верхнего уровня — сначала в `LAYERS`. Языки: код — английский, документы и коммиты — русский, интерфейс — `tr()`.
