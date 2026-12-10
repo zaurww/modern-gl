@@ -97,6 +97,8 @@ a.plain{text-decoration:none;display:inline-block}
 .bar.closing label{color:var(--secondary)}
 .bar.closing input{width:250px;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
 .bar.closing input::placeholder{font-weight:400}
+.bar.closing input[type=date]{width:auto;font-weight:400}
+.bar.closing.rate input.num{width:130px}
 /* the period: one field with ‹ ›, a click — the window (D105) */
 .period{position:relative;display:inline-flex;gap:4px;align-items:center}
 .period button{font:inherit;color:var(--text);background:var(--field);border:0;border-radius:7px;

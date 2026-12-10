@@ -38,6 +38,7 @@ from modern_gl.web.bank import (
     new,
     opening,
     portal,
+    rates,
     reconciled,
     settings,
     split,
@@ -236,6 +237,35 @@ def opening_take(sent: Sent) -> Answer:
     """The bank's balance at the start into the opening balances (`opening.take`)."""
     with sent.ledger() as (ledger, company_id):
         return opening.take(ledger, company_id, sent.params["key"])
+
+
+def rates_page(asked: Asked) -> Answer:
+    """«Курсы валют» (`rates.page`)."""
+    view = asked.view
+    return rates.page(view.conn, view.company_id, *_dates(view))
+
+
+def rates_progress(asked: Asked) -> Answer:
+    """How far the loading of the Central Bank's rates got."""
+    return rates.progress(asked.view.company)
+
+
+def rates_load(sent: Sent) -> Answer:
+    """The Central Bank's rates of the days that lack one — cbar.az is asked with no
+    connection held (this runs alone), then written at once."""
+    with sent.ledger() as (ledger, company_id):
+        days = rates.wanted(ledger.conn, company_id, sent.data)
+    if not days:
+        return {"done": True, "loaded": 0, "message": tr("Курсы ЦБА за этот период уже загружены")}
+    got = rates.fetch(sent.company, days)
+    with sent.ledger() as (ledger, company_id):
+        return rates.write(ledger, company_id, got)
+
+
+def rates_set(sent: Sent) -> Answer:
+    """A rate typed by hand (`rates.set_rate`)."""
+    with sent.ledger() as (ledger, company_id):
+        return rates.set_rate(ledger, company_id, sent.data)
 
 
 def settings_page(asked: Asked) -> Answer:

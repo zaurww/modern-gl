@@ -82,4 +82,17 @@ AZ = {
     "Период не совпадает с порталом — сначала разберите расхождения": (
         "Dövr portalla üst-üstə düşmür — əvvəlcə fərqləri aydınlaşdırın"
     ),
+    "Курсы валют…": "Valyuta məzənnələri…",
+    "Курсы валют": "Valyuta məzənnələri",
+    "За этот период нет курса ЦБА — дней: {n}": "Bu dövr üçün AMB məzənnəsi yoxdur — gün: {n}",
+    "Операции в валюте без курса своего дня — дней: {n}": (
+        "Öz gününün məzənnəsi olmayan valyuta əməliyyatları — gün: {n}"
+    ),
+    "У компании нет валют, кроме маната": "Şirkətin manatdan başqa valyutası yoxdur",
+    "курса нет": "məzənnə yoxdur",
+    "Курс вручную": "Məzənnə əl ilə",
+    "ЦБА не дал курсов за эти дни": "AMB bu günlər üçün məzənnə vermədi",
+    "Выберите валюту": "Valyutanı seçin",
+    "Впишите курс": "Məzənnəni yazın",
+    "Курс на {date} записан": "{date} tarixinə məzənnə yazıldı",
 }

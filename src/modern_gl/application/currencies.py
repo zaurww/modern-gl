@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from fractions import Fraction
 
 from modern_gl.domain.currency import parse_rate, to_base, unit_rate
@@ -169,6 +169,15 @@ def days_without_rate(
         have[r["code"]].add(r["rate_date"])
     missing = {code: sorted(wanted[code] - days) for code, days in have.items()}
     return {code: days for code, days in sorted(missing.items()) if days}
+
+
+def days_to_load(conn: Connection, company_id: int, first: date, last: date) -> list[str]:
+    """The days of the period some active currency of the company has no rate of — what
+    is asked of the Central Bank (a day it has every rate of is not asked again)."""
+    codes = [c.code for c in list_currencies(conn, company_id) if c.active]
+    days = [(first + timedelta(days=n)).isoformat() for n in range((last - first).days + 1)]
+    missing = days_without_rate(conn, company_id, [(c, d) for c in codes for d in days])
+    return sorted({day for found in missing.values() for day in found})
 
 
 def latest_rates(conn: Connection, company_id: int) -> dict[int, Rate]:

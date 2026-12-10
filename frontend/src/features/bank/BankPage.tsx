@@ -3,8 +3,12 @@ import { More } from "../../shared/ui/More.tsx";
 import { Report } from "../../shared/ui/Report.tsx";
 import type { Answer } from "../../shared/api/answer.ts";
 import { companyPath } from "../../shared/lib/address.ts";
-import type { BankAccounts, BankSettingsPage, BankStatements, OneStatement, PortalPage } from "./api.ts";
+import type { BankAccounts, BankStatements, OneStatement } from "./api.ts";
+import type { PortalPage } from "./portalApi.ts";
+import type { BankSettingsPage } from "./settingsApi.ts";
+import { BankRates } from "./BankRates.tsx";
 import { BankSettings } from "./BankSettings.tsx";
+import type { RatesPage } from "./settingsApi.ts";
 import { StatementMenu } from "./Advances.tsx";
 import { AccountDetailsCard } from "./AccountDetails.tsx";
 import { BankAccountsPage } from "./BankAccounts.tsx";
@@ -53,6 +57,14 @@ export function BankPage({ company, rest }: { company: string; rest: string[] })
       </Report>
     );
   }
+  if (key === "rates") {
+    return (
+      <Report<RatesPage> company={company} page="bank/rates" current="bank" bar="dates"
+        title={(d) => d.labels.ratesTitle} subtitle={() => ""}>
+        {(d, reload) => <BankRates data={d} reload={reload} />}
+      </Report>
+    );
+  }
   if (key === "settings") {
     return (
       <Report<BankSettingsPage> company={company} page="bank/settings" current="bank" bar="none"
@@ -78,6 +90,7 @@ export function BankPage({ company, rest }: { company: string; rest: string[] })
             {d.newAccount && d.groups.length > 0 && !adding && (
               <More label={d.labels.more} items={[
                 { label: d.labels.newAccount, run: () => setAdding(true) },
+                { label: d.labels.ratesMenu, run: () => location.assign(companyPath(company, "bank/rates")) },
                 { label: d.labels.bankSettings, run: () => location.assign(companyPath(company, "bank/settings")) },
               ]} />
             )}

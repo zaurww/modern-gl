@@ -5,7 +5,8 @@ import { useState } from "react";
 import type { Answer } from "../../shared/api/answer.ts";
 import { Problem } from "../../shared/api/http.ts";
 import { Picker } from "../../shared/ui/Picker.tsx";
-import { addKind, type LineAccount } from "./api.ts";
+import { type LineAccount } from "./api.ts";
+import { addKind } from "./portalApi.ts";
 
 type Props = {
   company: string;

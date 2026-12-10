@@ -13,6 +13,7 @@ import { HeaderAction } from "../../shared/ui/Shell.tsx";
 import { Rows } from "./ImportRows.tsx";
 import { tickedRows } from "./tickedRows.ts";
 import { NewAccountCard } from "./NewAccount.tsx";
+import { loadRates } from "./settingsApi.ts";
 import { sentParts } from "./splitApi.ts";
 import { checkFiles, loadFiles, type FileRow, type FilesAnswer, type FilesRequest, type NewAccount, type SentFile } from "./api.ts";
 
@@ -82,6 +83,18 @@ export function BankFile({ data }: { data: Answer }) {
     setSeen(next);
     setRequest({ ...request, places: placesOf(next), take: takenOf(next) });
   };
+  /** The Central Bank's rates of the days the files lack, then the files checked again. */
+  const rates = async (days: string[]) => {
+    setBusy(true);
+    try {
+      await loadRates(company, { days });
+      setProblem("");
+      change({});
+    } catch (e) {
+      setProblem(e instanceof Problem ? e.message : String(e));
+      setBusy(false);
+    }
+  };
   const write = async (post: boolean) => {
     if (!request || !seen) return;
     checking.current?.abort(); // a tick's check on its way: its answer is late
@@ -124,6 +137,11 @@ export function BankFile({ data }: { data: Answer }) {
         <>
           {[...seen.errors].map((text) => <p key={text} className="note tone red">{text}</p>)}
           {seen.notes.map((text) => <p key={text} className="note tone amber">{text}</p>)}
+          {!written && (seen.rateDays?.length ?? 0) > 0 && (
+            <p className="note">
+              <button type="button" className="add" disabled={busy} onClick={() => void rates(seen.rateDays!)}>{labels.loadRates}</button>
+            </p>
+          )}
           <p className="note">{seen.summary}</p>
           {making && seen.newAccount && (
             <NewAccountCard key={making.ownIban} data={data} form={seen.newAccount}

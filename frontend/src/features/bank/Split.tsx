@@ -11,9 +11,7 @@ import { Problem } from "../../shared/api/http.ts";
 import { amount as shownAmount } from "../../shared/lib/amount.ts";
 import { fromMinor } from "../../shared/lib/money.ts";
 import { Picker } from "../../shared/ui/Picker.tsx";
-import {
-  lineAccounts, lineInvoices, lineValues, type LineAccount, type LineInvoice, type LineValue, type OneStatement,
-} from "./api.ts";
+import { lineAccounts, lineInvoices, lineValues, type LineAccount, type LineInvoice, type LineValue, type OneStatement } from "./api.ts";
 import { lineParts, splitLine, type LineParts, type SplitPart } from "./splitApi.ts";
 import { balanced, left } from "./splitModel.ts";
 

@@ -11,10 +11,8 @@ import { Problem } from "../../shared/api/http.ts";
 import { companyPath } from "../../shared/lib/address.ts";
 import type { Answer } from "../../shared/api/answer.ts";
 import { amount } from "../../shared/lib/amount.ts";
-import {
-  bindPortal, checkPortal, lineAccounts, loadPortal, markReconciled, portalProgress, signInPortal,
-  type PortalAnswer, type PortalPage, type Reconciliation,
-} from "./api.ts";
+import { lineAccounts } from "./api.ts";
+import { bindPortal, checkPortal, loadPortal, markReconciled, portalProgress, signInPortal, type PortalAnswer, type PortalPage, type Reconciliation } from "./portalApi.ts";
 import { NEW_KIND, Rows } from "./ImportRows.tsx";
 import { tickedRows } from "./tickedRows.ts";
 import { NewKind } from "./NewKind.tsx";

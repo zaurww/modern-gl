@@ -135,7 +135,10 @@ def check(ledger: Ledger, company_id: int, data: Mapping[str, Any]) -> dict[str,
     places = _chosen(found, _sent_places(data))
     answer: dict[str, Any] = {"files": _files(found, places), "errors": errors}
     needs = [(f.currency, line.day) for f in files for line in f.lines]
-    notes = [rates_text(days_without_rate(ledger.conn, company_id, needs))]
+    no_rate = days_without_rate(ledger.conn, company_id, needs)
+    notes = [rates_text(no_rate)]
+    # the days to ask the Central Bank for, right where they are missed
+    answer["rateDays"] = sorted({day for days in no_rate.values() for day in days})
     if not files:
         return {**answer, "rows": [], "summary": "", "notes": [], "canWrite": False}
     try:

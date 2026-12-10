@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import date
 
 from modern_gl.application.ledger.base import LedgerBase
@@ -128,3 +129,18 @@ class CurrencyCommands(LedgerBase):
                     self.set_rate(company_id, code, day, rate, nominal, source)
                     count += 1
             return count
+
+    def import_rates_of_days(
+        self,
+        company_id: int,
+        by_day: Mapping[str, dict[str, tuple[int, int]]],
+        source: str = "cbar",
+    ) -> int:
+        """The rates of many days at once ({ISO day: {code: (rate, nominal)}}), all or
+        none. How many days a rate was set for."""
+        with transaction(self.conn):
+            return sum(
+                1
+                for day, rates in sorted(by_day.items())
+                if self.import_rates(company_id, day, rates, source)
+            )

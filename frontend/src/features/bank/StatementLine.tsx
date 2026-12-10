@@ -8,10 +8,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { Problem } from "../../shared/api/http.ts";
 import { Picker } from "../../shared/ui/Picker.tsx";
-import {
-  lastTime, lineAccounts, lineInvoices, lineValues, newCounterparty, postLine,
-  type LineAccount, type LineInvoice, type LineValue, type OneStatement,
-} from "./api.ts";
+import { lastTime, lineAccounts, lineInvoices, lineValues, newCounterparty, postLine, type LineAccount, type LineInvoice, type LineValue, type OneStatement } from "./api.ts";
 
 type Line = {
   date: string;

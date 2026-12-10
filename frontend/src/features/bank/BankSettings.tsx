@@ -5,7 +5,8 @@
 import { useState } from "react";
 import { Problem } from "../../shared/api/http.ts";
 import { Picker } from "../../shared/ui/Picker.tsx";
-import { lineAccountsAny, saveSettings, type BankSettingsPage, type LineValue } from "./api.ts";
+import { type LineValue } from "./api.ts";
+import { lineAccountsAny, saveSettings, type BankSettingsPage } from "./settingsApi.ts";
 
 const label = (item: { label: string }) => item.label;
 
