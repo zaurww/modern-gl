@@ -5,9 +5,13 @@ by hand (as `test_bank_statements`):
   02.03  out  1 200.00, in 300.00       →  9 100.00   bank says 9 100.00: agrees
   06.03  out     50.00                  →  9 050.00   bank says 9 040.00: −10.00
   07–09.03 out 100.00 on 09.03          →  8 950.00   bank not entered
+The bank's balance typed in the browser: 06.03 corrected to 9 050.00 — agrees; 01.03 (a day
+with no statement yet) 10 000.00 — agrees; 06.03 emptied — not entered again.
 """
 
 from __future__ import annotations
+
+import json
 
 import pytest
 
@@ -149,3 +153,27 @@ def test_every_page_has_the_usual_periods_and_the_months(site):
     ]
     assert page["calendar"]["monthsShort"][0] == "Jan"
     assert page["calendar"]["months"][9] == "Октябрь"
+
+
+def closing(site, day, amount):
+    key = kapital(site)["key"]
+    body = json.dumps({"from": day, "to": day, "amount": amount}).encode()
+    reply = site.save(f"/api/c/Firm/bank/{key}/closing", body)
+    shown = get(site, f"/api/c/Firm/bank/{key}/statement?from={day}&to={day}")["statement"]
+    return reply.status, json.loads(reply.body), (shown["status"], shown.get("bank_closing"))
+
+
+def test_the_banks_balance_typed_checks_the_statement(site):
+    assert closing(site, "2026-03-06", "9 050,00") == (200, {"done": True}, ("ok", "9050.00"))
+    assert closing(site, "2026-03-01", "10000") == (200, {"done": True}, ("ok", "10000.00"))
+    assert kapital(site)["checks"] == "остаток банка не введён — выписок: 1"  # 07–09.03
+    assert closing(site, "2026-03-06", "") == (200, {"done": True}, ("open", None))
+
+
+def test_a_balance_that_is_not_a_number_or_not_a_statement_is_refused(site):
+    status, said, kept = closing(site, "2026-03-06", "девять")
+    assert (status, kept) == (400, ("diff", "9040.00"))
+    assert "не число" in said["error"]
+    key = kapital(site)["key"]
+    body = json.dumps({"from": "2026-03-03", "to": "2026-03-05", "amount": "1"}).encode()
+    assert site.save(f"/api/c/Firm/bank/{key}/closing", body).status == 400  # no such statement

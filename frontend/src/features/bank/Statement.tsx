@@ -6,6 +6,7 @@ import { companyPath } from "../../shared/lib/address.ts";
 import type { OneStatement, StatementLine } from "./api.ts";
 import { day } from "../../shared/lib/day.ts";
 import { Tick, TickAll, tickKeys } from "../../shared/ui/Tick.tsx";
+import { BankClosing } from "./Closing.tsx";
 import { MarkedBar } from "./Marked.tsx";
 import { Split } from "./Split.tsx";
 import { lineKey, useMarked } from "./useMarked.ts";
@@ -121,7 +122,7 @@ export function StatementTable({ data, reload }: { data: OneStatement; reload: (
           </tbody>
         </table>
       </div>
-      {!data.account.cash && s.words && <p className={`note tone ${s.tone ?? ""}`}>{s.words}</p>}
+      <BankClosing data={data} reload={reload} />
       {unseen > 0 && ( // the amber strip says what it is (2026-12-10)
         <p className="note"><span className="strip" />{labels.uncheckedLegend.replace("{n}", String(unseen))}{write && ` ${labels.uncheckedHow}`}</p>
       )}

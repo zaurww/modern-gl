@@ -62,6 +62,10 @@ export type Opening = { text: string; button: string };
 export const takeOpening = (company: string, key: string) =>
   post<{ document: number }>(company, `bank/${key}/opening`, {});
 
+/** The bank's balance at the end of a statement; "" — taken back (not entered). */
+export const setClosing = (company: string, key: string, body: { from: string; to: string; amount: string }) =>
+  post<{ done: true }>(company, `bank/${key}/closing`, body);
+
 export type BankStatements = Answer & { account: Place; statements: BankStatement[]; opening?: Opening | null };
 
 export type StatementLine = {

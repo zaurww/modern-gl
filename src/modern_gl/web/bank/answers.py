@@ -26,7 +26,18 @@ from modern_gl.application.catalog import Catalog
 from modern_gl.application.queries import company_name, company_tax_id
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
-from modern_gl.web.bank import advances, file, line, marked, new, opening, portal, split, types
+from modern_gl.web.bank import (
+    advances,
+    closing,
+    file,
+    line,
+    marked,
+    new,
+    opening,
+    portal,
+    split,
+    types,
+)
 from modern_gl.web.bank.places import key_of, place_of
 from modern_gl.web.sections import Answer, Asked, Sent
 from modern_gl.web.shared.money import plain
@@ -216,6 +227,12 @@ def opening_take(sent: Sent) -> Answer:
     """The bank's balance at the start into the opening balances (`opening.take`)."""
     with sent.ledger() as (ledger, company_id):
         return opening.take(ledger, company_id, sent.params["key"])
+
+
+def closing_take(sent: Sent) -> Answer:
+    """The bank's balance at the end of a statement (`closing.take`)."""
+    with sent.ledger() as (ledger, company_id):
+        return closing.take(ledger, company_id, sent.params["key"], sent.data)
 
 
 def type_add(sent: Sent) -> Answer:

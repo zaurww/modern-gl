@@ -89,6 +89,10 @@ a.plain{text-decoration:none;display:inline-block}
   border-color:var(--accent)}
 .bar .step{padding:5px 11px;border-radius:7px;background:var(--field)}
 .bar .search{min-width:220px}
+.bar.closing{margin:12px 0 0;gap:12px}
+.bar.closing label{color:var(--secondary)}
+.bar.closing input{width:250px;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.bar.closing input::placeholder{font-weight:400}
 /* the period: one field with ‹ ›, a click — the window (D105) */
 .period{position:relative;display:inline-flex;gap:4px;align-items:center}
 .period button{font:inherit;color:var(--text);background:var(--field);border:0;border-radius:7px;

@@ -86,6 +86,8 @@ def newcomer_labels() -> dict[str, str]:
     return {
         "handLine": tr("Добавить строку вручную"),
         "chooseInvoice": tr("Выбрать e-qaimə"),
+        "bankClosing": tr("Остаток по банку на конец"),
+        "bankClosingHint": tr("из выписки банка"),
         "uncheckedLegend": tr(
             "С полосой слева — проведено загрузкой и ещё не проверено: {n}.", n="{n}"
         ),
