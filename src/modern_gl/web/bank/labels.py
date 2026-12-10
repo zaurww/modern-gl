@@ -73,6 +73,7 @@ def labels() -> dict[str, str]:
         "cardDigits": tr("Последние 4 цифры карты"),
         "add": tr("Добавить"),
         **split_labels(),
+        **marked_labels(),
     }
 
 
@@ -90,4 +91,44 @@ def split_labels() -> dict[str, str]:
         "partMemo": tr("Что оплачено"),
         "takeOffer": tr("Разделить так"),
         "splitUndo": tr("Как было"),
+    }
+
+
+def marked_labels() -> dict[str, str]:
+    """The words of the search and of the marked lines of a statement (D256, D243)."""
+    return {
+        "lineSearch": tr("Поиск: имя, VÖEN, сумма"),
+        "lineSearchHint": tr(
+            "Несколько слов — строки со всеми сразу; «-AA» — без строк с «AA». Esc очищает"
+        ),
+        "tickFound": tr("Отметить найденные: {n}", n="{n}"),
+        "markedCount": tr("Отмечено: {n}", n="{n}"),
+        "unmark": tr("Снять отметки"),
+        "markedCounterparty": tr("Сменить контрагента у отмеченных…"),
+        "markedKind": tr("Сменить вид операции у отмеченных…"),
+        "markedValue": tr("Статья, договор у отмеченных…"),
+        "markedDelete": tr("Удалить отмеченные  Del"),
+        "markedDuplicates": tr("Удалить как дубли — загружены дважды"),
+        "markedHint": tr(
+            "Отмечено операций: {n}. Каждая сохранит номер и статус, проведённая будет "
+            "проведена заново; прежний вид — в журнале действий.",
+            n="{n}",
+        ),
+        "markedKindHint": tr(
+            "Строки уйдут на счёт вида (60, 62, 70…), «Прочее» оставит их как есть."
+        ),
+        "markedValueHint": tr("Строкам, у счёта которых нет справочника, — нет."),
+        "markedNoDirectories": tr("У счетов отмеченных строк нет справочников"),
+        "notChanged": tr("Ничего не изменено: {e}", e="{e}"),
+        "operationKind": tr("Вид операции"),
+        "directory": tr("Справочник"),
+        "element": tr("Элемент"),
+        "apply": tr("Применить"),
+        "undo": tr("Отменить"),
+        "restore": tr("Восстановить"),
+        "restoreMarked": tr("Восстановить отмеченные"),
+        "isDuplicate": tr("Это дубль — не нужна"),
+        "notDuplicate": tr("Не дубль: вернуть в недостающие"),
+        "removedLine": tr("Удалена"),
+        "removedDuplicate": tr("Удалена · дубль"),
     }

@@ -5,9 +5,13 @@ import { amount } from "../../shared/lib/amount.ts";
 import { companyPath } from "../../shared/lib/address.ts";
 import type { OneStatement, StatementLine } from "./api.ts";
 import { day } from "../../shared/lib/day.ts";
+import { Tick, TickAll, tickKeys } from "../../shared/ui/Tick.tsx";
+import { MarkedBar } from "./Marked.tsx";
 import { Split } from "./Split.tsx";
+import { lineKey, useMarked } from "./useMarked.ts";
 
-const kind = (x: StatementLine) => (x.number === null || x.balance === null ? "draft" : x.checked ? "" : "new");
+const kind = (x: StatementLine) =>
+  x.removal !== null ? (x.duplicate ? "removed dup" : "removed") : x.balance === null ? "draft" : x.checked ? "" : "new";
 
 /** ‹ › to the statements beside it; Alt+← / Alt+→ as in the program. */
 export function Neighbours({ data }: { data: OneStatement }) {
@@ -32,49 +36,69 @@ export function Neighbours({ data }: { data: OneStatement }) {
   );
 }
 
-/** A line can be split into parts (D283): «Разделить» shows on the line the
- * mouse is over, the parts open under it. */
+/** A line can be split into parts (D283): «Разделить» shows on the line the mouse is over,
+ * the parts open under it. The lines of the bank are ticked — «Отмечено: N» changes them at
+ * once (D256); a deleted line stays crossed out, «Восстановить» brings it back (D243). */
 export function StatementTable({ data, reload }: { data: OneStatement; reload: () => void }) {
   const { labels, company, statement: s } = data;
   const many = s.from !== s.to; // a period: each line says its day
   const [splitting, setSplitting] = useState<number | null>(null);
-  const width = (many ? 7 : 6) + (data.writable ? 1 : 0);
+  const marked = useMarked(data, reload);
+  const { ticks } = marked;
+  const write = data.writable;
+  const before = (many ? 6 : 5) + (write ? 1 : 0); // the cells before the balance
+  const tick = (x: StatementLine) => {
+    const key = lineKey(x);
+    return <td className="tick">{key && <Tick ticks={ticks} id={key} label={`${x.number ?? ""} ${x.counterparty}`} />}</td>;
+  };
+  const total = (words: string, sum: string) => (
+    <tr className="total"><td colSpan={before}>{words}</td><td className="num">{amount(sum)}</td>{write && <td />}</tr>
+  );
   return (
     <>
-      <div className="wrap">
+      <MarkedBar data={data} marked={marked} />
+      <div className="wrap" onKeyDown={tickKeys(ticks, marked.remove)}>
         <table className="full">
           <thead>
             <tr>
+              {write && <th className="tick"><TickAll ticks={ticks} label={labels.tickAll} /></th>}
               {many && <th>{labels.date}</th>}
               <th>{labels.number}</th><th>{labels.counterparty}</th><th>{labels.purpose}</th>
               <th className="num">{labels.moneyIn}</th><th className="num">{labels.moneyOut}</th>
               <th className="num">{labels.remainder}</th>
-              {data.writable && <th className="act" />}
+              {write && <th className="act" />}
             </tr>
           </thead>
           <tbody>
-            <tr className="total"><td colSpan={many ? 6 : 5}>{labels.atStart}</td><td className="num">{amount(s.opening)}</td>{data.writable && <td />}</tr>
-            {s.lines.map((x, i) => (
-              <Fragment key={`${x.number}-${i}`}>
+            {total(labels.atStart, s.opening)}
+            {marked.shown.map((x) => (
+              <Fragment key={lineKey(x) ?? `d${x.number}`}>
               <tr className={kind(x)}>
+                {write && tick(x)}
                 {many && <td className="day">{day(x.date)}</td>}
                 <td>{x.number !== null && <a className="link" href={companyPath(company, `doc/${x.number}`)}>{x.number}</a>}</td>
                 <td>{x.counterparty}</td>
-                <td>{x.memo}{x.note && <span className="hint"> · {x.note}</span>}</td>
+                <td>
+                  {x.memo}{x.note && <span className="hint"> · {x.note}</span>}
+                  {x.removal !== null && <span className="state"> · {x.duplicate ? labels.removedDuplicate : labels.removedLine}</span>}
+                </td>
                 <td className="num">{amount(x.in)}</td>
                 <td className="num">{amount(x.out)}</td>
                 <td className="num">{x.balance === null ? "" : amount(x.balance)}</td>
-                {data.writable && (
+                {write && (
                   <td className="act">
-                    {x.number !== null && splitting !== x.number && (
+                    {x.operation && x.number !== null && splitting !== x.number && (
                       <button type="button" className="add" onClick={() => setSplitting(x.number)}>{labels.split}</button>
+                    )}
+                    {x.removal !== null && (
+                      <button type="button" className="add" onClick={() => marked.removed("restore", [x.removal!])}>{labels.restore}</button>
                     )}
                   </td>
                 )}
               </tr>
               {splitting !== null && splitting === x.number && (
                 <tr className="open">
-                  <td colSpan={width}>
+                  <td colSpan={before + 2}>
                     <Split data={data} number={x.number} onClose={() => setSplitting(null)}
                       onSaved={() => { setSplitting(null); reload(); }} />
                   </td>
@@ -82,7 +106,7 @@ export function StatementTable({ data, reload }: { data: OneStatement; reload: (
               )}
               </Fragment>
             ))}
-            <tr className="total"><td colSpan={many ? 6 : 5}>{labels.atEnd}</td><td className="num">{amount(s.closing)}</td>{data.writable && <td />}</tr>
+            {total(labels.atEnd, s.closing)}
           </tbody>
         </table>
       </div>
