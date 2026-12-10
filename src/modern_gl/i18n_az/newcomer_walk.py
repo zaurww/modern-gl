@@ -14,6 +14,12 @@ AZ = {
     "не сходится с банком: {n}": "bankla uyğun gəlmir: {n}",
     "счёт не выбран": "hesab seçilməyib",
     "Добавить строку вручную": "Əl ilə sətir əlavə et",
+    "Аванс — провести": "Avans — keçir",
+    "Выбрать e-qaimə": "E-qaimə seç",
+    "Что оплачено этой строкой": "Bu sətirlə nə ödənilib",
+    "Части сохранены, строка осталась черновиком: {why}": (
+        "Hissələr saxlanıldı, sətir qaralama qaldı: {why}"
+    ),
     "Операция кассы": "Kassa əməliyyatı",
     "Не проводить — создать черновики": "Keçirmə — qaralama yarat",
     "— выберите вид —": "— növü seçin —",

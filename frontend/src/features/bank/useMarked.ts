@@ -26,6 +26,8 @@ export type Marked = {
   run: (action: "post" | "unpost" | "remove" | "duplicates" | "not-this") => void; // at once, no question
   removed: (action: "restore" | "duplicate" | "missing", removals?: number[]) => void;
   undo: () => void;
+  post: (number: number) => void; // a draft answered on its line: posted as it is
+  done: (answer: { message: string; undo?: string }) => void; // said, the statement read again
 };
 
 export function useMarked(data: OneStatement, reload: () => void): Marked {
@@ -71,6 +73,8 @@ export function useMarked(data: OneStatement, reload: () => void): Marked {
     removed: (action, which = removals) => {
       if (which.length) changeRemoved(company, key, which, action).then(done, failed);
     },
+    post: (number) => void changeMarked(company, key, [number], { action: "post" }).then(done, failed),
+    done,
     undo: () => {
       if (said?.undo) undoRemoval(company, key, said.undo).then(done, failed);
     },

@@ -116,6 +116,25 @@ class BankSplitCommands(BankCommands):
         operation is posted again in place (D32), a draft stays a draft — `post`: posted,
         if it can be (else a draft still); the journal of actions keeps the lines before
         and after. Whether it is posted now."""
+        return not self._split(company_id, operation_id, parts, reason, post, checked=False)
+
+    def answer_draft(self, company_id: int, operation_id: int, parts: Sequence[Part]) -> str:
+        """A person's answer to a draft of a statement — its parts as they said (which
+        e-qaimə the money pays) — saved and posted, seen by a person. "" — posted; else
+        why it is a draft still: the parts are kept."""
+        return self._split(company_id, operation_id, parts, "", post=True, checked=True)
+
+    def _split(
+        self,
+        company_id: int,
+        operation_id: int,
+        parts: Sequence[Part],
+        reason: str,
+        post: bool,
+        *,
+        checked: bool,
+    ) -> str:
+        """The parts saved; "" — the operation is posted now, else why it is a draft."""
         if not parts:
             raise ValidationError(tr("Нет ни одной части"))
         with transaction(self.conn):
@@ -139,24 +158,31 @@ class BankSplitCommands(BankCommands):
                 **{f.name: getattr(op, f.name) for f in fields(BankOperationInput)}
             )
             data = replace(data, lines=lines)
-            posted = op.status == "posted"
-            if posted:
+            why = ""
+            if op.status == "posted":
                 self.save_bank_operation(company_id, data, operation_id, post=True, checked=True)
             else:
                 self.save_bank_operation(company_id, data, operation_id, post=False)
-                posted = post and self._posted(company_id, data, operation_id)
-            before = [_shown(x) for x in op.lines]
-            details = with_reason({"split": [before, [_shown(x) for x in lines]]}, reason)
-            self._audit(company_id, "bank_operation", operation_id, "update", details)
-        return posted
+                why = self._posted(company_id, data, operation_id, checked) if post else "draft"
+            before, after = [_shown(x) for x in op.lines], [_shown(x) for x in lines]
+            if before != after:  # a draft answered as the import laid it out: no change
+                details = with_reason({"split": [before, after]}, reason)
+                self._audit(company_id, "bank_operation", operation_id, "update", details)
+        return why
 
-    def _posted(self, company_id: int, data: BankOperationInput, operation_id: int) -> bool:
-        """The draft posted, if the books let it (a savepoint: refused — nothing done)."""
+    def _posted(
+        self, company_id: int, data: BankOperationInput, operation_id: int, checked: bool
+    ) -> str:
+        """The draft posted, if the books let it (a savepoint: refused — nothing done):
+        "" — posted, else why not."""
         try:
-            self.save_bank_operation(company_id, data, operation_id, post=True)
-        except LedgerError:
-            return False
-        return True
+            # an import's line stays unseen (None keeps it); a person's answer is seen
+            self.save_bank_operation(
+                company_id, data, operation_id, post=True, checked=checked or None
+            )
+        except LedgerError as e:
+            return str(e)
+        return ""
 
     def split_imported(
         self,

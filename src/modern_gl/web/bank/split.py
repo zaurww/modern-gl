@@ -11,6 +11,7 @@ from typing import Any
 from modern_gl.application.bank import Part, load_bank_operation, operation_of
 from modern_gl.application.bank.entry_line import EntryAccount, line_positions
 from modern_gl.application.bank.operations import BankOperation
+from modern_gl.application.bank.words import kept_draft_text
 from modern_gl.application.catalog import Catalog
 from modern_gl.application.ledger import Ledger
 from modern_gl.domain.money import format_minor, to_minor
@@ -140,10 +141,14 @@ def sent_splits(sent: object) -> dict[str, list[Part]]:
 
 
 def split(ledger: Ledger, company_id: int, key: str, data: Mapping[str, Any]) -> dict[str, Any]:
-    """The line's parts saved (one `Ledger` scenario); ValueError — what to fix."""
+    """The line's parts saved (one `Ledger` scenario); ValueError — what to fix. `post` —
+    a draft answered: posted with its parts, or `message` says why it is a draft still."""
     number = _number(data.get("number"))
     parts(ledger.conn, company_id, key, number)  # the line is of this account
     typed = sent_parts(data.get("parts"))
     operation = operation_of(ledger.conn, company_id, number)
+    if data.get("post") is True:
+        why = ledger.bank.answer_draft(company_id, operation, typed)
+        return {"done": True, "message": kept_draft_text(why) if why else ""}
     ledger.bank.split_bank_operation(company_id, operation, typed)
     return {"done": True}

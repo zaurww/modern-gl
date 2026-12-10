@@ -11,10 +11,17 @@ from typing import Any
 from modern_gl.application.bank import bank_accounts, bank_statements
 from modern_gl.application.bank.accounts import ACCOUNT_KINDS, BankAccount
 from modern_gl.application.bank.deposit_import import DepositFetched
+from modern_gl.application.bank.draft_answers import DraftAnswer, draft_answers
 from modern_gl.application.bank.places import BankPlace
 from modern_gl.application.bank.statement import StatementLine, statement
 from modern_gl.application.bank.statements import BankStatement
-from modern_gl.application.bank.words import checks_text, checks_tone, status_text, status_tone
+from modern_gl.application.bank.words import (
+    answer_text,
+    checks_text,
+    checks_tone,
+    status_text,
+    status_tone,
+)
 from modern_gl.application.catalog import Catalog
 from modern_gl.application.queries import company_name, company_tax_id
 from modern_gl.i18n import tr
@@ -96,12 +103,21 @@ def _statement(s: BankStatement) -> dict[str, Any]:
 
 
 def one_statement(
-    conn: Connection, company_id: int, key: str, date_from: str, date_to: str
+    conn: Connection,
+    company_id: int,
+    key: str,
+    date_from: str,
+    date_to: str,
+    *,
+    answers: bool = False,
 ) -> dict[str, Any]:
     """A statement — a day or a period — with its lines and the running balance; what the
-    bank said of it, when there is such a statement."""
+    bank said of it, when there is such a statement. `answers` — a draft says what a
+    person can answer it with (the page may write)."""
     place = place_of(conn, company_id, key)
     read = statement(conn, company_id, place, date_from, date_to, removed=True)
+    drafts = [x.document_id for x in read.lines if x.status == "draft"]
+    answer = draft_answers(conn, company_id, drafts) if answers and drafts else {}
     every = bank_statements(conn, company_id, place, (date_from, date_to))
     at = next(
         (i for i, s in enumerate(every) if (s.date_from, s.date_to) == (date_from, date_to)), None
@@ -117,7 +133,7 @@ def one_statement(
             "to": date_to,
             "opening": plain(read.opening),
             "closing": plain(read.closing),
-            "lines": [_line(x) for x in read.lines],
+            "lines": [_line(x, answer.get(x.document_id)) for x in read.lines],
         },
         # the statements beside it (Alt+← / Alt+→): their periods, None — none
         "before": None if before is None else {"from": before.date_from, "to": before.date_to},
@@ -125,7 +141,7 @@ def one_statement(
     }
 
 
-def _line(x: StatementLine) -> dict[str, Any]:
+def _line(x: StatementLine, answer: DraftAnswer | None = None) -> dict[str, Any]:
     return {
         "number": x.number if x.removal_id is None else None,
         "date": x.doc_date,
@@ -142,6 +158,9 @@ def _line(x: StatementLine) -> dict[str, Any]:
         # what can be marked (D256): a bank operation; a line deleted — by its removal (D243)
         "operation": x.removal_id is None and x.kind not in ("", "conversion"),
         "removal": x.removal_id,
+        # a draft's answers (2026-12-10): the button that posts it as it is, in its words,
+        # and whether an e-qaimə can be chosen
+        "answer": answer and {"post": answer_text(answer), "invoices": answer.invoices},
     }
 
 
@@ -171,7 +190,8 @@ def _opening(view: View, key: str) -> dict[str, Any] | None:
 def statement_page(asked: Asked) -> Answer:
     """One statement (`?from=…&to=…`) with its lines; a line can be typed under it (D270)."""
     view = asked.view
-    shown = one_statement(view.conn, view.company_id, asked.params["key"], *_dates(view))
+    key = asked.params["key"]
+    shown = one_statement(view.conn, view.company_id, key, *_dates(view), answers=view.writable)
     if view.writable:
         shown["entry"] = line.entry_frame(Catalog(view.conn, view.company_id))
         place = place_of(view.conn, view.company_id, asked.params["key"])

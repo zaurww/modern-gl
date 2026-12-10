@@ -79,6 +79,9 @@ export type StatementLine = {
   duplicate: boolean;
   operation: boolean; // a bank operation: it can be marked and changed with the others (D256)
   removal: number | null; // a deleted line of the bank, by its removal (D243)
+  // a draft's answers: the button that posts it as it is («Аванс — провести»), and whether
+  // an e-qaimə can be chosen; null — not a draft, or the page only reads
+  answer: { post: string; invoices: boolean } | null;
 };
 
 type Period = { from: string; to: string };

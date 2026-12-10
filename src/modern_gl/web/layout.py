@@ -55,7 +55,9 @@ form.card input:focus,form.card select:focus{outline:2px solid var(--accent);out
 form.card .hint{color:var(--secondary);font-size:13px;margin:4px 0 0}
 form.card .buttons{display:flex;gap:8px;margin-top:20px}
 h1{font-size:24px;line-height:1.25;font-weight:700;margin:0}
-.head{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.head{display:flex;align-items:center;gap:16px}
+.head h1{flex:1}
+.head .actions:empty{display:none}
 .head .actions{display:flex;gap:8px;align-items:center}
 .primary,.plain{font:inherit;font-weight:500;border:0;border-radius:7px;padding:6px 14px;
   cursor:pointer;white-space:nowrap}
@@ -173,9 +175,6 @@ table.sheet tfoot tr.total td{border-top:1px solid var(--text)}
 .bankline table.sheet{background:var(--field);border-radius:8px}
 .bankline td.memo{width:28%}
 .bankline td.day input{min-width:130px}
-th.act,td.act{width:1%;white-space:nowrap;text-align:right}
-td.act button.add{visibility:hidden}
-tr:hover>td.act button.add,td.act button.add:focus{visibility:visible}
 tr.open>td{padding:4px 0 12px;background:none}
 .split{background:var(--field);border-radius:10px;padding:12px 14px}
 .split .split-head{margin:0 0 8px}
@@ -237,6 +236,13 @@ table.rows select.kind{width:170px;text-overflow:ellipsis}
 .tone.amber{color:var(--amber)}
 .tone.red{color:var(--red)}
 tr.draft td{color:var(--secondary)}
+/* a draft waits for an answer: why — amber, the answers — on its line */
+td .waits{display:flex;flex-wrap:wrap;gap:2px 16px;align-items:baseline;font-size:13px}
+/* what a line offers under the mouse, at the right of its text: the table ends with numbers */
+td .acts{float:right;margin-left:12px}
+td .acts button.add{visibility:hidden}
+tr:hover td .acts button.add,td .acts button.add:focus{visibility:visible}
+tr.removed td .acts{text-decoration:none}
 tr.new td:first-child{box-shadow:inset 3px 0 0 var(--amber)}
 .hint{color:var(--secondary)}
 .neighbours{display:flex;gap:6px}
@@ -270,7 +276,7 @@ td.tick input,th.tick input{margin:0;vertical-align:middle}
 /* a line of the bank deleted (D243): crossed out, red — money missing; a duplicate is quiet */
 tr.removed td{color:var(--red);text-decoration:line-through}
 tr.removed.dup td{color:var(--muted)}
-tr.removed td.tick,tr.removed td.act{text-decoration:none}
+tr.removed td.tick{text-decoration:none}
 tr.removed .state{display:inline-block;text-decoration:none}
 @media(max-width:720px){body{display:block}nav{width:auto;border-right:0;
   border-bottom:1px solid var(--hairline);padding:10px}nav .item{display:inline-block}

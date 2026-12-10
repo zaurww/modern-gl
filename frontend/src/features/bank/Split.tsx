@@ -5,7 +5,7 @@
  * the parts say what is left, and «Сохранить» waits until the parts fit the bank's amount.
  * The same editor splits a posted line of a statement (`Split`) and a line of a file being
  * loaded (`ImportRows`). The server keeps the rules (`application.bank.split`). */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Answer } from "../../shared/api/answer.ts";
 import { Problem } from "../../shared/api/http.ts";
 import { amount as shownAmount } from "../../shared/lib/amount.ts";
@@ -17,13 +17,19 @@ import {
 import { lineParts, splitLine, type LineParts, type SplitPart } from "./splitApi.ts";
 import { balanced, left } from "./splitModel.ts";
 
-type Props = { data: OneStatement; number: number; onClose: () => void; onSaved: () => void };
+type Props = {
+  data: OneStatement;
+  number: number;
+  answering?: boolean; // a draft answered: «Провести» posts it with its parts, changed or not
+  onClose: () => void;
+  onSaved: (message?: string) => void;
+};
 
 const label = (item: { label: string }) => item.label;
 const money = (minor: number) => `${shownAmount(fromMinor(Math.abs(minor)))} ₼`;
 
 /** A posted line of a statement split: its parts asked, the split saved. */
-export function Split({ data, number, onClose, onSaved }: Props) {
+export function Split({ data, number, answering, onClose, onSaved }: Props) {
   const [line, setLine] = useState<LineParts | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -33,8 +39,9 @@ export function Split({ data, number, onClose, onSaved }: Props) {
   if (!line) return <p className={error ? "note tone red" : "note"}>{error}</p>;
   return (
     <PartsEditor labels={data.labels} company={data.company} accountKey={data.account.key} line={line} number={number}
-      onClose={onClose}
-      onSave={async (parts) => { await splitLine(data.company, data.account.key, number, parts); onSaved(); }} />
+      onClose={onClose} saveLabel={answering ? data.labels.postDraft : undefined}
+      title={answering ? data.labels.answerTitle : undefined}
+      onSave={async (parts) => onSaved((await splitLine(data.company, data.account.key, number, parts, answering)).message)} />
   );
 }
 
@@ -46,11 +53,17 @@ type EditorProps = {
   number?: number; // a line in the books: its own money does not pay the e-qaimə offered
   start?: SplitPart[]; // the parts to begin with (else the line's)
   undo?: () => void; // «Как было»: the split taken back (a file being loaded)
+  title?: string; // said over the parts instead of «Разделить строку банка на части»
+  saveLabel?: string; // the button says it and waits for no change: a draft posted as it is
   onSave: (parts: SplitPart[]) => Promise<void>;
   onClose: () => void;
 };
 
-export function PartsEditor({ labels, company, accountKey: key, line, number, start, undo, onSave, onClose }: EditorProps) {
+export function PartsEditor({ labels, company, accountKey: key, line, number, start, undo, title, saveLabel, onSave, onClose }: EditorProps) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { // a draft answered: the e-qaimə is what is asked — type there at once
+    if (saveLabel) (box.current?.querySelector<HTMLElement>("td.inv input") ?? box.current?.querySelector<HTMLElement>("input"))?.focus();
+  }, []);
   const [parts, setParts] = useState<SplitPart[]>(start ?? line.parts);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -84,9 +97,9 @@ export function PartsEditor({ labels, company, accountKey: key, line, number, st
   const who = line.counterparty;
 
   return (
-    <div className="split" onKeyDown={(e) => e.key === "Escape" && onClose()}>
+    <div className="split" ref={box} onKeyDown={(e) => e.key === "Escape" && onClose()}>
       <p className="split-head">
-        <strong>{labels.splitTitle}</strong>
+        <strong>{title ?? labels.splitTitle}</strong>
         <span className="hint"> · {shownAmount(line.total)} ₼{who ? ` · ${who.label}` : ""}</span>
       </p>
       <table className="full sheet">
@@ -143,8 +156,8 @@ export function PartsEditor({ labels, company, accountKey: key, line, number, st
         <span className={`grow tone ${tone}`} role="status">{changed || rest !== 0 ? words : ""}</span>
         {undo && <button type="button" className="plain" onClick={undo}>{labels.splitUndo}</button>}
         <button type="button" className="plain" onClick={onClose}>{labels.cancel}</button>
-        <button type="button" className="primary" disabled={busy || !changed || rest !== 0} onClick={() => void save()}>
-          {labels.save}
+        <button type="button" className="primary" disabled={busy || !(changed || saveLabel) || rest !== 0} onClick={() => void save()}>
+          {saveLabel ?? labels.save}
         </button>
       </div>
       {(error || parts.length === 1) && (

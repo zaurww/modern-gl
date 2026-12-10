@@ -24,6 +24,7 @@ export const sentParts = (parts: SplitPart[]): SentPart[] => parts.map((p) => ({
   invoice: p.invoice, amount: p.amount, memo: p.memo,
 }));
 
-/** The parts saved: the line keeps the bank's amount, day and reference. */
-export const splitLine = (company: string, key: string, number: number, parts: SplitPart[]) =>
-  post<{ done: true }>(company, `bank/${key}/split`, { number, parts: sentParts(parts) });
+/** The parts saved: the line keeps the bank's amount, day and reference. `andPost` — a
+ * draft answered: posted with its parts, or `message` says why it is a draft still. */
+export const splitLine = (company: string, key: string, number: number, parts: SplitPart[], andPost = false) =>
+  post<{ done: true; message?: string }>(company, `bank/${key}/split`, { number, parts: sentParts(parts), post: andPost });

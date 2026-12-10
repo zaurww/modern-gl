@@ -13,6 +13,7 @@ from modern_gl.i18n import tr
 
 if TYPE_CHECKING:
     from modern_gl.application.bank.batch_commands import BulkPosted
+    from modern_gl.application.bank.draft_answers import DraftAnswer
     from modern_gl.application.bank.removal_commands import Removed
     from modern_gl.application.bank.wrong_account_commands import NotThisAccount
 
@@ -92,6 +93,16 @@ def not_this_text(done: NotThisAccount) -> str:
     if done.ibans:
         text += "  ·  " + tr("IBAN счёта снят")
     return text
+
+
+def answer_text(answer: DraftAnswer) -> str:
+    """The button that posts a draft as it is: money that names no e-qaimə is an advance."""
+    return tr("Аванс — провести") if answer.advance else tr("Провести")
+
+
+def kept_draft_text(why: str) -> str:
+    """A draft answered that the books still refuse: the parts are kept, the reason said."""
+    return tr("Части сохранены, строка осталась черновиком: {why}", why=why)
 
 
 def reasons(result: BulkPosted) -> str:

@@ -37,7 +37,9 @@ export function Neighbours({ data }: { data: OneStatement }) {
 }
 
 /** A line can be split into parts (D283): «Разделить» shows on the line the mouse is over,
- * the parts open under it. The lines of the bank are ticked — «Отмечено: N» changes them at
+ * the parts open under it. A draft is a question, and its line offers the answers: post it
+ * as it is («Аванс — провести»), or choose the e-qaimə — the same parts, then posted.
+ * The table ends with the balance: what a line offers under the mouse is in its purpose. The lines of the bank are ticked — «Отмечено: N» changes them at
  * once (D256); a deleted line stays crossed out, «Восстановить» brings it back (D243). */
 export function StatementTable({ data, reload }: { data: OneStatement; reload: () => void }) {
   const { labels, company, statement: s } = data;
@@ -52,7 +54,7 @@ export function StatementTable({ data, reload }: { data: OneStatement; reload: (
     return <td className="tick">{key && <Tick ticks={ticks} id={key} label={`${x.number ?? ""} ${x.counterparty}`} />}</td>;
   };
   const total = (words: string, sum: string) => (
-    <tr className="total"><td colSpan={before}>{words}</td><td className="num">{amount(sum)}</td>{write && <td />}</tr>
+    <tr className="total"><td colSpan={before}>{words}</td><td className="num">{amount(sum)}</td></tr>
   );
   return (
     <>
@@ -66,7 +68,6 @@ export function StatementTable({ data, reload }: { data: OneStatement; reload: (
               <th>{labels.number}</th><th>{labels.counterparty}</th><th>{labels.purpose}</th>
               <th className="num">{labels.moneyIn}</th><th className="num">{labels.moneyOut}</th>
               <th className="num">{labels.remainder}</th>
-              {write && <th className="act" />}
             </tr>
           </thead>
           <tbody>
@@ -79,28 +80,37 @@ export function StatementTable({ data, reload }: { data: OneStatement; reload: (
                 <td>{x.number !== null && <a className="link" href={companyPath(company, `doc/${x.number}`)}>{x.number}</a>}</td>
                 <td>{x.counterparty}</td>
                 <td>
-                  {x.memo}{x.note && <span className="hint"> · {x.note}</span>}
+                  {write && (
+                    <span className="acts">
+                      {x.operation && x.number !== null && splitting !== x.number && !x.answer?.invoices && (
+                        <button type="button" className="add" onClick={() => setSplitting(x.number)}>{labels.split}</button>
+                      )}
+                      {x.removal !== null && (
+                        <button type="button" className="add" onClick={() => marked.removed("restore", [x.removal!])}>{labels.restore}</button>
+                      )}
+                    </span>
+                  )}
+                  {x.memo}{x.note && !x.answer && <span className="hint"> · {x.note}</span>}
+                  {x.answer && x.number !== null && splitting !== x.number && (
+                    <span className="waits">
+                      {x.note && <span className="tone amber">{x.note}</span>}
+                      <button type="button" className="add" onClick={() => marked.post(x.number!)}>{x.answer.post}</button>
+                      {x.answer.invoices && (
+                        <button type="button" className="add" onClick={() => setSplitting(x.number)}>{labels.chooseInvoice}</button>
+                      )}
+                    </span>
+                  )}
                   {x.removal !== null && <span className="state"> · {x.duplicate ? labels.removedDuplicate : labels.removedLine}</span>}
                 </td>
                 <td className="num">{amount(x.in)}</td>
                 <td className="num">{amount(x.out)}</td>
                 <td className="num">{x.balance === null ? "" : amount(x.balance)}</td>
-                {write && (
-                  <td className="act">
-                    {x.operation && x.number !== null && splitting !== x.number && (
-                      <button type="button" className="add" onClick={() => setSplitting(x.number)}>{labels.split}</button>
-                    )}
-                    {x.removal !== null && (
-                      <button type="button" className="add" onClick={() => marked.removed("restore", [x.removal!])}>{labels.restore}</button>
-                    )}
-                  </td>
-                )}
               </tr>
               {splitting !== null && splitting === x.number && (
                 <tr className="open">
-                  <td colSpan={before + 2}>
-                    <Split data={data} number={x.number} onClose={() => setSplitting(null)}
-                      onSaved={() => { setSplitting(null); reload(); }} />
+                  <td colSpan={before + 1}>
+                    <Split data={data} number={x.number} answering={x.answer !== null} onClose={() => setSplitting(null)}
+                      onSaved={(message) => { setSplitting(null); marked.done({ message: message ?? "" }); }} />
                   </td>
                 </tr>
               )}

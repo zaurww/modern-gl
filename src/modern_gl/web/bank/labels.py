@@ -86,6 +86,9 @@ def newcomer_labels() -> dict[str, str]:
     empty cell offers its choice, the rare is named in «⋯»."""
     return {
         "handLine": tr("Добавить строку вручную"),
+        "chooseInvoice": tr("Выбрать e-qaimə"),
+        "postDraft": tr("Провести"),
+        "answerTitle": tr("Что оплачено этой строкой"),
         "cashLine": tr("Операция кассы"),
         "draftsOnly": tr("Не проводить — создать черновики"),
         "chooseKind": tr("— выберите вид —"),
