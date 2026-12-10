@@ -9,7 +9,8 @@ import type { Answer } from "../../shared/api/answer.ts";
 import { Picker } from "../../shared/ui/Picker.tsx";
 import { amount } from "../../shared/lib/amount.ts";
 import { companyPath } from "../../shared/lib/address.ts";
-import type { FileRow, LineAccount, SplitPart } from "./api.ts";
+import type { FileRow, LineAccount } from "./api.ts";
+import type { SplitPart } from "./splitApi.ts";
 import { PartsEditor } from "./Split.tsx";
 import { day } from "../../shared/lib/day.ts";
 

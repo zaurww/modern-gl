@@ -2,7 +2,7 @@
  * to lay out, and the part that takes the rest — a newcomer changes one amount, the
  * program does the subtraction. */
 import { fromMinor, toMinor } from "../../shared/lib/money.ts";
-import type { SplitPart } from "./api.ts";
+import type { SplitPart } from "./splitApi.ts";
 
 /** What is left of the bank's amount (minus — too much); null — an amount is not a number. */
 export function left(parts: SplitPart[], total: string): number | null {

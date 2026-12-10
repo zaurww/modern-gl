@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { SplitPart } from "./api.ts";
+import type { SplitPart } from "./splitApi.ts";
 import { balanced, left } from "./splitModel.ts";
 
 const part = (amount: string, invoice = ""): SplitPart => ({ account: null, analytics: null, invoice, amount, memo: "" });

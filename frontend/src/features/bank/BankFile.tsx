@@ -9,7 +9,8 @@ import { Problem } from "../../shared/api/http.ts";
 import { companyPath } from "../../shared/lib/address.ts";
 import { Rows } from "./ImportRows.tsx";
 import { NewAccountCard } from "./NewAccount.tsx";
-import { checkFiles, loadFiles, sentParts, type FileRow, type FilesAnswer, type FilesRequest, type NewAccount, type SentFile } from "./api.ts";
+import { sentParts } from "./splitApi.ts";
+import { checkFiles, loadFiles, type FileRow, type FilesAnswer, type FilesRequest, type NewAccount, type SentFile } from "./api.ts";
 
 /** The new account a line lacks, as its IBAN says: a currency named — a currency account. */
 function startOf(row: FileRow, byIban: Record<string, string>): Partial<NewAccount> {
