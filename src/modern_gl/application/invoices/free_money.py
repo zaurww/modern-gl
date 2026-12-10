@@ -29,8 +29,23 @@ from modern_gl.domain.accounts import ADVANCE_PAID, ADVANCE_RECEIVED
 from modern_gl.infrastructure.db import Connection
 
 _SIDES = {True: ("payable", ADVANCE_PAID), False: ("receivable", ADVANCE_RECEIVED)}
+
+
+def _side_accounts(accounts: dict, payable: bool) -> dict[str, str]:
+    """The accounts of a side for the queries: all of them, the advances, the debts."""
+    debt, advance = _SIDES[payable]
+    kinds = {i: a.account_type for i, a in accounts.items()}
+    return {
+        "sides": json.dumps([i for i, k in kinds.items() if k in (debt, advance)]),
+        "advances": json.dumps([i for i, k in kinds.items() if k == advance]),
+        "debts": json.dumps([i for i, k in kinds.items() if k == debt]),
+    }
+
+
 # Dt − Kt without a number on the accounts of the side, of the counterparty; `vat` — the
-# part of it to or from a deposit.
+# part of it to or from a deposit. An advance offset carries the number of its e-qaimə, yet
+# its advance side is no turnover of that e-qaimə (`rules.turnover_sides`): it is counted
+# here, or the advance it used up would pay a second time.
 # The postings are found by their account and then each asked whether its document is in
 # the book (`EXISTS`), not joined to the documents: a file without statistics yet (a year
 # just loaded) had the join read every posting of the account for each document — 105 s on
@@ -39,6 +54,8 @@ _SIDES = {True: ("payable", ADVANCE_PAID), False: ("receivable", ADVANCE_RECEIVE
 _FREE_SQL = f"""
 WITH {docs_cte()},
 sides AS (SELECT value AS id FROM json_each(:sides)),
+advances AS (SELECT value AS id FROM json_each(:advances)),
+debts AS (SELECT value AS id FROM json_each(:debts)),
 who AS (SELECT value AS id FROM json_each(:who)),
 deposits AS (SELECT value AS id FROM json_each(:deposits)),
 moved AS (
@@ -47,7 +64,9 @@ moved AS (
                 THEN p.amount ELSE 0 END AS vat
     FROM postings p
     WHERE p.company_id = :company_id
-      AND p.invoice IS NULL AND p.document_id <> :without
+      AND p.document_id <> :without
+      AND (p.invoice IS NULL OR (p.debit_account_id IN (SELECT id FROM advances)
+                                 AND p.credit_account_id IN (SELECT id FROM debts)))
       AND p.debit_account_id IN (SELECT id FROM sides)
       AND (p.dt_sc1 IN (SELECT id FROM who) OR p.dt_sc2 IN (SELECT id FROM who)
            OR p.dt_sc3 IN (SELECT id FROM who))
@@ -57,7 +76,9 @@ moved AS (
                 THEN -p.amount ELSE 0 END AS vat
     FROM postings p
     WHERE p.company_id = :company_id
-      AND p.invoice IS NULL AND p.document_id <> :without
+      AND p.document_id <> :without
+      AND (p.invoice IS NULL OR (p.credit_account_id IN (SELECT id FROM advances)
+                                 AND p.debit_account_id IN (SELECT id FROM debts)))
       AND p.credit_account_id IN (SELECT id FROM sides)
       AND (p.ct_sc1 IN (SELECT id FROM who) OR p.ct_sc2 IN (SELECT id FROM who)
            OR p.ct_sc3 IN (SELECT id FROM who))
@@ -71,13 +92,16 @@ WHERE EXISTS (SELECT 1 FROM docs WHERE docs.id = m.document_id)"""
 _BY_ACCOUNT_SQL = f"""
 WITH {docs_cte()},
 sides AS (SELECT value AS id FROM json_each(:sides)),
+advances AS (SELECT value AS id FROM json_each(:advances)),
+debts AS (SELECT value AS id FROM json_each(:debts)),
 moved AS (
     SELECT p.document_id, p.debit_account_id AS account_id,
            p.dt_sc1 AS sc1, p.dt_sc2 AS sc2, p.dt_sc3 AS sc3,
            p.amount AS money
     FROM postings p
     WHERE p.company_id = :company_id
-      AND p.invoice IS NULL
+      AND (p.invoice IS NULL OR (p.debit_account_id IN (SELECT id FROM advances)
+                                 AND p.credit_account_id IN (SELECT id FROM debts)))
       AND p.debit_account_id IN (SELECT id FROM sides)
     UNION ALL
     SELECT p.document_id, p.credit_account_id AS account_id,
@@ -85,7 +109,8 @@ moved AS (
            -p.amount AS money
     FROM postings p
     WHERE p.company_id = :company_id
-      AND p.invoice IS NULL
+      AND (p.invoice IS NULL OR (p.credit_account_id IN (SELECT id FROM advances)
+                                 AND p.debit_account_id IN (SELECT id FROM debts)))
       AND p.credit_account_id IN (SELECT id FROM sides)
 )
 SELECT account_id, sc1, sc2, sc3, SUM(money) AS money FROM moved m
@@ -114,7 +139,7 @@ def free_money(
         _FREE_SQL,
         {
             **book_params(conn, company_id, on_date, on_date, layers),
-            "sides": json.dumps(sides),
+            **_side_accounts(accounts, payable),
             "who": json.dumps(sorted(parties)),
             "deposits": json.dumps(deposits),
             "without": without or 0,
@@ -134,7 +159,7 @@ def _free_by_firm(
         return {}
     found: dict[int, int] = {}
     way = 1 if payable else -1
-    for r in conn.execute(_BY_ACCOUNT_SQL, {**params, "sides": json.dumps(sides)}):
+    for r in conn.execute(_BY_ACCOUNT_SQL, {**params, **_side_accounts(accounts, payable)}):
         at = accounts[r["account_id"]].partner_at
         who: int | None = r[f"sc{at}"] if at else None
         if who is not None:

@@ -18,6 +18,8 @@ from modern_gl.application.invoices import open_invoices
 from modern_gl.application.invoices.free_money import unpaid_invoices
 from modern_gl.application.ledger.inputs import PostingInput
 from modern_gl.application.workspace.chart_csv import apply_chart_template
+from modern_gl.reporting.invoices import invoice_report
+from tests.helpers.advances import add_advance_accounts
 from tests.helpers.kapital import AZN_IBAN, OWN_TIN, kapital_file
 
 A, B = "MT260300000001", "MT260300000002"
@@ -271,3 +273,32 @@ def test_two_elements_of_one_firm_are_one_debt(ledger, firm):
     bought(ledger, firm, "2026-03-20", "500", A)
     [row] = invoice_report(ledger.conn, cid, "2026-03-01", "2026-03-25")
     assert (row.free, row.unpaid) == (10000, 40000)
+
+
+def test_an_advance_offset_is_not_counted_twice(ledger, firm):
+    """1 000.00 paid ahead goes to 60.2; then e-qaimə A 600.00 and B 700.00. Before the
+    offset the advance pays A and 400.00 of B: 300.00 left. «Зачесть авансы» writes
+    Dt 60.1 [A] 600.00, Dt 60.1 [B] 400.00 / Ct 60.2 — the advance is used up, and the list
+    is the same: B 300.00, as 60.1 says (1 300.00 − 1 000.00). The advance does not pay again."""
+    cid, alfa = firm["cid"], firm["alfa"]
+    advance, _ = add_advance_accounts(ledger, cid)
+    place = firm["place"]
+    ahead = BankOperationInput(
+        doc_date="2026-03-10",
+        direction=OUT,
+        account_id=place.account_id,
+        subconto=place.subconto,
+        kind=SUPPLIER,
+        counterparty_id=alfa,
+        lines=(BankLine(advance, 100000),),
+        memo="Аванс",
+    )
+    ledger.bank.save_bank_operation(cid, ahead, post=True, checked=True)
+    bought(ledger, firm, "2026-03-20", "600", A)
+    bought(ledger, firm, "2026-03-21", "700", B)
+    assert unpaid(ledger, firm) == [(B, 30000)]
+    ledger.bank.offset_all_advances(cid, "2026-03-25", alfa)
+    assert unpaid(ledger, firm) == [(B, 30000)]
+    # the report of e-qaimə lays the same money out: nothing of B is paid «without a number»
+    rows = invoice_report(ledger.conn, cid, "2026-03-01", "2026-03-25", open_only=True)
+    assert [(r.invoice, r.balance, r.free) for r in rows if r.kind == ""] == [(B, -30000, 0)]

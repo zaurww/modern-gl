@@ -140,6 +140,7 @@ def test_the_advance_is_set_against_the_e_qaime_oldest_first(site, firm, paid_ah
     # 60.1 Alfa owes 300.00 — MT…02; the advance on 60.2 is used up
     assert owed_60_1(site, firm) == "-300.00"
     assert card(site, firm, "60.2") == "0.00"
+    assert unpaid(site, firm) == {B: "300.00"}  # the advance used up does not pay again
     assert closing(site, firm) == "4000.00"  # the payment and its statement as they were
     # nothing is left to offset
     assert save(site, "bank/advances/check", ask)[1] == {"offsets": [], "can": False}
