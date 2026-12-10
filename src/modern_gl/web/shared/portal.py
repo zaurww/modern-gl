@@ -3,7 +3,7 @@ new.e-taxes.gov.az asks here for the token of the company's VÖEN.
 
 The browser cannot sign in for the program: a page of 127.0.0.1 cannot read the portal's
 storage. So the server opens the program's own portal window on this computer
-(`modern-gl --portal-login`, `desktop/portal_signin`): the user signs in as in the program,
+(`modern-gl --portal-login`, `portal_window`): the user signs in as in the program,
 the token comes back by the window's output. It is kept here, in memory only, by VÖEN, while
 it lives (10 minutes), and never goes to the browser. A server on another computer than the
 user's (D260) would open the window there: not for it yet.
@@ -32,7 +32,7 @@ def sign_in_command(tin: str, lang: str) -> list[str]:
     if getattr(sys, "frozen", False):
         program = Path(sys.executable).with_name("modern-gl.exe")
         return [str(program), "--portal-login", tin, "--lang", lang]
-    module = "modern_gl.desktop.portal_signin"
+    module = "modern_gl.portal_window"
     return [sys.executable, "-m", module, "--portal-login", tin, "--lang", lang]
 
 

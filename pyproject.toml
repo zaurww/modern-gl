@@ -121,6 +121,7 @@ modern-gl-web = "modern_gl.web.server:main"
 # assert in widgets only narrows a type for pyright (a loaded document, a Qt layout);
 # input is checked by the application layer's errors, not by assert.
 "src/modern_gl/desktop/**" = ["N802", "N803", "N815", "S101"]
+"src/modern_gl/portal_window/**" = ["N802"]
 # docstrings of the public core (claude/audit-types): required in domain, infrastructure,
 # api, application/ledger and application/conversion only
 "!src/modern_gl/{domain,infrastructure,api,application/ledger,application/conversion}/**" = [

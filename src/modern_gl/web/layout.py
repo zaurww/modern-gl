@@ -8,8 +8,8 @@ from urllib.parse import quote, urlencode
 
 from modern_gl import i18n
 
-# desktop/theme/palette.py, «calm» (D249); importing it would bring Qt
-# (tests/test_web.py compares)
+# The web's own colours, «calm» (D249): the frozen desktop's theme is checked against them,
+# while it lives, by tests/test_desktop_web_colors.py.
 COLORS = {
     "window": "#EEF0F2",
     "canvas": "#FFFFFF",

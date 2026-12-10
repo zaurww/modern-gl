@@ -17,10 +17,8 @@ import pytest
 
 from modern_gl.application.workspace import Workspace
 from modern_gl.assistant.companies import Companies
-from modern_gl.desktop.theme.palette import SYSTEM_PAIR, THEMES, Palette
 from modern_gl.i18n import set_language
 from modern_gl.web.bundle import STATIC
-from modern_gl.web.layout import COLORS
 from modern_gl.web.server import make_handler
 from modern_gl.web.site import JSON, Site
 
@@ -280,14 +278,6 @@ def test_the_file_is_not_changed_by_reading(web_folder, site):
     ):
         site.answer(target)
     assert hashlib.sha256(file.read_bytes()).hexdigest() == before
-
-
-def test_colors_follow_the_palette():
-    """The browser shows the light theme of «as the system»: «calm»."""
-    palette = Palette()
-    for name, value in THEMES[SYSTEM_PAIR[0]][1].items():
-        setattr(palette, name, value)
-    assert {name: getattr(palette, name) for name in COLORS} == COLORS
 
 
 @pytest.fixture

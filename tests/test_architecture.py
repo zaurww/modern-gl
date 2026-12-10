@@ -230,6 +230,20 @@ def test_no_qt_outside_desktop(layer):
     assert not bad, f"Qt вне desktop: {bad}"
 
 
+def test_nothing_leans_on_the_desktop():
+    """The desktop program is frozen and goes away (2026-12-10): no package of the program
+    imports it — the web, the API, the assistant and the portal window live without it.
+    Only the portal window has Qt besides it: its own copy, not the desktop's."""
+    bad = {}
+    for path in SRC.rglob("*.py"):
+        if path.relative_to(SRC).parts[0] == "desktop":
+            continue
+        found = sorted(m for m in imports(path) if m.startswith("modern_gl.desktop"))
+        if found:
+            bad[rel(path)] = found
+    assert not bad, f"зависит от desktop: {bad} — десктоп заморожен и будет удалён"
+
+
 def test_domain_has_no_sql_or_other_layers():
     outer = ("sqlite3", "modern_gl.application", "modern_gl.reporting", "modern_gl.infrastructure")
     bad = [rel(p) for p in files("domain") if any(m.startswith(outer) for m in imports(p))]
@@ -381,7 +395,7 @@ LAYERS: list[tuple[str, ...]] = [
     ("infrastructure",),
     ("application",),
     ("reporting",),
-    ("desktop", "assistant", "api", "web", "demo_data", "demo_year"),
+    ("desktop", "assistant", "api", "web", "portal_window", "demo_data", "demo_year"),
 ]
 
 
