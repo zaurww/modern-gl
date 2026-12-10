@@ -36,6 +36,7 @@
 - `src/modern_gl/assistant` — MCP-сервер для AI (D83): `protocol`, `companies`, `server` (ответы — `reporting/answers.py`); `drafts` + `draft_tools` — черновики (D84, `--allow-drafts`); `edits` + `edit_tools` — правка проведённого (`--allow-edits`).
 - `src/modern_gl/web` — браузер: разделы-пакеты в реестре `sections` + `frontend/src/features/` (D271).
 - `src/modern_gl/infrastructure` — движок: `db.py`, `company_file.py` (файл компании движком), `backup.py`, `github_releases.py`; миграции (`migrations/NNNN_*.sql`), шаблоны плана `templates/`, CSV/Excel, порталы (`cbar`, `etaxes`).
+- `src/modern_gl/portal_window` — окно входа на портал e-taxes для веба (D273), своя копия, без `desktop`; ничто, кроме `desktop`, его не импортирует (`test_architecture.py`).
 - `src/modern_gl/desktop` — интерфейс PySide6 (с 2026-12-10 новое — только веб, программу не трогать): `main_window/`, `document_page/`, `postings/`, `cell_editing` (ячейки как в 1С), `period_field` (D105, D129), `bank_page/` (D78), `bank_operation_page/`, `portal_login`, `inventory_page/` (D88), `reports_page/`, `list_table` (D133), `reports_hub/` (D114), `directories_page/`, `theme/` (цвета и шрифты), `icons` (Lucide), `resources/` (Inter, Lucide), `widgets.PageHeader`.
 
 ## Правила
