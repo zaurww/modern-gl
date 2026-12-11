@@ -36,4 +36,9 @@ AZ = {
     "Показаны только:": "Yalnız bunlar göstərilir:",
     "показать все": "hamısını göstər",
     "контрагента нет в справочнике": "kontragent soraqçada yoxdur",
+    "Счёт ваш — загрузите его выписку: программа сама сделает из этих строк переводы. Не ваш (кредит, депозит) — отметьте строки и выберите им вид операции.": (
+        "Hesab sizindirsə — onun çıxarışını yükləyin: proqram bu sətirləri özü köçürməyə "
+        "çevirəcək. Sizin deyilsə (kredit, depozit) — sətirləri qeyd edin və əməliyyat "
+        "növünü seçin."
+    ),
 }

@@ -13,11 +13,18 @@ from __future__ import annotations
 
 import pytest
 
-from modern_gl.application.bank import CUSTOMER, TRANSFER
+from modern_gl.application.bank import CUSTOMER, OTHER, TRANSFER
 from modern_gl.application.bank.file_accounts import NewFileAccount, file_account_offers
 from modern_gl.application.bank.file_import import file_operations, iban_places
 from modern_gl.application.bank.files import read_bank_file
 from modern_gl.application.bank.imported import DRAFT, POSTED
+from modern_gl.application.bank.waiting import (
+    ACCOUNT,
+    OWN,
+    READY,
+    accounts_waited_for,
+    draft_causes,
+)
 from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.domain.currency import parse_rate
 from tests.helpers.kapital import OWN_TIN
@@ -127,11 +134,23 @@ def test_an_exchange_to_an_own_account_not_known_waits_as_a_transfer(ledger, new
     [row] = [r for r in done.rows if r.op.reference == TO_HC]
     assert row.state == DRAFT
     assert USD_IBAN in row.reason
+    # D302: said over the list as its own cause, with the account it waits for
+    place = places[HC_IBAN]
+    september = ("2026-09-01", "2026-09-30")
+    causes = draft_causes(ledger.conn, newcomer, place, *september)
+    # two lines of the file go to own accounts not entered: the dollar one and the card
+    assert list(causes.values()).count(OWN) == 2
+    assert accounts_waited_for(ledger.conn, newcomer, place, *september) == sorted(
+        [(USD_IBAN, 1), (CARD_IBAN, 1)]
+    )
 
     offers = {**places, **file_account_offers(ledger, newcomer, [usd])}
     later = ledger.bank.import_bank_files(newcomer, [usd], offers)
     assert {r.op.reference: r.state for r in later.rows}[TO_HC] == POSTED
     assert ("posted", 100000, 169750) in conversions(ledger, newcomer)
+    # the dollar account's line is answered; the card's still waits for its statement
+    assert list(draft_causes(ledger.conn, newcomer, place, *september).values()).count(OWN) == 1
+    assert accounts_waited_for(ledger.conn, newcomer, place, *september) == [(CARD_IBAN, 1)]
 
 
 def test_the_window_offers_the_new_accounts_and_makes_them(qtbot, ledger, newcomer, tmp_path):
@@ -191,3 +210,28 @@ def test_the_portals_vat_deposit_list_is_told_where_it_goes(tmp_path):
         "счёте ƏDV: «⋯ → Загрузить с портала…»",
         file="statement.xlsx",
     )
+
+
+def test_a_line_the_bank_calls_own_and_is_not_is_given_its_kind(ledger, newcomer, files):
+    """D302. The bank names a loan account the company's own as it does a current one. The
+    account is not the company's to load: the marked line is given a kind — no transfer
+    any more, it waits for its account like any other line (200.00 to the «card»)."""
+    hc, _, _ = files
+    bank = ledger.account_id(newcomer, "51")
+    ledger.bank.add_bank_account(newcomer, "PAŞA AZN", bank, "current", iban=HC_IBAN)
+    places = iban_places(ledger.conn, newcomer)
+    ledger.bank.import_bank_files(newcomer, [hc], places)
+    place, september = places[HC_IBAN], ("2026-09-01", "2026-09-30")
+    [(op_id, document)] = [
+        (r["id"], r["document_id"])
+        for r in ledger.conn.execute(
+            "SELECT id, document_id FROM bank_operations WHERE reference = ?", (TRANSFER_REF,)
+        )
+    ]
+    assert draft_causes(ledger.conn, newcomer, place, *september)[document] == OWN
+    assert ledger.bank.change_kind(newcomer, [op_id], OTHER) == 1
+    assert draft_causes(ledger.conn, newcomer, place, *september)[document] == ACCOUNT
+    assert accounts_waited_for(ledger.conn, newcomer, place, *september) == [(USD_IBAN, 1)]
+    loans = ledger.account_id(newcomer, "66")
+    assert ledger.bank.set_line_account(newcomer, [op_id], loans) == 1
+    assert draft_causes(ledger.conn, newcomer, place, *september)[document] == READY

@@ -198,6 +198,7 @@ export function MarkedBar({ data, marked }: { data: OneStatement; marked: Marked
           </>
         )}
       </div>
+      {marked.only && data.hints?.[marked.only] && <p className="note">{data.hints[marked.only]}</p>}
       {said && (
         <p className={said.bad ? "note tone red said" : "note said"} role={said.bad ? "alert" : "status"}>
           {said.text}

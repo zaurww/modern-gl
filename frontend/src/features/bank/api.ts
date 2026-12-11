@@ -118,6 +118,7 @@ export type OneStatement = Answer & {
   // what the marked can be given: the kinds; the other accounts of the currency — to move to
   marked?: { kinds: { kind: string; label: string }[]; targets: { key: string; title: string }[] };
   kinds?: Reviewed["kinds"]; // what a draft's line may be, by the way of its money (D293)
+  hints?: Record<string, string>; // what to do about a cause of waiting, said over its lines
   before: Period | null; // the statement before it (Alt+←), null — none
   after: Period | null;
   statement: Partial<BankStatement> & { from: string; to: string; opening: string; closing: string; lines: StatementLine[] };

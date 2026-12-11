@@ -196,6 +196,7 @@ def one_statement(
                 for x in read.lines
             ],
         },
+        "hints": waiting.hints(conn, company_id, place, causes, (date_from, date_to)),
         # the statements beside it (Alt+← / Alt+→): their periods, None — none
         "before": None if before is None else {"from": before.date_from, "to": before.date_to},
         "after": None if after is None else {"from": after.date_from, "to": after.date_to},

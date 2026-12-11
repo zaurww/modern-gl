@@ -81,3 +81,28 @@ def test_the_list_says_what_waits_for_e_qaime_and_posts_it_when_they_come(tmp_pa
     # 03.08: 5 000.00 less the 118.00 posted; the 300.00 of the day is still a draft
     day = next(s for s in after["statements"] if s["from"] == "2026-08-03")
     assert (day["closing"], day["lines"], day["drafts"]) == ("4882.00", 1, 1)
+
+
+def test_the_hint_of_a_cause_is_said_only_when_lines_wait_for_it(tmp_path):
+    """No transfer waits for an own account in this file: no hint of it."""
+    folder = tmp_path / "data"
+    folder.mkdir()
+    conn = connect(folder / "Firm.gl")
+    ledger = Ledger(conn)
+    firm = firm_of(ledger, "Firm")
+    place = next(iter(firm["places"].values()))
+    file = read_bank_file(kapital_file(tmp_path / "azn.xlsx", AZN_IBAN, "AZN", "5000", LINES))
+    ledger.bank.import_bank_files(firm["cid"], [file], firm["places"])
+    conn.close()
+    companies = Companies(Workspace(folder))
+    try:
+        site = Site(companies, writable=True)
+        page = get(site, f"/api/c/Firm/bank/{place.account_id}-{place.value_id}/statement?{AUGUST}")
+    finally:
+        companies.close()
+    assert page["hints"] == {}
+    assert [x["cause"] for x in page["statement"]["lines"] if x["cause"]] == [
+        "advance",
+        "eqaime",
+        "party",
+    ]

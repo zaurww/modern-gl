@@ -4,6 +4,7 @@ not loaded yet; once they are, the draft is checked again (`recheck_waiting`).""
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from modern_gl.application.bank.deposit_import import invoices_in
@@ -120,3 +121,27 @@ def _cause(r: Row, named: bool, lacking: bool) -> str:
     if named:
         return EQAIME if lacking else CAME
     return SPREAD if r["pays"] else ADVANCE
+
+
+# an IBAN as a bank writes it; the import's note is the one place that keeps the other
+# account of a transfer that waits — no account, no line to carry it
+IBAN = re.compile(r"\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b")
+
+
+def accounts_waited_for(
+    conn: Connection, company_id: int, place: BankPlace, date_from: str, date_to: str
+) -> list[tuple[str, int]]:
+    """The accounts the draft transfers of the place wait for — named by the bank as the
+    company's own, not among its bank accounts: the IBAN and how many lines, most first."""
+    counts: dict[str, int] = {}
+    for r in conn.execute(
+        "SELECT o.note FROM bank_operations o "
+        "JOIN documents d ON d.company_id = o.company_id AND d.id = o.document_id "
+        "WHERE o.company_id = ? AND d.status = 'draft' AND o.kind = ? AND o.account_id = ? "
+        "AND COALESCE(o.sc1, 0) = ? AND d.doc_date BETWEEN ? AND ?",
+        (company_id, TRANSFER, place.account_id, place.value_id or 0, date_from, date_to),
+    ):
+        found = IBAN.search(r["note"] or "")
+        if found:
+            counts[found.group()] = counts.get(found.group(), 0) + 1
+    return sorted(counts.items(), key=lambda x: (-x[1], x[0]))

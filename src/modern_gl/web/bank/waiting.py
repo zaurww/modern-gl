@@ -8,7 +8,14 @@ from __future__ import annotations
 from typing import Any
 
 from modern_gl.application.bank.places import BankPlace
-from modern_gl.application.bank.waiting import CAUSES, Waiting, draft_causes, waiting_drafts
+from modern_gl.application.bank.waiting import (
+    CAUSES,
+    OWN,
+    Waiting,
+    accounts_waited_for,
+    draft_causes,
+    waiting_drafts,
+)
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
 from modern_gl.web.bank.places import place_of
@@ -58,6 +65,28 @@ def notes(
         if asked.came
         else "",
     }
+
+
+def hints(
+    conn: Connection,
+    company_id: int,
+    place: BankPlace,
+    causes: dict[int, str],
+    period: tuple[str, str],
+) -> dict[str, str]:
+    """What to do about a cause, said over its lines: cause → the words. Transfers to an
+    own account the program lacks (D302): which accounts, and both ways out — the bank
+    calls a loan account the company's own as well."""
+    if OWN not in causes.values():
+        return {}
+    named = accounts_waited_for(conn, company_id, place, *period)
+    text = tr(
+        "Счёт ваш — загрузите его выписку: программа сама сделает из этих строк переводы. "
+        "Не ваш (кредит, депозит) — отметьте строки и выберите им вид операции."
+    )
+    if named:
+        text = "  ·  ".join(f"{iban} — {n}" for iban, n in named) + ". " + text
+    return {OWN: text}
 
 
 def recheck(sent: Sent) -> Answer:
