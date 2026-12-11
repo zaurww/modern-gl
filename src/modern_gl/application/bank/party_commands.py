@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, fields, replace
 
+from modern_gl.application.bank.account_rules import debt_account
 from modern_gl.application.bank.advances import payment_lines
 from modern_gl.application.bank.deposit_import import invoices_in
 from modern_gl.application.bank.file_import import Payment, payment_check
@@ -130,10 +131,11 @@ class BankPartyCommands(BankImportCommands):
         waits: str = "",
         said: int | None = None,
     ) -> tuple[list[BankLine], str]:
-        """A supplier's (customer's) payment over the e-qaimə it pays (D78): the account of
-        last time, else the first of the kind's type (60, 62); `waits` — why it is not
-        posted whatever it pays; `said` — the account a person chose, over those. Without
-        a counterparty — the account alone: nobody else's subconto."""
+        """A supplier's (customer's) payment over the e-qaimə it pays (D78): the account
+        its debt lies on (D295), else of last time, else the kind's (the rule, 60, 62);
+        `waits` — why it is not posted whatever it pays; `said` — the account a person
+        chose, over those. Without a counterparty — the account alone: nobody else's
+        subconto."""
         invoices, why = payment_check(
             self.conn, company_id, op, counterparty, waits, self._known_numbers
         )
@@ -142,6 +144,13 @@ class BankPartyCommands(BankImportCommands):
             if counterparty is not None
             else []
         )
+        owed = None
+        if said is None and counterparty is not None:  # the account of the debt (D295)
+            numbers = [number for number, _ in invoices]
+            owed = debt_account(
+                self.conn, company_id, counterparty, op.kind, op.direction, op.day, numbers
+            )
+        said = said or owed
         if said is not None and (not before or before[0].account_id != said):
             before = []  # last time's contract is another account's
         account = said or (
