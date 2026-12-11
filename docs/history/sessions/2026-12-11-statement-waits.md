@@ -58,3 +58,13 @@
 - Тесты: `test_bank_file_accounts.py` (ждёт счёт → выписка → перевод; чужой «свой» счёт →
   вид и счёт), `test_web_bank_recheck.py`. В браузере — на копии.
 Открыто: узнавать кредит по назначению при загрузке.
+
+## Продолжение: правило по IBAN (D303)
+- Миграция 0081: `party_iban`, `bank_operation_iban_accounts`; файл схемы
+  `tests/fixtures/upgrade/schema_0081`.
+- `bank/iban_rules.py` — `answer_iban`, `set_iban_account`, `lines_last_time`; загрузка
+  (`file_commands._file_operation`) идёт по правилу. Тест, цифры вручную —
+  `test_bank_file_accounts.py::test_an_iban_that_is_no_bank_account_is_answered_once`
+  (200.00 + 150.00 = 350.00 на 66 у кредитора); веб — `test_web_bank_recheck.py`.
+- Веб: выбор счёта у каждого IBAN над строками причины; блок в привязках счетов.
+- `file_commands.py` — 598 строк из 600: следующая правка там — сначала разделить.

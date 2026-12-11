@@ -2,13 +2,16 @@
 D78, D184, D282): the account of each kind of operation, of a tax by its budget code, of
 the company's own kinds — shown by name (D276). The rules are `application.bank.settings`
 and `account_rules`; here only JSON. A row's key: `kind:supplier`, `role:bank_fee`,
-`tax:4121211`, `own:7`, `group:31:supplier` (a folder of counterparties, D297)."""
+`tax:4121211`, `own:7`, `group:31:supplier` (a folder of counterparties, D297),
+`iban:AZ…` (an account the bank calls the company's own and it is none, D303)."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 from modern_gl.application.bank import KIND_NAMES
+from modern_gl.application.bank.iban_rules import IbanRule
 from modern_gl.application.bank.operations import TAX
 from modern_gl.application.bank.settings import ROLES, bank_settings
 from modern_gl.application.catalog import Catalog
@@ -77,6 +80,28 @@ def _offer(misfits: int) -> dict[str, str] | None:
         ),
         "button": tr("Перенести на счета правил"),
         "action": "move",
+    }
+
+
+def _ibans(cat: Catalog, rules: Sequence[IbanRule]) -> dict[str, Any]:
+    """The accounts the bank calls the company's own and the books have none for (D303)."""
+    return {
+        "title": tr("Счета, которые банк называет вашими"),
+        "hint": tr(
+            "Кредит, депозит: выписки такого счёта нет — строки идут на счёт учёта. "
+            "Ждущие строки переносятся из выписки: причина «перевод на свой счёт»."
+        ),
+        "rows": [
+            _row(
+                f"iban:{r.iban}",
+                r.iban,
+                _account(cat, r.account_id),
+                tr("— ждёт выписки этого счёта —"),
+                tr("строк ждёт: {n}", n=r.waiting) if r.waiting else "",
+                ask=True,  # nobody answered: its lines wait
+            )
+            for r in rules
+        ],
     }
 
 
@@ -149,6 +174,7 @@ def read(ledger: Ledger, company_id: int) -> dict[str, Any]:
             "rows": taxes,
         },
         {"title": tr("Свои виды операций"), "hint": "", "rows": own},
+        _ibans(cat, found.ibans),
     ]
     return {"title": tr("Банк и касса"), "groups": groups, "offer": _offer(found.misfits)}
 
@@ -160,7 +186,13 @@ def save(ledger: Ledger, company_id: int, data: dict[str, Any]) -> dict[str, Any
     sent = data.get("rows") or {}
     if not isinstance(sent, dict):
         raise ValueError(tr("Неверные данные формы"))
-    said: dict[str, dict[str, int | None]] = {"kind": {}, "role": {}, "tax": {}, "own": {}}
+    said: dict[str, dict[str, int | None]] = {
+        "kind": {},
+        "role": {},
+        "tax": {},
+        "own": {},
+        "iban": {},
+    }
     folders: dict[tuple[int, str], int | None] = {}
     for key, value in sent.items():  # pyright: ignore[reportUnknownVariableType]
         what, _, name = str(key).partition(":")  # pyright: ignore[reportUnknownArgumentType]
@@ -178,6 +210,7 @@ def save(ledger: Ledger, company_id: int, data: dict[str, Any]) -> dict[str, Any
         kind_accounts=said["kind"],
         tax_accounts=said["tax"],
         group_accounts=folders,
+        iban_accounts=said["iban"],
         move=data.get("action") == "move",
     )
     message = tr("Сохранено")

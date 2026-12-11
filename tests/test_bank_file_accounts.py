@@ -17,6 +17,7 @@ from modern_gl.application.bank import CUSTOMER, OTHER, TRANSFER
 from modern_gl.application.bank.file_accounts import NewFileAccount, file_account_offers
 from modern_gl.application.bank.file_import import file_operations, iban_places
 from modern_gl.application.bank.files import read_bank_file
+from modern_gl.application.bank.iban_rules import Answered, iban_rules
 from modern_gl.application.bank.imported import DRAFT, POSTED
 from modern_gl.application.bank.waiting import (
     ACCOUNT,
@@ -28,7 +29,14 @@ from modern_gl.application.bank.waiting import (
 from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.domain.currency import parse_rate
 from tests.helpers.kapital import OWN_TIN
-from tests.helpers.pasha import CARD_IBAN, HC_IBAN, USD_IBAN, pasha_card_file, pasha_file
+from tests.helpers.pasha import (
+    CARD_IBAN,
+    HC_IBAN,
+    USD_IBAN,
+    pasha_card_file,
+    pasha_file,
+)
+from tests.helpers.pasha import OWN as OWN_NAME
 from tests.helpers.pasha_september import (
     BOTH,
     CARD_LINES,
@@ -235,3 +243,76 @@ def test_a_line_the_bank_calls_own_and_is_not_is_given_its_kind(ledger, newcomer
     loans = ledger.account_id(newcomer, "66")
     assert ledger.bank.set_line_account(newcomer, [op_id], loans) == 1
     assert draft_causes(ledger.conn, newcomer, place, *september)[document] == READY
+
+
+def test_an_iban_that_is_no_bank_account_is_answered_once(ledger, newcomer, files, tmp_path):
+    """D303. The current account's file alone: 200.00 of 03.09 goes to an IBAN the bank
+    calls the company's own — say it is a loan account, not a card. The company answers
+    once: «that IBAN is 66». The waiting line goes to 66 and is posted — 200.00 on the
+    debit of 66; the next file's 150.00 of 05.10 to the same IBAN is posted there at once:
+    350.00 in all. No transfer waits for that account any more."""
+    hc, _, _ = files
+    cid = newcomer
+    bank = ledger.account_id(cid, "51")
+    ledger.bank.add_bank_account(cid, "PAŞA AZN", bank, "current", iban=HC_IBAN)
+    places = iban_places(ledger.conn, cid)
+    ledger.bank.import_bank_files(cid, [hc], places)
+    place, loans = places[HC_IBAN], ledger.account_id(cid, "66")
+    year = ("2026-01-01", "2026-12-31")
+    assert (CARD_IBAN, 1) in accounts_waited_for(ledger.conn, cid, place, *year)
+    assert [(r.iban, r.account_id, r.waiting) for r in iban_rules(ledger.conn, cid)] == sorted(
+        [(CARD_IBAN, None, 1), (USD_IBAN, None, 1)]
+    )
+
+    # 66 keeps the counterparty — the bank that lent: the line got its account and says
+    # what it lacks; a person names the bank once, the next lines take it as last time
+    assert ledger.bank.answer_iban(cid, CARD_IBAN, loans) == Answered(changed=1, posted=0)
+    [(op_id, note)] = [
+        tuple(r)
+        for r in ledger.conn.execute(
+            "SELECT id, note FROM bank_operations WHERE reference = ?", (TRANSFER_REF,)
+        )
+    ]
+    assert "Контрагенты" in note
+    kind = ledger.subconto_kind_id(cid, "counterparty")
+    lender = ledger.add_subconto_value(cid, kind, "PAŞA Bank")
+    ledger.bank.change_counterparty(cid, [op_id], lender)
+    assert ledger.bank.post_bank_operations(cid, [op_id]).posted == [op_id]
+    assert (TRANSFER_REF, "posted", 20000) in operations(ledger, cid, OTHER)
+    assert accounts_waited_for(ledger.conn, cid, place, *year) == [(USD_IBAN, 1)]
+    assert turnover(ledger, cid, loans) == 20000
+    october = [
+        (
+            "2026-10-05",
+            f"/{CARD_IBAN}\r{OWN_NAME}",
+            "Internal payment  KREDIT ODENISI",
+            "002INT10099",
+            OWN_TIN,
+            "-150",
+        )
+    ]
+    later = read_bank_file(
+        pasha_file(
+            tmp_path / "october.xlsx", HC_IBAN, "AZN", "0", october, ("2026-10-01", "2026-10-31")
+        )
+    )
+    done = ledger.bank.import_bank_files(cid, [later], places)
+    assert {r.op.reference: r.state for r in done.rows}["002INT10099"] == POSTED
+    assert ("002INT10099", "posted", 15000) in operations(ledger, cid, OTHER)
+    assert turnover(ledger, cid, loans) == 35000
+    assert turnover(ledger, cid, loans, lender) == 35000  # both on the lender
+    assert [(r.iban, r.account_id, r.waiting) for r in iban_rules(ledger.conn, cid)] == sorted(
+        [(CARD_IBAN, loans, 0), (USD_IBAN, None, 1)]
+    )
+
+
+def turnover(ledger, cid, account_id, value=None) -> int:
+    """What posted documents put on the debit of the account (`value` — with it in the
+    subconto)."""
+    return ledger.conn.execute(
+        "SELECT COALESCE(SUM(p.amount), 0) FROM postings p "
+        "JOIN documents d ON d.id = p.document_id AND d.status = 'posted' "
+        "WHERE p.company_id = ? AND p.debit_account_id = ? "
+        "AND (? IS NULL OR ? IN (p.dt_sc1, p.dt_sc2, p.dt_sc3))",
+        (cid, account_id, value, value),
+    ).fetchone()[0]

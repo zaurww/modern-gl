@@ -86,6 +86,7 @@ register(
             Write("bank/{key}/change", line_change),
             Write("bank/{key}/marked", marked_change),
             Write("bank/{key}/recheck", waiting.recheck),
+            Write("bank/{key}/iban", waiting.iban_answer),
             Write("bank/{key}/removed", removed_change),
             Write("bank/{key}/undo", removal_undo),
             Write("bank/{key}/opening", opening_take),

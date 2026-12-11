@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 
 from modern_gl.application.bank.account_rules import KindRule, TaxRule, kind_rules, tax_rules
 from modern_gl.application.bank.fee_moves import fees_elsewhere
+from modern_gl.application.bank.iban_rules import BankIbanRuleCommands, IbanRule, iban_rules
 from modern_gl.application.bank.import_commands import BankImportCommands
 from modern_gl.application.bank.operation_types import (
     BankOperationTypeCommands,
@@ -43,6 +44,8 @@ class BankSettings:
     misfits: int = 0  # operations of the open period not where the rules say (D298)
     # the roles the company chose itself; another is played by the only account of its type
     chosen_roles: frozenset[str] = frozenset()
+    # the accounts the bank calls the company's own and the books have none for (D303)
+    ibans: list[IbanRule] = field(default_factory=list[IbanRule])
 
 
 def bank_settings(ledger: Ledger, company_id: int) -> BankSettings:
@@ -63,11 +66,16 @@ def bank_settings(ledger: Ledger, company_id: int) -> BankSettings:
                 "SELECT role FROM account_roles WHERE company_id = ?", (company_id,)
             )
         ),
+        iban_rules(ledger.conn, company_id),
     )
 
 
 class BankSettingsCommands(
-    BankOperationTypeCommands, BankImportCommands, BankPartyGroupCommands, BankRuleMoveCommands
+    BankOperationTypeCommands,
+    BankImportCommands,
+    BankPartyGroupCommands,
+    BankRuleMoveCommands,
+    BankIbanRuleCommands,
 ):
     def set_bank_settings(
         self,
@@ -75,14 +83,14 @@ class BankSettingsCommands(
         roles: Mapping[str, int | None],
         type_accounts: Mapping[int, int | None],
         *,
-        move_fees: bool = False,
         kind_accounts: Mapping[str, int | None] | None = None,
         tax_accounts: Mapping[str, int | None] | None = None,
         group_accounts: Mapping[tuple[int, str], int | None] | None = None,
+        iban_accounts: Mapping[str, int | None] | None = None,
         move: bool = False,
     ) -> int:
         """The accounts of the roles and of the company's kinds, what changed of them;
-        `move_fees` — the fees of the open period go to the fee account; `kind_accounts`,
+        `iban_accounts` — of the accounts the bank calls own (D303); `kind_accounts`,
         `tax_accounts` — the rules of the kinds and of the budget codes (D294). All or
         nothing; `move` — the loaded operations of the open period go where the rules
         say now (D298). How many operations moved."""
@@ -101,7 +109,8 @@ class BankSettingsCommands(
                 self.set_tax_account(company_id, code, account)
             for (group, kind), account in (group_accounts or {}).items():
                 self.set_group_account(company_id, group, kind, account)
+            for iban, account in (iban_accounts or {}).items():
+                self.set_iban_account(company_id, iban, account)
             if move:  # what is loaded goes where the rules say now (D298)
                 return self.move_to_rules(company_id)
-            fee = self.ledger.account_role(company_id, BANK_FEE)
-            return self.move_fees_to(company_id, fee) if move_fees and fee is not None else 0
+            return 0

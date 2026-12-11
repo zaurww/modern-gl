@@ -154,6 +154,7 @@ def test_the_block_says_the_rules_by_name(site, firm):
         "По группе контрагентов",
         "Налоги — по коду бюджета",
         "Свои виды операций",
+        "Счета, которые банк называет вашими",
     ]
     by_kind = bank["groups"][0]["rows"]
     assert [(r["key"], r["state"]) for r in by_kind] == [

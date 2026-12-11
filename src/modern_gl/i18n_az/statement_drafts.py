@@ -36,9 +36,23 @@ AZ = {
     "Показаны только:": "Yalnız bunlar göstərilir:",
     "показать все": "hamısını göstər",
     "контрагента нет в справочнике": "kontragent soraqçada yoxdur",
-    "Счёт ваш — загрузите его выписку: программа сама сделает из этих строк переводы. Не ваш (кредит, депозит) — отметьте строки и выберите им вид операции.": (
+    "Счёт ваш — загрузите его выписку: программа сама сделает из этих строк переводы. Не ваш (кредит, депозит) — выберите счёт учёта: строки уйдут на него, и дальше программа будет знать сама.": (
         "Hesab sizindirsə — onun çıxarışını yükləyin: proqram bu sətirləri özü köçürməyə "
-        "çevirəcək. Sizin deyilsə (kredit, depozit) — sətirləri qeyd edin və əməliyyat "
-        "növünü seçin."
+        "çevirəcək. Sizin deyilsə (kredit, depozit) — uçot hesabını seçin: sətirlər ora "
+        "keçəcək, bundan sonra proqram özü biləcək."
+    ),
+    "Счёт дан строкам: {n}. Проведено: {posted} — остальным чего-то не хватает, причина сказана в строке.": (
+        "Hesab {n} sətrə verildi. Keçirildi: {posted} — qalanlarda nəsə çatışmır, "
+        "səbəb sətirdə yazılıb."
+    ),
+    "строк: {n}": "sətir: {n}",
+    "Не ваш — счёт учёта…": "Sizin deyil — uçot hesabı…",
+    "IBAN не указан": "IBAN göstərilməyib",
+    "— ждёт выписки этого счёта —": "— bu hesabın çıxarışını gözləyir —",
+    "строк ждёт: {n}": "gözləyən sətir: {n}",
+    "Счета, которые банк называет вашими": "Bankın sizin adlandırdığı hesablar",
+    "Кредит, депозит: выписки такого счёта нет — строки идут на счёт учёта. Ждущие строки переносятся из выписки: причина «перевод на свой счёт».": (
+        "Kredit, depozit: belə hesabın çıxarışı yoxdur — sətirlər uçot hesabına gedir. "
+        "Gözləyən sətirlər çıxarışdan köçürülür: səbəb «öz hesaba köçürmə»."
     ),
 }

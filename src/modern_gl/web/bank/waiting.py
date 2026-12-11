@@ -23,8 +23,14 @@ from modern_gl.web.sections import Answer, Sent
 
 
 def cause_labels() -> dict[str, str]:
-    """Why a draft waits, in words: over the list with how many, over the lines shown."""
+    """Why a draft waits, in words — over the list with how many, over the lines shown —
+    and the words of what is done about it there."""
     return {
+        "recheck": tr("Проверить заново"),
+        "ibanLines": tr("строк: {n}"),
+        "ibanWhat": tr("Не ваш — счёт учёта…"),
+        "onlyShown": tr("Показаны только:"),
+        "showAllLines": tr("показать все"),
         "cause.eqaime": tr("ждут e-qaimə"),
         "cause.came": tr("e-qaimə уже есть"),
         "cause.advance": tr("аванс?"),
@@ -73,20 +79,44 @@ def hints(
     place: BankPlace,
     causes: dict[int, str],
     period: tuple[str, str],
-) -> dict[str, str]:
-    """What to do about a cause, said over its lines: cause → the words. Transfers to an
-    own account the program lacks (D302): which accounts, and both ways out — the bank
-    calls a loan account the company's own as well."""
+) -> dict[str, Any]:
+    """What to do about a cause, said over its lines. Transfers to an own account the
+    program lacks (D302, D303): the accounts they wait for — each answered once — and
+    both ways out: the bank calls a loan account the company's own as well."""
     if OWN not in causes.values():
         return {}
-    named = accounts_waited_for(conn, company_id, place, *period)
+    return {
+        OWN: {
+            "text": tr(
+                "Счёт ваш — загрузите его выписку: программа сама сделает из этих строк "
+                "переводы. Не ваш (кредит, депозит) — выберите счёт учёта: строки уйдут на "
+                "него, и дальше программа будет знать сама."
+            ),
+            "ibans": [
+                {"iban": iban, "n": n}
+                for iban, n in accounts_waited_for(conn, company_id, place, *period)
+            ],
+        }
+    }
+
+
+def iban_answer(sent: Sent) -> Answer:
+    """«Этот IBAN — счёт такой-то» (D303): the rule, and the lines that waited go there."""
+    iban, account = str(sent.data.get("iban") or ""), sent.data.get("account")
+    if not iban or not isinstance(account, int):
+        raise ValueError(tr("Неверные данные формы"))
+    with sent.ledger() as (ledger, company_id):
+        place_of(ledger.conn, company_id, sent.params["key"])
+        done = ledger.bank.answer_iban(company_id, iban, account)
+    if done.posted == done.changed:
+        return {"message": tr("Проведено: {n}", n=done.posted)}
     text = tr(
-        "Счёт ваш — загрузите его выписку: программа сама сделает из этих строк переводы. "
-        "Не ваш (кредит, депозит) — отметьте строки и выберите им вид операции."
+        "Счёт дан строкам: {n}. Проведено: {posted} — остальным чего-то не хватает, "
+        "причина сказана в строке.",
+        n=done.changed,
+        posted=done.posted,
     )
-    if named:
-        text = "  ·  ".join(f"{iban} — {n}" for iban, n in named) + ". " + text
-    return {OWN: text}
+    return {"message": text}
 
 
 def recheck(sent: Sent) -> Answer:

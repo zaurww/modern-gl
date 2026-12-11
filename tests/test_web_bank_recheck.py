@@ -17,7 +17,7 @@ from modern_gl.i18n import set_language
 from modern_gl.infrastructure.db import connect
 from modern_gl.web.site import Site
 from tests.helpers.bank_parties import LINES, firm_of, purchases_of_beta
-from tests.helpers.kapital import AZN_IBAN, kapital_file
+from tests.helpers.kapital import AZN_IBAN, OWN_TIN, kapital_file
 from tests.helpers.web import get
 
 AUGUST = "from=2026-08-01&to=2026-08-31"
@@ -106,3 +106,44 @@ def test_the_hint_of_a_cause_is_said_only_when_lines_wait_for_it(tmp_path):
         "eqaime",
         "party",
     ]
+
+
+def test_an_iban_that_is_no_bank_account_is_answered_over_its_lines(tmp_path):
+    """D303, in the browser. A line of 40.00 to an IBAN the bank calls the company's own
+    waits as a transfer: the hint names the IBAN; answered «it is 91.4», interest paid
+    (the account keeps no subconto) — the line is posted there, the rule is in
+    «Hesab bağlantı kodları»."""
+    folder = tmp_path / "data"
+    folder.mkdir()
+    conn = connect(folder / "Firm.gl")
+    ledger = Ledger(conn)
+    firm = firm_of(ledger, "Firm")
+    cid, place = firm["cid"], next(iter(firm["places"].values()))
+    key = f"{place.account_id}-{place.value_id}"
+    loan = "AZ26AIIB206600L9445348539104"
+    line = ("2026-08-04", "1050 / 550", f"{loan} / Stороны выписки / {OWN_TIN}", "-40", "-40", "x")
+    file = read_bank_file(kapital_file(tmp_path / "azn.xlsx", AZN_IBAN, "AZN", "5000", [line]))
+    done = ledger.bank.import_bank_files(cid, [file], firm["places"])
+    target = ledger.account_id(cid, "91.4")
+    conn.close()
+    assert [r.reason for r in done.rows if loan in r.reason], [r.reason for r in done.rows]
+    companies = Companies(Workspace(folder))
+    try:
+        site = Site(companies, writable=True)
+        page = get(site, f"/api/c/Firm/bank/{key}/statement?{AUGUST}")
+        assert page["hints"]["own"]["ibans"] == [{"iban": loan, "n": 1}]
+        reply = site.save(
+            f"/api/c/Firm/bank/{key}/iban", json.dumps({"iban": loan, "account": target}).encode()
+        )
+        assert reply.status == 200, reply.body
+        assert json.loads(reply.body)["message"] == "Проведено: 1"
+        after = get(site, f"/api/c/Firm/bank/{key}/statement?{AUGUST}")
+        assert after["hints"] == {}
+        assert after["statement"]["closing"] == "4960.00"  # 5 000.00 − 40.00
+        rules = get(site, "/api/c/Firm/bindings")
+    finally:
+        companies.close()
+    rows = [
+        r for g in rules["blocks"][0]["groups"] for r in g["rows"] if r["key"] == f"iban:{loan}"
+    ]
+    assert [(r["label"], r["state"]) for r in rows] == [(loan, "set")]
