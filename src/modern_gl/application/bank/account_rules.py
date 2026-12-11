@@ -1,13 +1,24 @@
 """Where the bank's lines post, as the company says it (D294, «Hesab bağlantı kodları»):
 the GL account of a built-in kind — a supplier, a customer, the payroll, a tax — and of a
 tax by its budget code. No rule — the program's guess, as before: the first account of
-the kind's type. A rule is the book's (D277, layer 3): the bank's facts do not change."""
+the kind's type. A rule is the book's (D277, layer 3): the bank's facts do not change.
+Before any rule — the fact: a payment goes to the account its debt lies on (D295)."""
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 
-from modern_gl.application.bank.operations import CUSTOMER, KIND_TYPES, SALARY, SUPPLIER, TAX
+from modern_gl.application.bank.balance import account_balance
+from modern_gl.application.bank.operations import (
+    CUSTOMER,
+    IN,
+    KIND_TYPES,
+    OUT,
+    SALARY,
+    SUPPLIER,
+    TAX,
+)
 from modern_gl.application.common import write_audit
 from modern_gl.application.ledger.module import ModuleBase
 from modern_gl.domain.errors import ValidationError
@@ -67,6 +78,59 @@ def account_of_kind(conn: Connection, company_id: int, kind: str) -> int | None:
     company's own kind, the counterparty's last time): the rule, else the guess."""
     found = kind_rule(conn, company_id, kind) if kind in RULE_KINDS else None
     return found or first_account_of_type(conn, company_id, KIND_TYPES[kind])
+
+
+# a payment that settles a debt: to a supplier, from a customer
+SETTLING = {(SUPPLIER, OUT), (CUSTOMER, IN)}
+
+
+def debt_account(
+    conn: Connection,
+    company_id: int,
+    counterparty_id: int,
+    kind: str,
+    direction: str,
+    day: str,
+    invoices: Collection[str] = (),
+) -> int | None:
+    """The settlement account the debt a payment settles lies on (D295) — a fact of the
+    books, before any rule: of the e-qaimə it names, else the account of the kind's type
+    the counterparty is owed most on (owes most on) at the day. None — no debt, or the
+    payment settles nothing (a refund)."""
+    if (kind, direction) not in SETTLING:
+        return None
+    payable = kind == SUPPLIER
+    side, sc = ("credit", "ct") if payable else ("debit", "dt")
+    numbers = sorted(set(invoices))
+    marks = ", ".join("?" for _ in numbers)
+    row = (
+        conn.execute(
+            f"SELECT a.id, SUM(p.amount) AS owed FROM postings p "
+            f"JOIN documents d ON d.id = p.document_id AND d.status = 'posted' "
+            f"JOIN layers l ON l.id = d.layer_id AND l.code = 'common' "
+            f"JOIN accounts a ON a.company_id = p.company_id AND a.id = p.{side}_account_id "
+            f"WHERE p.company_id = ? AND a.account_type = ? AND a.is_group = 0 AND a.active = 1 "
+            f"AND d.doc_date <= ? AND ? IN (p.{sc}_sc1, p.{sc}_sc2, p.{sc}_sc3) "
+            f"AND p.invoice IN ({marks}) "
+            f"GROUP BY a.id ORDER BY owed DESC, a.code LIMIT 1",
+            (company_id, KIND_TYPES[kind], day, counterparty_id, *numbers),
+        ).fetchone()
+        if numbers
+        else None
+    )
+    if row is not None:
+        return row["id"]
+    best: tuple[int, int] | None = None
+    for a in conn.execute(
+        "SELECT id FROM accounts WHERE company_id = ? AND account_type = ? "
+        "AND is_group = 0 AND active = 1 ORDER BY code IS NULL, code",
+        (company_id, KIND_TYPES[kind]),
+    ):
+        balance = account_balance(conn, company_id, a["id"], counterparty_id, day)
+        owed = -balance if payable else balance
+        if owed > 0 and (best is None or owed > best[0]):
+            best = (owed, a["id"])
+    return best[1] if best else None
 
 
 def tax_rule(conn: Connection, company_id: int, code: str) -> int | None:

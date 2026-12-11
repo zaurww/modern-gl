@@ -6,6 +6,11 @@ Kapital Bank, the manat account, 5 000.00 at the start. The file:
   04.08  the budget, code 4121211      −52.00  which tax account — nobody knows
   05.08  the budget, code 4121211      −30.00  the same tax again
 Without a rule both taxes wait as drafts: the balance stays 5 000.00.
+
+The account of a debt (D295). Alfa's e-qaimə MT260800000001 of 1 180.00 and Gamma's debt of
+500.00 without a number lie on 60.5, not on 60.1 the program would guess:
+  Alfa pays 1 000.00 naming the e-qaimə → 60.5: 1 180.00 − 1 000.00 = 180.00 still owed;
+  Gamma is paid 200.00 without a number → 60.5: 500.00 − 200.00 = 300.00 still owed.
 """
 
 from __future__ import annotations
@@ -19,6 +24,7 @@ from modern_gl.application.bank.account_rules import (
     tax_rule,
     tax_rules,
 )
+from modern_gl.application.bank.balance import account_balance
 from modern_gl.application.bank.file_import import iban_places
 from modern_gl.application.bank.file_review import FileSaid
 from modern_gl.application.bank.files import read_bank_file
@@ -49,11 +55,12 @@ def firm(ledger, tmp_path):
     ledger.set_company_tax_id(cid, OWN_TIN)
     apply_chart_template(ledger, cid, "1c77", "ru")
     acc = {c: ledger.account_id(cid, c) for c in ("51", "60", "60.1", "68.1", "69", "70", "80")}
-    acc["60.5"] = ledger.add_account(
-        cid, "60.5", "Поставщики услуг", parent=acc["60"], account_type="payable"
-    )
-    bank = ledger.bank.add_bank_account(cid, "Kapital AZN", acc["51"], "current", iban=AZN_IBAN)
     counterparty = ledger.subconto_kind_id(cid, "counterparty")
+    acc["60.5"] = ledger.add_account(
+        cid, "60.5", "Поставщики услуг", parent=acc["60"], account_type="payable",
+        subconto=[counterparty],
+    )  # fmt: skip
+    bank = ledger.bank.add_bank_account(cid, "Kapital AZN", acc["51"], "current", iban=AZN_IBAN)
     owner = ledger.add_subconto_value(cid, counterparty, "Учредитель")
     ledger.post_new(
         cid, "2026-08-01", [PostingInput(acc["51"], acc["80"], "5000", [bank], [owner])]
@@ -157,3 +164,53 @@ def test_a_rule_takes_only_a_posting_account_of_the_company(ledger, firm):
         ledger.bank.set_kind_account(cid, "fee", acc["69"])  # the fee is a role, not a kind
     with pytest.raises(ValidationError):
         ledger.bank.set_tax_account(cid, " ", acc["69"])
+
+
+DEBTS = [
+    ("2026-08-03", "2001 / 601", "AZ33UBAZ00000000000000000001 / ALFA MMC / 1100000001",
+     "-1000", "-1000", "MT260800000001 e-qaimeye esasen"),
+    ("2026-08-04", "2002 / 602", "AZ33UBAZ00000000000000000009 / QAMMA MMC / 3300000003",
+     "-200", "-200", "xidmet haqqi"),
+]  # fmt: skip
+
+
+@pytest.fixture
+def owing(ledger, firm, tmp_path):
+    """Alfa and Gamma are owed on 60.5; nobody was paid through the bank yet."""
+    cid, acc = firm["cid"], firm["acc"]
+    counterparty = ledger.subconto_kind_id(cid, "counterparty")
+    alfa = ledger.add_subconto_value(cid, counterparty, "Альфа")
+    ledger.set_subconto_value_tax(cid, alfa, "1100000001")
+    gamma = ledger.add_subconto_value(cid, counterparty, "Гамма")
+    ledger.set_subconto_value_tax(cid, gamma, "3300000003")
+    other = ledger.account_id(cid, "91.3")
+    ledger.post_new(
+        cid,
+        "2026-08-01",
+        [
+            PostingInput(other, acc["60.5"], "1180", [], [alfa], invoice="MT260800000001"),
+            PostingInput(other, acc["60.5"], "500", [], [gamma]),
+        ],
+    )
+    path = kapital_file(tmp_path / "debts.xlsx", AZN_IBAN, "AZN", "5000", DEBTS)
+    return {**firm, "files": [read_bank_file(path)], "alfa": alfa, "gamma": gamma}
+
+
+def test_a_payment_goes_to_the_account_its_debt_lies_on(ledger, owing):
+    cid, acc = owing["cid"], owing["acc"]
+    rows = load(ledger, owing, FileSaid(confirmed=["3300000003|out"]))
+    assert (rows["2001"].state, rows["2002"].state) == (POSTED, POSTED)
+    assert lines(ledger, cid, "2001") == [("60.5", 100000)]
+    assert lines(ledger, cid, "2002") == [("60.5", 20000)]
+    # Dt − Kt on 60.5: −1 180.00 + 1 000.00 = −180.00; −500.00 + 200.00 = −300.00
+    assert account_balance(ledger.conn, cid, acc["60.5"], owing["alfa"], "2026-08-05") == -18000
+    assert account_balance(ledger.conn, cid, acc["60.5"], owing["gamma"], "2026-08-05") == -30000
+    assert account_balance(ledger.conn, cid, acc["60.1"], None, "2026-08-05") == 0
+    assert balance(ledger, owing) == 380000  # 5 000.00 − 1 000.00 − 200.00
+
+
+def test_the_account_a_person_chose_is_over_the_debts(ledger, owing):
+    cid, acc = owing["cid"], owing["acc"]
+    said = FileSaid(accounts={"3300000003|out": acc["60.1"]}, confirmed=["3300000003|out"])
+    load(ledger, owing, said)
+    assert lines(ledger, cid, "2002") == [("60.1", 20000)]

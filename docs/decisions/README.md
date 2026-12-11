@@ -304,4 +304,5 @@ docs/decisions`. Новое решение в ветке — `D-new-<slug>.md`, 
 | D292 | ƏDV depozit: на что не ответили — не проводится, ждёт черновиком | принято (уточняет D112, D290, D291) | [D292-deposit-doubt-waits.md](D292-deposit-doubt-waits.md) |
 | D293 | Выписка из файла: проверяют контрагентов и сомнительное, как в ƏDV DH | принято (распространяет D290, D292 на файлы банков; уточняет D146, D184, D269) | [D293-bank-file-review-by-counterparty.md](D293-bank-file-review-by-counterparty.md) |
 | D294 | «Hesab bağlantı kodları»: куда проводит программа — правило компании, блок на модуль | принято (заменяет страницу «Настройки банка» D62/D78 в вебе; уточняет D35, D282) | [D294-account-binding-codes.md](D294-account-binding-codes.md) |
-| D295 | Тесты: схема копией, тяжёлое — меткой `slow` | принято (уточняет D131, D148) | [D295-fast-tests.md](D295-fast-tests.md) |
+| D295 | Оплата идёт на счёт, на котором лежит её долг | принято (уточняет D78, D294) | [D295-payment-follows-its-debt.md](D295-payment-follows-its-debt.md) |
+| D296 | Тесты: схема копией, тяжёлое — меткой `slow` | принято (уточняет D131, D148) | [D296-fast-tests.md](D296-fast-tests.md) |

@@ -194,3 +194,21 @@ def test_each_tax_by_its_budget_code(ledger, firm):
     assert _typed(ledger, cid, "2619000000000006") == own
     assert _posted(ledger, cid, "2619000000000007") == (TAX, [("68.2", 3000)])
     assert _typed(ledger, cid, "2619000000000007") is None
+
+
+def test_a_payment_goes_to_the_account_its_debt_lies_on(ledger, firm):
+    """D295: Alfa is owed 100.00 on 60.5, not on 60.1 the program would guess. Its ƏDV of
+    12.44 paid from the deposit: Дт 60.5 Кт 55 12.44; 100.00 − 12.44 = 87.56 still owed."""
+    from modern_gl.application.bank.balance import account_balance
+    from modern_gl.application.ledger.inputs import PostingInput
+
+    cid, place, alfa = firm["cid"], firm["place"], firm["alfa"]
+    services = ledger.add_account(
+        cid, "60.5", "Поставщики услуг", parent=ledger.account_id(cid, "60"),
+        account_type="payable", subconto=[ledger.subconto_kind_id(cid, "counterparty")],
+    )  # fmt: skip
+    expense = ledger.account_id(cid, "91.3")
+    ledger.post_new(cid, "2026-10-01", [PostingInput(expense, services, "100", [], [alfa])])
+    ledger.bank.import_vat_deposit(cid, place, [operations()[1]], 100000)
+    assert _posted(ledger, cid, "2619000000000002") == (SUPPLIER, [("60.5", 1244)])
+    assert account_balance(ledger.conn, cid, services, alfa, "2026-10-03") == -8756
