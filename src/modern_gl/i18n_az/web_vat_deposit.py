@@ -34,4 +34,8 @@ AZ = {
     "портал отдал список за {day} не полностью — загрузите ещё раз": (
         "portal {day} üzrə siyahını tam vermədi — yenidən yükləyin"
     ),
+    "Войдите для компании с VÖEN {tin} — окно закроется само.": (
+        "VÖEN-i {tin} olan şirkət üçün daxil olun — pəncərə özü bağlanacaq."
+    ),
+    "Войдите на портал — окно закроется само.": ("Portala daxil olun — pəncərə özü bağlanacaq."),
 }

@@ -3,12 +3,19 @@ browser (ASAN İmza as always); when the page has its token, the window takes it
 
 The same thing etaxes-ext does in Chrome (`lib/auth.js`: the token is in the page's
 `localStorage['aztax-jwt']`). The browser keeps its profile (cookies) in the program's
-data folder, so a second sign-in within the portal session is quick."""
+data folder, so a second sign-in within the portal session is quick.
+
+Only the sign-in is seen (D289): a small window with the portal's own form — ASAN İmza,
+SİMA Token or SİMA İmza, from the second time at once the one of last time («Geri» — the
+three). The code from the phone and the choice of the firm are its pages too. The whole
+portal is shown only if the firm was not chosen there."""
 
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
+from pathlib import Path
 
 from PySide6.QtCore import QStandardPaths, Qt, QTimer, QUrl
 from PySide6.QtGui import QFont
@@ -46,17 +53,18 @@ class PortalLoginDialog(QDialog):
 
         self.token: str | None = None
         self.setWindowTitle(tr("Вход на портал e-taxes"))
-        self.resize(1100, 780)
+        self.resize(*SMALL)
         root = QVBoxLayout(self)
         root.setContentsMargins(16, 12, 16, 16)
         hint = QLabel(
             tr(
-                "Войдите через ASAN İmza и выберите компанию с VÖEN {tin} — окно закроется само.",
+                "Войдите для компании с VÖEN {tin} — окно закроется само.",
                 tin=company,
             )
             if company
-            else tr("Войдите через ASAN İmza и выберите компанию — окно закроется само.")
+            else tr("Войдите на портал — окно закроется само.")
         )
+        hint.setWordWrap(True)
         hint.setObjectName("secondary")
         hint.setFont(_small())
         # the browser first: the button and the timer below refer to it
@@ -72,12 +80,43 @@ class PortalLoginDialog(QDialog):
         root.addLayout(top)
         self.state = QLabel(waiting_for(None, company))  # what the window waits for now
         self.state.setFont(_small())
+        self.state.setWordWrap(True)
         root.addWidget(self.state)
         root.addWidget(self.view, 1)
-        self.view.load(QUrl(LOGIN_URL))
+        self.method = last_method()
+        self.signing = True  # the portal's sign-in page is open, not the portal behind it
+        self.view.urlChanged.connect(self._went)
+        self.view.load(QUrl(f"{LOGIN_URL}/{self.method}".rstrip("/")))
+        root.addStretch()  # keeps the words at the top while the page is hidden
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._look_for_token)
         self.timer.start(1000)
+
+    def _went(self, url: QUrl) -> None:
+        """The page went elsewhere: from the sign-in into the portal — hidden, the token is
+        there in a moment; a firm to choose first — the portal shown after all."""
+        path = url.path()
+        was = self.signing
+        # SİMA Token may ask on a site of its own: not the portal yet
+        self.signing = path.startswith(LOGIN_PATH) or url.host() != QUrl(BASE_URL).host()
+        if self.signing:
+            self.method = method_of(path) or self.method
+            self.view.show()
+        elif was:
+            self.view.hide()
+            QTimer.singleShot(SHOW_AFTER, self, self.show_portal)
+
+    def show_portal(self) -> None:
+        """No token of the firm yet: the user chooses it on the portal's page, in full."""
+        if self.token is not None or self.signing:
+            return
+        self.view.show()
+        self.resize(*LARGE)
+        screen = self.screen()
+        if screen is not None:
+            frame = self.frameGeometry()
+            frame.moveCenter(screen.availableGeometry().center())
+            self.move(frame.topLeft())
 
     def _look_for_token(self) -> None:
         key = json.dumps(PORTAL_TOKEN_KEY)  # an error page has no storage: no token yet
@@ -95,6 +134,7 @@ class PortalLoginDialog(QDialog):
         if not waiting and found:
             self.timer.stop()
             self.token = found
+            remember_method(self.method)
             self.accept()
 
 
@@ -124,7 +164,63 @@ def waiting_for(token: str | None, company: str = "") -> str:
     return ""
 
 
-LOGIN_URL = f"{BASE_URL}/eportal/login"
+LOGIN_PATH = "/eportal/login"
+LOGIN_URL = f"{BASE_URL}{LOGIN_PATH}"
+METHODS = ("asan", "sima-token", "sima-sign")  # the portal's pages the users sign in by
+SMALL, LARGE = (460, 700), (1100, 780)  # the sign-in alone; the portal to choose a firm on
+SHOW_AFTER = 3000  # ms after the sign-in: the token usually comes sooner
+
+
+def method_of(path: str) -> str:
+    """Which of `METHODS` a page of the sign-in belongs to; '' — none, their list."""
+    found = re.match(rf"{LOGIN_PATH}/([a-z-]+)(?:/|$)", path)
+    return found[1] if found and found[1] in METHODS else ""
+
+
+def last_method() -> str:
+    """How the user signed in last time; '' — not yet: the list."""
+    try:
+        return method_of(f"{LOGIN_PATH}/{_method_file().read_text(encoding='utf-8').strip()}")
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
+def remember_method(method: str) -> None:
+    """Kept beside the window's cookies; one that cannot be written is only asked again."""
+    try:
+        _method_file().parent.mkdir(parents=True, exist_ok=True)
+        _method_file().write_text(method, encoding="utf-8")
+    except OSError:
+        return
+
+
+def _folder() -> Path:
+    """The program's data folder: the window's cookies and its way to sign in."""
+    return Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation))
+
+
+def _method_file() -> Path:
+    return _folder() / "portal-sign-in.txt"
+
+
+# the portal's sign-in page without what is around the form and the two ways not used here
+# (the identity card; the code and passwords), the cursor in the first field. Another page
+# of the portal has none of these classes
+ONLY_THE_FORM = """(() => {
+  const style = document.createElement("style");
+  style.textContent = `.login-page__header, .login-page__footer, .login-page .brand-logo,
+    .login-page-image, .login-page a[href$="/login/pin"],
+    .login-page a[href$="/login/password"] { display: none !important }
+    .login-page__body, .login-form-container { padding-top: 0 !important;
+      margin-top: 0 !important }`;
+  document.documentElement.append(style);
+  let tries = 0;
+  const wait = setInterval(() => {
+    const field = document.querySelector('.login-form-card form input');
+    if (field) field.focus();
+    if (field || ++tries > 50) clearInterval(wait);
+  }, 200);
+})()"""
 
 NO_BROWSER = N_(
     "В этой сборке программы нет встроенного браузера — вход на портал невозможен. "
@@ -159,6 +255,17 @@ def _page_class():
 _PROFILE: list = []
 
 
+def _only_the_form():
+    from PySide6.QtWebEngineCore import QWebEngineScript
+
+    script = QWebEngineScript()
+    script.setName("only-the-form")
+    script.setSourceCode(ONLY_THE_FORM)
+    script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentReady)
+    script.setWorldId(QWebEngineScript.ScriptWorldId.ApplicationWorld)
+    return script
+
+
 def _profile():
     """One browser profile for the program's life, its cookies kept on disk: it must outlive
     every page that uses it, so it belongs to the application, not to a window."""
@@ -167,8 +274,8 @@ def _profile():
 
     if not _PROFILE:
         profile = QWebEngineProfile("modern-gl-etaxes", QApplication.instance())
-        folder = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation)
-        profile.setPersistentStoragePath(f"{folder}/etaxes-browser")
+        profile.setPersistentStoragePath(str(_folder() / "etaxes-browser"))
+        profile.scripts().insert(_only_the_form())
         _PROFILE.append(profile)
     return _PROFILE[0]
 
