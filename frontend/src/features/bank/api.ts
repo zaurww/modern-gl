@@ -74,6 +74,7 @@ export type BankStatements = Answer & {
   waiting: string; // the drafts not posted, said once over the list; "" — none
   lacking: string; // those of them that name an e-qaimə the books lack (D300); "" — none
   came: string; // those whose e-qaimə are in the books by now: to check again; "" — none
+  causes: { cause: string; n: number }[]; // why the drafts of the period wait, how many of each
   opening?: Opening | null; details?: AccountDetails | null;
 };
 /** The drafts checked again: what the e-qaimə loaded since answer is posted (D300). */
@@ -95,6 +96,7 @@ export type StatementLine = {
   // line as when it was loaded; null — nothing to choose
   choice: string | null;
   direction: "in" | "out" | "";
+  cause?: string | null; // why a draft waits (`labels["cause.…"]`); null — not a draft
   account: string; // the other side's accounts by name
   corr: string;
   checked: boolean;

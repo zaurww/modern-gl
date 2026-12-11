@@ -112,12 +112,17 @@ function Account(props: PanelProps) {
   const [next, setNext] = useState<LineAccount | null>(null);
   if (!offered) return null;
   const old = chosen ?? offered.accounts[0]?.id ?? null;
-  const change: MarkedChange | null = old !== null && next && next.account !== old ? { action: "account", value: [old, next.account] } : null;
+  // the marked have no account yet (drafts that ask for one): it is given to them all
+  const change: MarkedChange | null = !next ? null
+    : old === null ? { action: "line-account", value: next.account }
+    : next.account !== old ? { action: "account", value: [old, next.account] } : null;
   return (
     <Panel {...props} hint="" change={change}>
-      <select aria-label={labels.accountNow} title={labels.accountNow} value={old ?? ""} onChange={(e) => setOld(Number(e.target.value))}>
-        {offered.accounts.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
-      </select>
+      {old !== null && (
+        <select aria-label={labels.accountNow} title={labels.accountNow} value={old} onChange={(e) => setOld(Number(e.target.value))}>
+          {offered.accounts.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
+        </select>
+      )}
       <Picker<LineAccount> value={next} shown={label} detail={(a) => a.group} label={labels.newAccount} placeholder={labels.newAccount}
         nothing={labels.noMatches} onPick={setNext} onDone={toApply}
         load={async (q, signal) => (await lineAccounts(company, data.account.key, q, signal)).filter((a) => a.bank === null)} />
@@ -173,6 +178,12 @@ export function MarkedBar({ data, marked }: { data: OneStatement; marked: Marked
         <input type="search" className="search" value={marked.query} placeholder={labels.lineSearch} title={labels.lineSearchHint}
           aria-label={labels.lineSearch} onChange={(e) => marked.search(e.target.value)}
           onKeyDown={(e) => e.key === "Escape" && marked.search("")} />
+        {marked.only && (
+          <span className="hint">
+            {labels.onlyShown} <strong>{labels[`cause.${marked.only}`]} — {marked.shown.length}</strong>{" "}
+            <button type="button" className="add" onClick={marked.showAll}>{labels.showAllLines}</button>
+          </span>
+        )}
         {found && <span className="hint">{found.summary}</span>}
         {found && data.writable && toTick.length > 0 && (
           <button type="button" className="add" onClick={() => ticks.add(toTick)}>

@@ -59,6 +59,12 @@ def test_the_list_says_what_waits_for_e_qaime_and_posts_it_when_they_come(tmp_pa
     assert before["waiting"] == "Не проведено черновиков: 3. Остаток считается без них."
     assert before["lacking"].startswith("Из них 1 называют e-qaimə, которых в программе нет")
     assert said == "Нового нет: e-qaimə для этих строк ещё не загружены."
+    # why they wait, each cause with how many: an advance?, an e-qaimə, nobody's money
+    assert before["causes"] == [
+        {"cause": "eqaime", "n": 1},
+        {"cause": "advance", "n": 1},
+        {"cause": "party", "n": 1},
+    ]
     assert after["lacking"] == before["lacking"] and before["came"] == ""
 
     conn = connect(folder / "Firm.gl")
@@ -69,6 +75,8 @@ def test_the_list_says_what_waits_for_e_qaime_and_posts_it_when_they_come(tmp_pa
     assert before["came"].startswith("E-qaimə для 1 черновиков уже в программе")
     assert said == "Проведено: 1"
     assert (after["came"], after["lacking"]) == ("", "")
+    assert before["causes"][0] == {"cause": "came", "n": 1}
+    assert after["causes"] == [{"cause": "spread", "n": 1}, {"cause": "party", "n": 1}]
     assert after["waiting"] == "Не проведено черновиков: 2. Остаток считается без них."
     # 03.08: 5 000.00 less the 118.00 posted; the 300.00 of the day is still a draft
     day = next(s for s in after["statements"] if s["from"] == "2026-08-03")

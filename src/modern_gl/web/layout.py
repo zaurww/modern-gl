@@ -314,6 +314,8 @@ div.list a{display:block;padding:9px 12px;border-bottom:1px solid var(--hairline
 .note{color:var(--secondary);margin-top:12px}
 .bar .note{margin:0}
 .note strong{color:var(--text)}
+.note.causes{display:flex;flex-wrap:wrap;gap:2px 20px;margin-top:4px}
+.hint strong{color:var(--text);font-weight:600}
 .drop{display:block;border:1.5px dashed var(--header-text);border-radius:10px;padding:56px 24px;
 text-align:center;color:var(--secondary);cursor:pointer}
 .drop:hover,.drop.on{border-color:var(--accent);color:var(--text)}

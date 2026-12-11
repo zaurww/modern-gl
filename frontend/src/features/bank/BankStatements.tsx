@@ -30,6 +30,15 @@ export function BankStatementsTable({ data, reload }: { data: BankStatements; re
     {data.waiting && (
       <p className="note"><span className="tone amber">{data.waiting}</span>{" "}<a className="link" href={all}>{labels.allLines}</a></p>
     )}
+    {data.causes.length > 0 && ( // why they wait: each cause opens its lines, to answer them at once
+      <p className="note causes">
+        {data.causes.map((c) => (
+          <a key={c.cause} className="link" href={companyPath(company, `bank/${account.key}/statement`, { from: data.period.from, to: data.period.to, only: c.cause })}>
+            {labels[`cause.${c.cause}`]} — {c.n}
+          </a>
+        ))}
+      </p>
+    )}
     {[data.came, data.lacking].filter(Boolean).map((text, i) => ( // the button — once, at what came first
       <p key={text} className="note">
         {text}{" "}

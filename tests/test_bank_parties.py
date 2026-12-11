@@ -28,7 +28,15 @@ from modern_gl.application.bank.imported import DRAFT
 from modern_gl.application.bank.operations import BankOperationInput
 from modern_gl.application.bank.party_commands import Rechecked
 from modern_gl.application.bank.statement import place_balance
-from modern_gl.application.bank.waiting import waiting_for_invoices
+from modern_gl.application.bank.waiting import (
+    ADVANCE,
+    CAME,
+    EQAIME,
+    PARTY,
+    SPREAD,
+    draft_causes,
+    waiting_for_invoices,
+)
 from modern_gl.application.ledger.inputs import PostingInput
 from modern_gl.i18n import tr
 from tests.helpers.bank_parties import (
@@ -533,3 +541,27 @@ def test_the_e_qaime_came_and_what_they_answer_is_posted(ledger, firm, file):
     assert [(amount, invoice) for _, amount, invoice in spread[1:]] == [(10000, "")]
     assert place_balance(ledger.conn, cid, place, "2026-08-31") == 488_200
     assert ledger.bank.recheck_waiting(cid) == Rechecked(posted=0, waiting=0)
+
+
+def test_why_each_draft_waits_is_told_by_what_it_is(ledger, firm, file):
+    """The three drafts of the file: 300.00 to Beta names nothing and pays no debt — an
+    advance?; 118.00 names «..07», which the books lack; 500.00 from abroad is nobody's.
+    The purchases come: «..07» is there — to check again. Checked: it is posted (no draft
+    any more), and the 300.00 is laid out over the unpaid «..09» — to look at."""
+    cid = firm["cid"]
+    place = next(iter(firm["places"].values()))
+    ledger.bank.import_bank_files(cid, [file], firm["places"])
+
+    def causes():
+        ops = {op.document_id: ref for ref, op in operations(ledger, cid).items()}
+        found = draft_causes(ledger.conn, cid, place, "2026-08-01", "2026-08-31")
+        return {ops[doc]: cause for doc, cause in found.items()}
+
+    assert causes() == {"1003": ADVANCE, "1004": EQAIME, "1007": PARTY}
+    assert draft_causes(ledger.conn, cid, place, "2026-08-04", "2026-08-31") == {
+        operations(ledger, cid)["1007"].document_id: PARTY
+    }
+    purchases_of_beta(ledger, firm)
+    assert causes() == {"1003": ADVANCE, "1004": CAME, "1007": PARTY}
+    ledger.bank.recheck_waiting(cid)
+    assert causes() == {"1003": SPREAD, "1007": PARTY}

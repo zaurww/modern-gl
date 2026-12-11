@@ -23,6 +23,7 @@ from modern_gl.application.bank.operations import KIND_NAMES, TRANSFER
 from modern_gl.application.bank.places import BankPlace
 from modern_gl.application.bank.statement import StatementLine, statement
 from modern_gl.application.bank.statements import BankStatement
+from modern_gl.application.bank.waiting import draft_causes
 from modern_gl.application.bank.words import (
     answer_text,
     checks_text,
@@ -117,7 +118,7 @@ def statements(
             "lines": sum(s.lines for s in rows),
             "drafts": drafts,
         },
-        **waiting.notes(conn, company_id, place, drafts),
+        **waiting.notes(conn, company_id, place, drafts, (date_from, date_to)),
     }
 
 
@@ -178,6 +179,7 @@ def one_statement(
     own = {t.id: t for t in operation_types(conn, company_id)}
     typed = typed_documents(conn, company_id, [x.document_id for x in read.lines if x.kind])
     kinds = {doc: own[t] for doc, t in typed.items() if t in own}
+    causes = draft_causes(conn, company_id, place, date_from, date_to)
     before = every[at - 1] if at else None
     after = every[at + 1] if at is not None and at + 1 < len(every) else None
     return {
@@ -190,6 +192,7 @@ def one_statement(
             "closing": plain(read.closing),
             "lines": [
                 _line(x, answer.get(x.document_id), names, deposit, kinds.get(x.document_id))
+                | {"cause": causes.get(x.document_id)}  # why a draft waits (D301)
                 for x in read.lines
             ],
         },

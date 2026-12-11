@@ -26,4 +26,14 @@ AZ = {
         "{n} qaralamanın e-qaiməsi artıq proqramdadır — yenidən yoxlayın: sualı olmayanları "
         "proqram özü keçirəcək."
     ),
+    "ждут e-qaimə": "e-qaimə gözləyir",
+    "e-qaimə уже есть": "e-qaimə artıq var",
+    "аванс?": "avans?",
+    "разложено по старым e-qaimə": "köhnə e-qaimələr üzrə bölünüb",
+    "налог без счёта": "hesabsız vergi",
+    "перевод на свой счёт, которого нет": "proqramda olmayan öz hesaba köçürmə",
+    "вопросов нет — провести": "sual yoxdur — keçirin",
+    "Показаны только:": "Yalnız bunlar göstərilir:",
+    "показать все": "hamısını göstər",
+    "контрагента нет в справочнике": "kontragent soraqçada yoxdur",
 }

@@ -8,17 +8,37 @@ from __future__ import annotations
 from typing import Any
 
 from modern_gl.application.bank.places import BankPlace
-from modern_gl.application.bank.waiting import Waiting, waiting_drafts
+from modern_gl.application.bank.waiting import CAUSES, Waiting, draft_causes, waiting_drafts
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
 from modern_gl.web.bank.places import place_of
 from modern_gl.web.sections import Answer, Sent
 
 
-def notes(conn: Connection, company_id: int, place: BankPlace, drafts: int) -> dict[str, Any]:
-    """`waiting` — the drafts of the period shown; `lacking`, `came` — of the account."""
-    asked = waiting_drafts(conn, company_id, place) if drafts else Waiting(0, 0)
+def cause_labels() -> dict[str, str]:
+    """Why a draft waits, in words: over the list with how many, over the lines shown."""
     return {
+        "cause.eqaime": tr("ждут e-qaimə"),
+        "cause.came": tr("e-qaimə уже есть"),
+        "cause.advance": tr("аванс?"),
+        "cause.spread": tr("разложено по старым e-qaimə"),
+        "cause.party": tr("контрагента нет в справочнике"),
+        "cause.tax": tr("налог без счёта"),
+        "cause.account": tr("счёт не выбран"),
+        "cause.own": tr("перевод на свой счёт, которого нет"),
+        "cause.ready": tr("вопросов нет — провести"),
+    }
+
+
+def notes(
+    conn: Connection, company_id: int, place: BankPlace, drafts: int, period: tuple[str, str]
+) -> dict[str, Any]:
+    """`waiting` — the drafts of the period shown, `causes` — why they wait, how many of
+    each (the page links each to its lines); `lacking`, `came` — of the account."""
+    asked = waiting_drafts(conn, company_id, place) if drafts else Waiting(0, 0)
+    found = list(draft_causes(conn, company_id, place, *period).values()) if drafts else []
+    return {
+        "causes": [{"cause": c, "n": found.count(c)} for c in CAUSES if c in found],
         # one cause said once (2026-12-11): the drafts do not move the balance
         "waiting": tr("Не проведено черновиков: {n}. Остаток считается без них.", n=drafts)
         if drafts

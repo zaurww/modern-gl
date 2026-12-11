@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from modern_gl.i18n import tr
+from modern_gl.web.bank.waiting import cause_labels
 
 
 def labels() -> dict[str, str]:
@@ -21,6 +22,9 @@ def labels() -> dict[str, str]:
         "drafts": tr("Черновик"),
         "allLines": tr("Все строки за период"),
         "recheck": tr("Проверить заново"),
+        "onlyShown": tr("Показаны только:"),
+        "showAllLines": tr("показать все"),
+        **cause_labels(),
         "counterparty": tr("Контрагент"),
         "purpose": tr("Назначение"),
         "fromFile": tr("Выписка из файла"),

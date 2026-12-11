@@ -19,6 +19,8 @@ export type Marked = {
   query: string;
   search: (text: string) => void;
   found: Found | null; // null — not searching
+  only: string | null; // the one cause of waiting shown (`?only=`); null — every line
+  showAll: () => void;
   numbers: number[]; // the documents of the ticked operations
   removals: number[]; // the ticked deleted lines
   said: Said | null;
@@ -37,6 +39,8 @@ export function useMarked(data: OneStatement, reload: () => void): Marked {
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<Found | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
+  // the list of statements sent here for one cause: only the drafts that wait for it
+  const [only, setOnly] = useState(() => new URLSearchParams(location.search).get("only"));
   useEffect(() => {
     if (!query.trim()) return setFound(null);
     const request = new AbortController();
@@ -50,7 +54,7 @@ export function useMarked(data: OneStatement, reload: () => void): Marked {
   }, [query, s.lines]); // the statement read again: found again
   const isFound = (x: StatementLine) =>
     found === null || (x.removal !== null ? found.removals.includes(x.removal) : found.numbers.includes(x.number ?? 0));
-  const shown = s.lines.filter(isFound);
+  const shown = s.lines.filter((x) => isFound(x) && (only === null || x.cause === only));
   const ticks = useTicks(data.writable ? shown.map(lineKey).filter((k) => k !== null) : []);
   const ids = (letter: string) => ticks.keys.filter((k) => k.startsWith(letter)).map((k) => Number(k.slice(1)));
   const numbers = ids("n"), removals = ids("r");
@@ -63,6 +67,7 @@ export function useMarked(data: OneStatement, reload: () => void): Marked {
   const failed = (e: unknown) => setSaid({ text: e instanceof Problem ? e.message : String(e), bad: true });
   return {
     ticks, shown, query, search: setQuery, found, numbers, removals, said,
+    only, showAll: () => setOnly(null),
     change: (change) => changeMarked(company, key, numbers, change).then(done),
     run: (action) => {
       if (action === "not-this" && (numbers.length || removals.length)) {
