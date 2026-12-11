@@ -71,10 +71,14 @@ def page(
 ) -> dict[str, Any]:
     """The page before loading: what was loaded before, the period to load — the one the
     account's page showed (`asked`: its address), up to today; none — from the day after
-    the last one loaded up to today; nothing loaded yet — this month."""
+    the last one loaded up to today; nothing loaded yet — this month. `start`: the period
+    came with «Загрузить с портала» of the account's page and is new — the page reads the
+    portal at once, the button is not pressed twice; a period loaded already waits for the
+    person (D115)."""
     place = deposit_place(conn, company_id, key)
     loads = portal_loads(conn, company_id, place)
-    first, last = _asked_period(asked or {}, today) or _next_period(loads, today)
+    passed = _asked_period(asked or {}, today)
+    first, last = passed or _next_period(loads, today)
     text, again = loaded_text(loads, first, last)
     return {
         "account": {"key": key, "title": place.name},
@@ -82,6 +86,7 @@ def page(
         "presets": presets([(k, c, (a, min(b, today))) for k, c, (a, b) in portal_presets(today)]),
         "loaded": text,
         "again": again,
+        "start": passed is not None and not again,
         "changes": changed_since(conn, company_id, place),
     }
 

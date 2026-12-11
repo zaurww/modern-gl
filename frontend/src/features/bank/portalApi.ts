@@ -11,6 +11,7 @@ export type PortalPage = Answer & {
   period: Period;
   loaded: string;
   again: boolean; // the period is loaded already
+  start: boolean; // the account's page asked for this period: read the portal at once
   changes: string[]; // changed since a reconciliation (D118)
 };
 

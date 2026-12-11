@@ -103,6 +103,15 @@ export function BankPortal({ data }: { data: PortalPage }) {
     );
   };
 
+  /** «Загрузить с портала» was pressed on the account's page, for this period: the portal
+   * is read at once — the same button is not pressed twice (once: `started`). */
+  const started = useRef(false);
+  useEffect(() => {
+    if (!data.start || started.current) return;
+    started.current = true;
+    void ask(false);
+  }, []);
+
   /** «Да» — the portal's firm is this company: remember its VÖEN, then read the portal. */
   const bind = async (tin: string) => {
     setBusy(labels.portalWaits);

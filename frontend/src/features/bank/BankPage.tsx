@@ -75,7 +75,7 @@ export function BankPage({ company, rest }: { company: string; rest: string[] })
   }
   if (what === "portal") {
     return (
-      <Report<PortalPage> company={company} page={`bank/${key}/portal`} current="bank" bar="none"
+      <Report<PortalPage> company={company} page={`bank/${key}/portal`} current="bank" bar="none" narrow
         title={(d) => d.labels.fromPortal} subtitle={(d) => d.account.title}>
         {(d) => <BankPortal data={d} />}
       </Report>
