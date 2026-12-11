@@ -1,0 +1,75 @@
+"""«Проверить заново» over an account's statements (D300): the bank was loaded before the
+e-qaimə. The firm and the file are `test_bank_parties`': three drafts, one of them — 118.00
+to Beta — names «MT260800000007», which the books lack. The purchases come: that one is
+posted by the program, two stay drafts (an advance to answer, a sender without a VÖEN)."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from modern_gl.application.bank.files import read_bank_file
+from modern_gl.application.ledger import Ledger
+from modern_gl.application.workspace import Workspace
+from modern_gl.assistant.companies import Companies
+from modern_gl.i18n import set_language
+from modern_gl.infrastructure.db import connect
+from modern_gl.web.site import Site
+from tests.helpers.bank_parties import LINES, firm_of, purchases_of_beta
+from tests.helpers.kapital import AZN_IBAN, kapital_file
+from tests.helpers.web import get
+
+AUGUST = "from=2026-08-01&to=2026-08-31"
+
+
+@pytest.fixture(autouse=True)
+def russian():
+    set_language("ru")
+    yield
+    set_language("az")
+
+
+def page_and_recheck(folder, key):
+    companies = Companies(Workspace(folder))
+    try:
+        site = Site(companies, writable=True)
+        before = get(site, f"/api/c/Firm/bank/{key}?{AUGUST}")
+        reply = site.save(f"/api/c/Firm/bank/{key}/recheck", b"{}")
+        assert reply.status == 200, reply.body
+        after = get(site, f"/api/c/Firm/bank/{key}?{AUGUST}")
+        return before, json.loads(reply.body)["message"], after
+    finally:
+        companies.close()
+
+
+def test_the_list_says_what_waits_for_e_qaime_and_posts_it_when_they_come(tmp_path):
+    folder = tmp_path / "data"
+    folder.mkdir()
+    conn = connect(folder / "Firm.gl")
+    ledger = Ledger(conn)
+    firm = firm_of(ledger, "Firm")
+    place = next(iter(firm["places"].values()))
+    key = f"{place.account_id}-{place.value_id}"
+    file = read_bank_file(kapital_file(tmp_path / "azn.xlsx", AZN_IBAN, "AZN", "5000", LINES))
+    ledger.bank.import_bank_files(firm["cid"], [file], firm["places"])
+    conn.close()
+
+    before, said, after = page_and_recheck(folder, key)
+    assert before["waiting"] == "Не проведено черновиков: 3. Остаток считается без них."
+    assert before["lacking"].startswith("Из них 1 называют e-qaimə, которых в программе нет")
+    assert said == "Нового нет: e-qaimə для этих строк ещё не загружены."
+    assert after["lacking"] == before["lacking"] and before["came"] == ""
+
+    conn = connect(folder / "Firm.gl")
+    purchases_of_beta(Ledger(conn), firm)
+    conn.close()
+    before, said, after = page_and_recheck(folder, key)
+    assert before["lacking"] == ""  # the number is in the books now: nothing to load
+    assert before["came"].startswith("E-qaimə для 1 черновиков уже в программе")
+    assert said == "Проведено: 1"
+    assert (after["came"], after["lacking"]) == ("", "")
+    assert after["waiting"] == "Не проведено черновиков: 2. Остаток считается без них."
+    # 03.08: 5 000.00 less the 118.00 posted; the 300.00 of the day is still a draft
+    day = next(s for s in after["statements"] if s["from"] == "2026-08-03")
+    assert (day["closing"], day["lines"], day["drafts"]) == ("4882.00", 1, 1)

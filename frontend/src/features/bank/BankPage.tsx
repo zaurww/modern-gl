@@ -123,7 +123,7 @@ export function BankPage({ company, rest }: { company: string; rest: string[] })
         <>
           {d.opening && <OpeningOffer company={company} account={d.account.key} offer={d.opening} reload={reload} />}
           {detailing && d.details && <AccountDetailsCard data={d} details={d.details} onCancel={() => setDetailing(false)} />}
-          <BankStatementsTable data={d} />
+          <BankStatementsTable data={d} reload={reload} />
         </>
       )}
     </Report>

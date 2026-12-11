@@ -23,49 +23,29 @@ from __future__ import annotations
 import pytest
 
 from modern_gl.application.bank import load_bank_operation
-from modern_gl.application.bank.file_import import iban_places
 from modern_gl.application.bank.files import read_bank_file
 from modern_gl.application.bank.imported import DRAFT
 from modern_gl.application.bank.operations import BankOperationInput
-from modern_gl.application.eqaime.counterparties import NewCounterparty, add_counterparties
+from modern_gl.application.bank.party_commands import Rechecked
+from modern_gl.application.bank.statement import place_balance
+from modern_gl.application.bank.waiting import waiting_for_invoices
 from modern_gl.application.ledger.inputs import PostingInput
-from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.i18n import tr
-from tests.helpers.kapital import AZN_IBAN, OWN_TIN, VIAL, kapital_file
-
-BETA_TIN = "2200000002"
-BETA = f"AZ44AIIB00000000000000000002 / BETA MMC / {BETA_TIN}"
-ABROAD = f"BY35PJCB30120763801000000978 / {VIAL}"
-LINES = [
-    ("2026-08-03", "1003 / 502", BETA, "-300", "-300", "muqavileye esasen avans"),
-    ("2026-08-03", "1004 / 503", BETA, "-118", "-118", "MT260800000007 e-qaimeye esasen"),
-    ("2026-08-05", "1007 / 506", ABROAD, "500", "500", "PAYMENT FOR ETIKET CONTRACT 2407"),
-]
-LATER = [
-    ("2026-08-05", "1101 / 601", BETA, "-50", "-50", "muqavileye esasen"),
-    ("2026-08-05", "1102 / 602", ABROAD, "200", "200", "PAYMENT FOR ETIKET CONTRACT 2407"),
-]
+from tests.helpers.bank_parties import (
+    BETA_OFFICIAL,
+    BETA_TIN,
+    LATER,
+    LINES,
+    firm_of,
+    from_the_portal,
+    purchases_of_beta,
+)
+from tests.helpers.kapital import AZN_IBAN, VIAL, kapital_file
 
 
 @pytest.fixture
 def firm(ledger):
     return firm_of(ledger)
-
-
-def firm_of(ledger, name="ООО Стороны выписки"):
-    cid = ledger.create_company(name)
-    ledger.set_company_tax_id(cid, OWN_TIN)
-    apply_chart_template(ledger, cid, "1c77", "ru")
-    acc = {c: ledger.account_id(cid, c) for c in ("26", "51", "60.1", "62.1", "80")}
-    bank = ledger.bank.add_bank_account(cid, "Kapital AZN", acc["51"], "current", iban=AZN_IBAN)
-    kind = ledger.subconto_kind_id(cid, "counterparty")
-    owner = ledger.add_subconto_value(cid, kind, "Учредитель")
-    cost = ledger.add_subconto_value(cid, ledger.subconto_kind_id(cid, "cost_item"), "Аренда")
-    ledger.post_new(
-        cid, "2026-08-01", [PostingInput(acc["51"], acc["80"], "5000", [bank], [owner])]
-    )
-    places = iban_places(ledger.conn, cid)
-    return {"cid": cid, "acc": acc, "kind": kind, "cost": cost, "places": places}
 
 
 @pytest.fixture
@@ -93,16 +73,6 @@ def counterparties(ledger, firm) -> int:
     ).fetchone()[0]
 
 
-BETA_OFFICIAL = '"BETA TREYD" MƏHDUD MƏSULİYYƏTLİ CƏMİYYƏTİ'
-
-
-def from_the_portal(ledger, cid, tin: str, official: str, name: str) -> int:
-    """The counterparty as the e-qaimə import adds it — or takes it, the bank's file
-    having added it first."""
-    party = NewCounterparty(tin, official, name)
-    return add_counterparties(ledger, cid, [party])[party.key]
-
-
 def directory_row(ledger, value_id):
     return tuple(
         ledger.conn.execute(
@@ -110,26 +80,6 @@ def directory_row(ledger, value_id):
             (value_id,),
         ).fetchone()
     )
-
-
-def purchases_of_beta(ledger, firm) -> int:
-    """Beta as the e-qaimə import brings it — the portal's name, the VÖEN — and its two
-    purchases of 02.08: 118.00 and 200.00."""
-    cid, acc = firm["cid"], firm["acc"]
-    beta = from_the_portal(ledger, cid, BETA_TIN, BETA_OFFICIAL, "BETA TREYD MMC")
-    ledger.post_new(
-        cid,
-        "2026-08-02",
-        [
-            PostingInput(
-                acc["26"], acc["60.1"], "118", [firm["cost"]], [beta], invoice="MT260800000007"
-            ),
-            PostingInput(
-                acc["26"], acc["60.1"], "200", [firm["cost"]], [beta], invoice="MT260800000009"
-            ),
-        ],
-    )
-    return beta
 
 
 def test_the_file_adds_a_sender_with_voen_under_the_banks_name(ledger, firm, file):
@@ -550,3 +500,36 @@ def test_a_payment_in_full_is_spread_as_before(ledger, firm, tmp_path):
         ("60.1", 59028, FIRST),
         ("60.1", 39538, SECOND),
     ]
+
+
+def test_the_e_qaime_came_and_what_they_answer_is_posted(ledger, firm, file):
+    """D300. The bank was loaded first: «..07» is named and the books lack it — one draft
+    waits for an e-qaimə. The purchases come (118.00 of ..07, 200.00 of ..09); checked again:
+      −118.00 «..07»: unpaid 118.00, not exceeded — nothing to ask, posted (nobody saw it)
+      −300.00, no number: still a question — a draft, spread over what is unpaid NOW:
+               ..07 is paid by the line above, so 200.00 [..09] and 100.00 past the debt
+    The books: 5 000.00 − 118.00 = 4 882.00. Again — nothing left to do."""
+    cid = firm["cid"]
+    place = next(iter(firm["places"].values()))
+    ledger.bank.import_bank_files(cid, [file], firm["places"])
+    assert waiting_for_invoices(ledger.conn, cid, place) == 1
+    assert ledger.bank.recheck_waiting(cid) == Rechecked(posted=0, waiting=1)  # nothing came
+    purchases_of_beta(ledger, firm)
+    assert waiting_for_invoices(ledger.conn, cid, place) == 0
+
+    assert ledger.bank.recheck_waiting(cid) == Rechecked(posted=1, waiting=0)
+    ops = operations(ledger, cid)
+    assert (ops["1004"].status, lines(ledger, ops["1004"])) == (
+        "posted",
+        [("60.1", 11800, "MT260800000007")],
+    )
+    checked = ledger.conn.execute(
+        "SELECT is_checked FROM bank_operations WHERE id = ?", (ops["1004"].id,)
+    ).fetchone()[0]
+    assert checked == 0  # the program posted it: the statement marks it to be looked at
+    assert ops["1003"].status == "draft"
+    spread = lines(ledger, ops["1003"])
+    assert spread[0] == ("60.1", 20000, "MT260800000009")
+    assert [(amount, invoice) for _, amount, invoice in spread[1:]] == [(10000, "")]
+    assert place_balance(ledger.conn, cid, place, "2026-08-31") == 488_200
+    assert ledger.bank.recheck_waiting(cid) == Rechecked(posted=0, waiting=0)

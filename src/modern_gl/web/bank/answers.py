@@ -51,6 +51,7 @@ from modern_gl.web.bank import (
     reconciled,
     split,
     types,
+    waiting,
 )
 from modern_gl.web.bank.places import key_of, place_of
 from modern_gl.web.bank.review import statement_kinds
@@ -116,10 +117,7 @@ def statements(
             "lines": sum(s.lines for s in rows),
             "drafts": drafts,
         },
-        # one cause said once, over the list (2026-12-11): the drafts do not move the balance
-        "waiting": tr("Не проведено черновиков: {n}. Остаток считается без них.", n=drafts)
-        if drafts
-        else "",
+        **waiting.notes(conn, company_id, place, drafts),
     }
 
 

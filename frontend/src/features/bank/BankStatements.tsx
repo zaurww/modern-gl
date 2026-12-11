@@ -2,13 +2,23 @@
  * at its start and end, money in and out, how it agrees with the bank. A row opens it. */
 import { amount } from "../../shared/lib/amount.ts";
 import { companyPath } from "../../shared/lib/address.ts";
-import type { BankStatement, BankStatements } from "./api.ts";
+import { useState } from "react";
+import { Problem } from "../../shared/api/http.ts";
+import { recheckWaiting, type BankStatement, type BankStatements } from "./api.ts";
 import { day } from "../../shared/lib/day.ts";
 
 export const period = (s: { from: string; to: string }) => (s.from === s.to ? day(s.from) : `${day(s.from)} — ${day(s.to)}`);
 
-export function BankStatementsTable({ data }: { data: BankStatements }) {
+export function BankStatementsTable({ data, reload }: { data: BankStatements; reload: () => void }) {
   const { labels, company, account } = data;
+  const [said, setSaid] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const recheck = () => {
+    setBusy(true);
+    recheckWaiting(company, account.key)
+      .then((done) => (setSaid({ text: done.message }), reload()), (e) => setSaid({ text: e instanceof Problem ? e.message : String(e), bad: true }))
+      .finally(() => setBusy(false));
+  };
   if (!data.statements.length) { // an empty place says what to do
     return <p className="empty">{account.deposit ? labels.emptyDeposit : account.cash ? labels.emptyCash : labels.emptyBank}</p>;
   }
@@ -20,6 +30,13 @@ export function BankStatementsTable({ data }: { data: BankStatements }) {
     {data.waiting && (
       <p className="note"><span className="tone amber">{data.waiting}</span>{" "}<a className="link" href={all}>{labels.allLines}</a></p>
     )}
+    {[data.came, data.lacking].filter(Boolean).map((text, i) => ( // the button — once, at what came first
+      <p key={text} className="note">
+        {text}{" "}
+        {data.writable && i === 0 && <button type="button" className="add" disabled={busy} onClick={recheck}>{labels.recheck}</button>}
+      </p>
+    ))}
+    {said && <p className={said.bad ? "note tone red said" : "note said"} role={said.bad ? "alert" : "status"}>{said.text}</p>}
     <div className="wrap">
       <table className="full list">
         <thead>

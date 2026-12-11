@@ -72,8 +72,12 @@ export type AccountDetails = { name: string; iban: string | null; card: boolean;
 export type BankStatements = Answer & {
   account: Place; statements: BankStatement[]; total: { in: string; out: string; lines: number; drafts: number };
   waiting: string; // the drafts not posted, said once over the list; "" — none
+  lacking: string; // those of them that name an e-qaimə the books lack (D300); "" — none
+  came: string; // those whose e-qaimə are in the books by now: to check again; "" — none
   opening?: Opening | null; details?: AccountDetails | null;
 };
+/** The drafts checked again: what the e-qaimə loaded since answer is posted (D300). */
+export const recheckWaiting = (company: string, key: string) => post<{ message: string }>(company, `bank/${key}/recheck`, {});
 export const setDetails = (company: string, key: string, body: AccountDetails) =>
   post<{ done: true }>(company, `bank/${key}/details`, body);
 

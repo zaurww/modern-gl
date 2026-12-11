@@ -25,9 +25,11 @@ from modern_gl.application.bank.operations import (
 )
 from modern_gl.application.bank.parties import statement_party
 from modern_gl.application.bank.party_groups import settlement_account
+from modern_gl.application.bank.waiting import waiting_for_invoices
 from modern_gl.application.invoices import PartyNumbers
 from modern_gl.application.invoices.counterparties import short_name
 from modern_gl.domain.accounts import ADVANCE_PAID, ADVANCE_RECEIVED
+from modern_gl.domain.errors import LedgerError
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import transaction
 
@@ -63,6 +65,12 @@ class WaitingPayment:
         return tuple((number, None) for number in invoices_in(self.op.memo))
 
 
+@dataclass(frozen=True)
+class Rechecked:
+    posted: int  # the drafts the books now answer: posted
+    waiting: int  # the drafts that still name an e-qaimə the books lack
+
+
 class BankPartyCommands(BankImportCommands):
     # the counterparties' numbers, read once while a statement is loaded (`_import_files`)
     _known_numbers: PartyNumbers | None = None
@@ -74,6 +82,47 @@ class BankPartyCommands(BankImportCommands):
         How many got a counterparty."""
         with transaction(self.conn):
             return self._adopt_parties(company_id)
+
+    def recheck_waiting(self, company_id: int) -> Rechecked:
+        """The e-qaimə came after the bank (D300): the drafts are spread again, and one
+        that has nothing to ask any more — every number it names is unpaid and not
+        exceeded — is posted, as the import would have posted it: nobody saw it, the
+        statement marks it. Then the rest are spread over what is still unpaid."""
+        before = self._draft_notes(company_id)
+        with transaction(self.conn):
+            self._adopt_parties(company_id)
+        now = self._draft_notes(company_id)
+        answered = [i for i, note in before.items() if note and now.get(i) == ""]
+        posted = 0
+        for op in load_bank_operations(self.conn, company_id, answered).values():
+            data = BankOperationInput(
+                **{f.name: getattr(op, f.name) for f in fields(BankOperationInput)}
+            )
+            try:
+                with transaction(self.conn):
+                    self.save_bank_operation(company_id, data, op.id, post=True)
+            except LedgerError as e:  # a closed period, no rate: it stays, and says why
+                self._set_note(company_id, op.id, str(e))
+                continue
+            posted += 1
+        if posted:
+            with transaction(self.conn):
+                self._adopt_parties(company_id)
+        return Rechecked(posted, waiting_for_invoices(self.conn, company_id))
+
+    def _draft_notes(self, company_id: int) -> dict[int, str]:
+        """The import's note of every draft payment a file brought, oldest first."""
+        return {
+            r["id"]: r["note"] or ""
+            for r in self.conn.execute(
+                "SELECT o.id, o.note FROM bank_operations o "
+                "JOIN documents d ON d.company_id = o.company_id AND d.id = o.document_id "
+                "WHERE o.company_id = ? AND d.status = 'draft' AND o.kind IN (?, ?) "
+                "AND (o.party_tin <> '' OR o.party_name <> '') "
+                "ORDER BY d.doc_date, d.number",
+                (company_id, SUPPLIER, CUSTOMER),
+            )
+        }
 
     def _adopt_parties(self, company_id: int) -> int:
         notes = {

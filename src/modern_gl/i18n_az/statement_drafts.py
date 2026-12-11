@@ -13,4 +13,17 @@ AZ = {
     "№{n} — в нескольких частях: счёт части — в «Разделить»": (
         "№{n} — bir neçə hissədədir: hissənin hesabı «Böl»də seçilir"
     ),
+    "Из них {n} называют e-qaimə, которых в программе нет: загрузите e-qaimə (Alış, Satış) и проверьте заново — программа проведёт их сама.": (
+        "Onlardan {n}-i proqramda olmayan e-qaimələri göstərir: e-qaimələri (Alış, Satış) "
+        "yükləyin və yenidən yoxlayın — proqram onları özü keçirəcək."
+    ),
+    "Проверить заново": "Yenidən yoxla",
+    "Нового нет: e-qaimə для этих строк ещё не загружены.": (
+        "Yenilik yoxdur: bu sətirlərin e-qaimələri hələ yüklənməyib."
+    ),
+    "ещё ждут e-qaimə: {n}": "hələ e-qaimə gözləyir: {n}",
+    "E-qaimə для {n} черновиков уже в программе — проверьте заново: что без вопросов, программа проведёт сама.": (
+        "{n} qaralamanın e-qaiməsi artıq proqramdadır — yenidən yoxlayın: sualı olmayanları "
+        "proqram özü keçirəcək."
+    ),
 }

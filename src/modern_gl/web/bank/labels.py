@@ -20,6 +20,7 @@ def labels() -> dict[str, str]:
         "lines": tr("Строк"),
         "drafts": tr("Черновик"),
         "allLines": tr("Все строки за период"),
+        "recheck": tr("Проверить заново"),
         "counterparty": tr("Контрагент"),
         "purpose": tr("Назначение"),
         "fromFile": tr("Выписка из файла"),

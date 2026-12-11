@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from functools import partial
 
-from modern_gl.web.bank import bindings
+from modern_gl.web.bank import bindings, waiting
 from modern_gl.web.bank.answers import (
     account_add,
     accounts_page,
@@ -85,6 +85,7 @@ register(
             Write("bank/{key}/split", line_split),
             Write("bank/{key}/change", line_change),
             Write("bank/{key}/marked", marked_change),
+            Write("bank/{key}/recheck", waiting.recheck),
             Write("bank/{key}/removed", removed_change),
             Write("bank/{key}/undo", removal_undo),
             Write("bank/{key}/opening", opening_take),
