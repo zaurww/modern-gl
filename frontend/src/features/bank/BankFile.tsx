@@ -1,7 +1,8 @@
 /** «Выписка из файла» (D146, D269): the bank's files chosen or dropped, each going to an
- * account (known by its IBAN, or chosen once); what each line becomes, before anything is
- * written — the lines to check first, with why; a tick leaves a line out — shown at once,
- * the balances follow. «Провести» writes the lines ticked — the one button; drafts only —
+ * account (known by its IBAN, or chosen once); what the lines become, before anything is
+ * written — looked through by counterparty (`Review`, D293): the few to check first, with
+ * why, one decision for all of a counterparty's lines; «по строкам» — every line, to leave
+ * one out or split it. «Провести» writes the lines taken — the one button; drafts only —
  * in «⋯»; then each line links to its document and «Готово» opens the account loaded.
  * The server decides everything: the page asks again whenever a choice changes. */
 import { useEffect, useRef, useState, type DragEvent } from "react";
@@ -11,11 +12,13 @@ import { companyPath } from "../../shared/lib/address.ts";
 import { More } from "../../shared/ui/More.tsx";
 import { HeaderAction } from "../../shared/ui/Shell.tsx";
 import { Rows } from "./ImportRows.tsx";
-import { tickedRows } from "./tickedRows.ts";
 import { NewAccountCard } from "./NewAccount.tsx";
+import { NewKind } from "./NewKind.tsx";
+import { Review } from "./Review.tsx";
+import { undecided, withKind, withLeft, type Decisions } from "./reviewModel.ts";
 import { loadRates } from "./settingsApi.ts";
 import { sentParts } from "./splitApi.ts";
-import { checkFiles, loadFiles, type FileRow, type FilesAnswer, type FilesRequest, type NewAccount, type SentFile } from "./api.ts";
+import { checkFiles, lineAccounts, loadFiles, type FileRow, type FilesAnswer, type FilesRequest, type NewAccount, type SentFile } from "./api.ts";
 
 /** The new account a line lacks, as its IBAN says: a currency named — a currency account. */
 function startOf(row: FileRow, byIban: Record<string, string>): Partial<NewAccount> {
@@ -32,7 +35,14 @@ async function sent(file: File): Promise<SentFile> {
 }
 
 const placesOf = (seen: FilesAnswer) => Object.fromEntries(seen.files.map((f) => [f.iban, f.chosen ?? ""]));
-const takenOf = (seen: FilesAnswer) => seen.rows.filter((r) => r.ticked).map((r) => r.reference);
+/** The lines to load: every one that can be, but those left out. */
+const takenOf = (seen: FilesAnswer, d: Decisions) =>
+  seen.rows.filter((r) => r.ticked !== null && !d.left.has(r.reference)).map((r) => r.reference);
+/** What a request says of the files as the person left them: the accounts, the lines taken,
+ * what was said by counterparty (D293). */
+const saidOf = (seen: FilesAnswer, d: Decisions) => ({
+  places: placesOf(seen), take: takenOf(seen, d), kinds: d.kinds, accounts: d.accounts, confirmed: [...d.confirmed],
+});
 
 export function BankFile({ data }: { data: Answer }) {
   const { labels, company } = data;
@@ -42,6 +52,9 @@ export function BankFile({ data }: { data: Answer }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [making, setMaking] = useState<FileRow | null>(null); // the line whose own account is made
+  const [decisions, setDecisions] = useState<Decisions>(undecided);
+  const [byLine, setByLine] = useState(false); // every line, not the counterparties
+  const [adding, setAdding] = useState<{ key: string; nature: { kind: string; label: string } } | null>(null);
   const quiet = useRef(false); // the next check is a tick's: the page does not wait for it
   const checking = useRef<AbortController | null>(null);
 
@@ -71,18 +84,22 @@ export function BankFile({ data }: { data: Answer }) {
     if (!list?.length) return;
     setBusy(true);
     setSeen(null);
-    setRequest({ files: await Promise.all([...list].map(sent)), account });
+    setDecisions(undecided);
+    // the page looks through the load by counterparty from the start: nothing answered yet
+    setRequest({ files: await Promise.all([...list].map(sent)), account, confirmed: [] });
   };
   const change = (next: Partial<FilesRequest>) =>
-    request && seen && setRequest({ ...request, places: placesOf(seen), take: takenOf(seen), ...next });
-  /** A tick shown at once; the balances it changes are asked quietly. */
-  const tick = (on: boolean, reference?: string) => {
+    request && seen && setRequest({ ...request, ...saidOf(seen, decisions), ...next });
+  /** A decision — a kind, an account, «all right», a line left out — shown at once; what it
+   * changes (the account, the balances) the server says a moment later, quietly. */
+  const decide = (next: Decisions) => {
     if (!request || !seen) return;
-    const next = tickedRows(seen, on, reference);
+    setDecisions(next);
     quiet.current = true;
-    setSeen(next);
-    setRequest({ ...request, places: placesOf(next), take: takenOf(next) });
+    setRequest({ ...request, ...saidOf(seen, next) });
   };
+  const accounts = (q: string, signal: AbortSignal) =>
+    seen?.listKey ? lineAccounts(company, seen.listKey, q, signal) : Promise.resolve([]);
   /** The Central Bank's rates of the days the files lack, then the files checked again. */
   const rates = async (days: string[]) => {
     setBusy(true);
@@ -100,7 +117,7 @@ export function BankFile({ data }: { data: Answer }) {
     checking.current?.abort(); // a tick's check on its way: its answer is late
     setBusy(true);
     try {
-      setSeen(await loadFiles(company, { ...request, places: placesOf(seen), take: takenOf(seen), post }));
+      setSeen(await loadFiles(company, { ...request, ...saidOf(seen, decisions), post }));
       setProblem("");
     } catch (e) {
       setProblem(e instanceof Problem ? e.message : String(e));
@@ -110,6 +127,9 @@ export function BankFile({ data }: { data: Answer }) {
 
   if (!request) return <Drop labels={labels} busy={busy} onFiles={(list) => void choose(list)} />;
   const written = Boolean(seen?.written);
+  const reviewed = !written && Boolean(seen?.groups?.length); // new lines: by counterparty first
+  const tickable = (seen?.rows ?? []).filter((r) => r.ticked !== null).map((r) => r.reference);
+  const taken = seen ? takenOf(seen, decisions).length : 0;
   return (
     <>
       <div className="bar">
@@ -126,8 +146,8 @@ export function BankFile({ data }: { data: Answer }) {
         ) : (
           <>
             {seen?.canWrite && !busy && <More label={labels.more} items={[{ label: labels.draftsOnly, run: () => void write(false) }]} />}
-            <button type="button" className="primary" disabled={busy || !seen?.canWrite} onClick={() => void write(true)}>
-              {labels.post}
+            <button type="button" className="primary" disabled={busy || !seen?.canWrite || (reviewed && !taken)} onClick={() => void write(true)}>
+              {reviewed ? labels.postCount.replace("{n}", String(taken)) : labels.post}
             </button>
           </>
         )}
@@ -149,9 +169,34 @@ export function BankFile({ data }: { data: Answer }) {
               onCancel={() => setMaking(null)}
               onMade={() => { setMaking(null); change({}); }} />
           )}
-          {seen.rows.length > 0 && (
-            <Rows rows={seen.rows} labels={labels} company={company} disabled={busy}
-              onTick={(reference, on) => tick(on, reference)} onTickAll={(on) => tick(on)}
+          {reviewed && (
+            <div className="bar">
+              <div className="segments" role="group">
+                <button type="button" aria-pressed={!byLine} onClick={() => setByLine(false)}>{labels.byParty}</button>
+                <button type="button" aria-pressed={byLine} onClick={() => setByLine(true)}>{labels.byLine}</button>
+              </div>
+            </div>
+          )}
+          {adding && (
+            <NewKind company={company} nature={adding.nature} labels={labels} load={accounts} onCancel={() => setAdding(null)}
+              onAdded={(kind) => {
+                setAdding(null);
+                decide(withKind(decisions, seen.groups ?? [], [adding.key], kind));
+              }} />
+          )}
+          {reviewed && !byLine && (
+            <Review seen={seen} labels={labels} decisions={decisions} decide={decide} loadAccounts={accounts} disabled={busy}
+              onNewKind={(key, kind) => {
+                const way = seen.groups?.find((g) => g.key === key)?.direction ?? "out";
+                const nature = seen.kinds?.[way].find((k) => k.kind === kind);
+                if (nature) setAdding({ key, nature });
+              }} />
+          )}
+          {seen.rows.length > 0 && (byLine || !reviewed) && (
+            <Rows rows={written ? seen.rows : seen.rows.map((r) => (r.ticked === null ? r : { ...r, ticked: !decisions.left.has(r.reference) }))}
+              labels={labels} company={company} disabled={busy}
+              onTick={(reference, on) => decide(withLeft(decisions, [reference], !on))}
+              onTickAll={(on) => decide(withLeft(decisions, tickable, !on))}
               onOwnAccount={seen.newAccount ? setMaking : undefined}
               onSplit={(reference, parts) => {
                 const splits = { ...request.splits };

@@ -15,6 +15,7 @@ export type ReviewGroup = {
   in: string;
   out: string;
   kind: string | null; // a nature, or «#12» — the company's own kind (D282); null — several
+  fixed?: boolean; // a transfer, a conversion: the accounts say what it is — nothing to choose
   nature: string | null;
   account: string; // by name
   without: number; // the operations that name no e-qaimə

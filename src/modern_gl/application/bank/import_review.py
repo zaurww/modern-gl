@@ -7,17 +7,31 @@ passes by itself."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from modern_gl.application.bank.import_commands import party_key, way_key
-from modern_gl.application.bank.imported import DRAFT, POSTED, ImportRow
+from modern_gl.application.bank.imported import DRAFT, POSTED, ImportedOperation, ImportRow
 from modern_gl.application.bank.operations import CUSTOMER, IN, OUT, SUPPLIER, TRANSFER
 from modern_gl.i18n import fold, tr
 from modern_gl.infrastructure.db import Connection
 
 PAYMENT = {IN: CUSTOMER, OUT: SUPPLIER}  # what money one way is, when not a refund
 OTHER = {IN: OUT, OUT: IN}
+Key = Callable[[ImportedOperation], str]
+
+
+@dataclass(frozen=True)
+class Grouping:
+    """How a load is put into decisions: `key` — the decision an operation is of (it ends
+    with «|» and the way of the money); `party` — whose money it is, as the books know it
+    ("" — nobody's: a fee, a tax, a transfer — nothing is asked of a counterparty)."""
+
+    key: Key = way_key
+    party: Key = party_key
+
+
+BY_PARTY = Grouping()
 
 
 @dataclass(frozen=True)
@@ -81,23 +95,28 @@ def known_before(conn: Connection, company_id: int, started: bool) -> Known:
     return Known(frozenset(ways), frozenset(w[0] for w in ways), started)
 
 
-def review(rows: Sequence[ImportRow], known: Known, doubts: Doubts) -> list[ReviewGroup]:
+def review(
+    rows: Sequence[ImportRow], known: Known, doubts: Doubts, by: Grouping = BY_PARTY
+) -> list[ReviewGroup]:
     """The new operations by counterparty and way: the doubtful first, then by amount."""
     ways: dict[str, list[ImportRow]] = {}
     for row in rows:
         if row.state in (POSTED, DRAFT):
-            ways.setdefault(way_key(row.op), []).append(row)
-    asked = _both_roles(ways, known)
+            ways.setdefault(by.key(row.op), []).append(row)
+    asked = _both_roles(ways, known, by.party)
     groups = [
         ReviewGroup(
-            key, mine[0].op.direction, tuple(mine), _doubt(mine, known, doubts, key in asked)
+            key,
+            mine[0].op.direction,
+            tuple(mine),
+            _doubt(mine, known, doubts, key in asked, by.party(mine[0].op)),
         )
         for key, mine in ways.items()
     ]
     return sorted(groups, key=lambda g: (not g.doubt, -g.amount))
 
 
-def _both_roles(ways: dict[str, list[ImportRow]], known: Known) -> set[str]:
+def _both_roles(ways: dict[str, list[ImportRow]], known: Known, party_of: Key) -> set[str]:
     """The ways to ask of a firm in both roles — a customer's payment in, a supplier's
     out: the way the books have not seen while they have the other; both new — the one
     of less money (the likelier refund)."""
@@ -108,15 +127,16 @@ def _both_roles(ways: dict[str, list[ImportRow]], known: Known) -> set[str]:
         return (
             bool(rows)
             and all(r.kind == PAYMENT.get(way) for r in rows)
-            and (party_key(rows[0].op), way, PAYMENT[way]) not in known.ways
+            and bool(party_of(rows[0].op))
+            and (party_of(rows[0].op), way, PAYMENT[way]) not in known.ways
         )
 
     asked: set[str] = set()
     for key, rows in ways.items():
         if not new_payment(key):
             continue
-        party, way = party_key(rows[0].op), rows[0].op.direction
-        other = f"{party}|{OTHER[way]}"
+        party, way = party_of(rows[0].op), rows[0].op.direction
+        other = f"{key.rpartition('|')[0]}|{OTHER[way]}"
         if (party, OTHER[way], PAYMENT[OTHER[way]]) in known.ways:
             asked.add(key)
         elif new_payment(other):
@@ -144,16 +164,22 @@ def waiting(groups: Iterable[ReviewGroup], confirmed: Iterable[str]) -> dict[str
     }
 
 
-def _doubt(rows: Sequence[ImportRow], known: Known, doubts: Doubts, both_roles: bool) -> str:
+def _doubt(
+    rows: Sequence[ImportRow], known: Known, doubts: Doubts, both_roles: bool, party: str
+) -> str:
     waiting = [r for r in rows if r.state == DRAFT]
     if waiting:
         why = "; ".join(dict.fromkeys(r.reason for r in waiting if r.reason))
         return tr("Станет черновиком: {why}", why=why) if why else ""
-    party, way = party_key(rows[0].op), rows[0].op.direction
-    kinds = list(dict.fromkeys(r.kind for r in rows))
+    noted = list(dict.fromkeys(r.reason for r in rows if r.reason))
+    if noted:  # posted, yet not where it belongs (the unidentified, D184)
+        text = "; ".join(noted)
+        return text[:1].upper() + text[1:]
+    way = rows[0].op.direction
+    kinds = list(dict.fromkeys(r.kind for r in rows if r.kind))
     if len(kinds) > 1:
         return tr("У операций разные виды — выберите один или раскройте и проверьте")
-    if (party, way, kinds[0]) in known.ways:
+    if not party or not kinds or (party, way, kinds[0]) in known.ways:
         return ""
     if both_roles:
         return tr(doubts.both_roles[way])

@@ -16,6 +16,15 @@ from modern_gl.application.bank.file_accounts import NewFileAccount
 from modern_gl.application.bank.file_balances import file_balances
 from modern_gl.application.bank.file_commands import FileImported
 from modern_gl.application.bank.file_places import FilePlaces, file_places
+from modern_gl.application.bank.file_review import (
+    FILE_KINDS,
+    FileSaid,
+    file_kinds,
+    file_known,
+    file_review,
+    group_title,
+    is_fixed,
+)
 from modern_gl.application.bank.file_words import (
     CHOICES,
     drafts_first,
@@ -24,8 +33,8 @@ from modern_gl.application.bank.file_words import (
     summary,
 )
 from modern_gl.application.bank.files import BankFile, read_bank_file
-from modern_gl.application.bank.imported import KNOWN, ImportRow
-from modern_gl.application.bank.places import BankPlace
+from modern_gl.application.bank.imported import KNOWN, ImportedOperation, ImportRow
+from modern_gl.application.bank.places import BankPlace, bank_places
 from modern_gl.application.catalog import Catalog
 from modern_gl.application.currencies import days_without_rate
 from modern_gl.application.ledger import Ledger
@@ -33,8 +42,15 @@ from modern_gl.application.queries import document_numbers
 from modern_gl.domain.dates import date_range
 from modern_gl.domain.errors import LedgerError
 from modern_gl.i18n import tr
-from modern_gl.web.bank import new, split
+from modern_gl.web.bank import new, split, types
 from modern_gl.web.bank.places import account_names, key_of, place_of
+from modern_gl.web.bank.review import (
+    groups_json,
+    kinds,
+    said_accounts,
+    said_confirmed,
+    said_kinds,
+)
 from modern_gl.web.bank.rows import rows_json
 
 NEW = "new"  # the key of the account the file brings (D245)
@@ -143,7 +159,7 @@ def check(ledger: Ledger, company_id: int, data: Mapping[str, Any]) -> dict[str,
         return {**answer, "rows": [], "summary": "", "notes": [], "canWrite": False}
     try:
         splits = split.sent_splits(data.get("splits"))
-        seen = ledger.bank.preview_bank_files(company_id, files, places, splits)
+        seen = ledger.bank.preview_bank_files(company_id, files, places, splits, _said(data))
     except LedgerError as e:
         return {**answer, "rows": [], "summary": str(e), "notes": notes, "canWrite": False}
     rows = drafts_first(seen.rows)
@@ -154,8 +170,14 @@ def check(ledger: Ledger, company_id: int, data: Mapping[str, Any]) -> dict[str,
     text = preview_summary(seen)
     if waiting:
         text = tr("Выберите счёт для: {files}.", files=", ".join(waiting)) + " " + text
+    groups = file_review(seen.rows, file_known(ledger.conn, company_id))
+    own = types.company_types(ledger, company_id)
     return {
         **answer,
+        # the new lines by counterparty, the doubtful first (D293)
+        "groups": groups_json(groups, names, _titled),
+        "kinds": kinds(own, file_kinds, FILE_KINDS),
+        "listKey": _list_key(ledger, company_id, places.values()),
         **_balances(ledger, company_id, files, seen, rows, ticked, written=False),
         "rows": _with_parts(
             ledger, company_id, rows, rows_json(rows, ticked, False, {}, names), seen, splits
@@ -183,6 +205,7 @@ def load(ledger: Ledger, company_id: int, data: Mapping[str, Any]) -> dict[str, 
         take=None if take is None else {str(t) for t in take},
         post=bool(data.get("post", True)),
         splits=split.sent_splits(data.get("splits")),
+        said=_said(data),
     )
     rows = drafts_first(done.rows)
     numbers = document_numbers(
@@ -200,6 +223,29 @@ def load(ledger: Ledger, company_id: int, data: Mapping[str, Any]) -> dict[str, 
         "canWrite": False,
         "written": True,
     }
+
+
+def _list_key(ledger: Ledger, company_id: int, chosen: Iterable[BankPlace | NewFileAccount]) -> str:
+    """A bank account the page asks the list of GL accounts by: one of the files', else
+    any of the company's; "" — it has none yet."""
+    mine = [p for p in chosen if isinstance(p, BankPlace)]
+    places = mine or bank_places(ledger.conn, company_id)
+    return key_of(places[0]) if places else ""
+
+
+def _said(data: Mapping[str, Any]) -> FileSaid | None:
+    """What the person said of the load by counterparty (D293); None — the page did not
+    show it so (nobody looked: the load is as the program finds it)."""
+    if "confirmed" not in data:
+        return None
+    return FileSaid(said_accounts(data), said_kinds(data), said_confirmed(data))
+
+
+def _titled(op: ImportedOperation) -> tuple[str, str, bool]:
+    """A group that is no counterparty's by its kind; a currency account's — with the
+    currency: its money is not manat."""
+    currency = getattr(getattr(op, "place", None), "currency", "")
+    return group_title(op), f" · {currency}" if currency else "", is_fixed(op)
 
 
 def _one_key(places: Iterable[BankPlace | NewFileAccount]) -> str | None:

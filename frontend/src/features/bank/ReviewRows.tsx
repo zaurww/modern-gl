@@ -54,7 +54,7 @@ export function GroupRow({ group: g, open, onOpen, onLeave, tick, ...props }: Gr
       </td>
       <td className="num">{amount(g.in)}</td>
       <td className="num">{amount(g.out)}</td>
-      <td>
+      {g.fixed ? <td /> : <td>
         <select className="kind" aria-label={labels.kind} value={kind} disabled={disabled || none}
           onChange={(e) => (e.target.value === NEW_KIND ? props.onNewKind(g.key, g.nature ?? "")
             : decide(withKind(d, seen.groups ?? [], [g.key], e.target.value)))}>
@@ -62,9 +62,9 @@ export function GroupRow({ group: g, open, onOpen, onLeave, tick, ...props }: Gr
           {seen.kinds?.[g.direction].map((k) => <option key={k.kind} value={k.kind}>{k.label}</option>)}
           {g.nature && <option value={NEW_KIND}>{labels.newKind}</option>}
         </select>
-      </td>
+      </td>}
       <td className="where">
-        {choosing ? (
+        {g.fixed ? g.account : choosing ? (
           <Picker<LineAccount> value={null} shown={(a) => a.label} detail={(a) => a.group} label={labels.account}
             placeholder={labels.lineAccount} nothing={labels.noMatches}
             load={async (q, signal) => (await props.loadAccounts(q, signal)).filter((a) => a.bank === null)}

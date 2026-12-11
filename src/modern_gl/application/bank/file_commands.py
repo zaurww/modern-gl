@@ -16,6 +16,7 @@ from modern_gl.application.bank.file_fit import check_files_fit
 from modern_gl.application.bank.file_import import (
     CONVERSION,
     FileOperation,
+    asks_only,
     book_key,
     budget_code,
     file_operations,
@@ -24,8 +25,15 @@ from modern_gl.application.bank.file_import import (
     tax_lines_before,
 )
 from modern_gl.application.bank.file_links import FileLinkCommands
+from modern_gl.application.bank.file_review import (
+    FileSaid,
+    FileSaidCommands,
+    file_known,
+    file_review,
+)
 from modern_gl.application.bank.files import BankFile, BankFileError
 from modern_gl.application.bank.import_commands import party_key
+from modern_gl.application.bank.import_review import waiting
 from modern_gl.application.bank.imported import (
     DRAFT,
     KNOWN,
@@ -38,6 +46,7 @@ from modern_gl.application.bank.operations import (
     CUSTOMER,
     FEE,
     KIND_TYPES,
+    OTHER,
     SALARY,
     SUPPLIER,
     TAX,
@@ -46,6 +55,7 @@ from modern_gl.application.bank.operations import (
     BankOperation,
     BankOperationInput,
     default_memo,
+    kind_of_account,
     load_bank_operation,
 )
 from modern_gl.application.bank.parties import unknown_party_text
@@ -129,7 +139,7 @@ def _as_input(op: BankOperationInput) -> BankOperationInput:
     return BankOperationInput(**{name: getattr(op, name) for name in names})
 
 
-class BankFileCommands(FileLinkCommands, BankSplitCommands):
+class BankFileCommands(FileLinkCommands, BankSplitCommands, FileSaidCommands):
     def import_bank_files(
         self,
         company_id: int,
@@ -139,16 +149,25 @@ class BankFileCommands(FileLinkCommands, BankSplitCommands):
         take: Collection[str] | None = None,
         post: bool = True,
         splits: Mapping[str, Sequence[Part]] | None = None,
+        said: FileSaid | None = None,
     ) -> FileImported:
         """Load the files into the bank accounts `places` gives them (IBAN -> account; an
         account without an IBAN keeps the file's; a `NewFileAccount` is made); `take` — the
         references to load (None — all), `post` False — the new ones become drafts;
-        `splits` — the lines the user split into parts, by reference (D283)."""
+        `splits` — the lines the user split into parts, by reference (D283); `said` — a
+        person looked through the load by counterparty (D293) and said this: the kinds and
+        accounts are taken, what is sure is marked checked, a doubt not answered is not
+        posted on a guess — its lines wait as drafts (D292); None — nobody looked."""
+        sure: set[str] = set()
+        if said is not None and post:
+            said, sure = self._file_looked(company_id, files, places, splits, said)
         with transaction(self.conn):
-            done = self._import_with_accounts(company_id, files, places, take, post)
+            done = self._import_with_accounts(company_id, files, places, take, post, said)
             if splits:
                 rows = self.split_imported(company_id, done.rows, splits, post=post, strict=True)
                 done.count(rows)
+            if said is not None:
+                self._mark_file_sure(company_id, done.rows, sure)
             return done
 
     def preview_bank_files(
@@ -157,11 +176,15 @@ class BankFileCommands(FileLinkCommands, BankSplitCommands):
         files: Sequence[BankFile],
         places: Mapping[str, BankPlace | NewFileAccount],
         splits: Mapping[str, Sequence[Part]] | None = None,
+        said: FileSaid | None = None,
     ) -> FileImported:
         """What the import would do, nothing written: the import itself, rolled back; the
-        operation each new line becomes — to split it (D283)."""
+        operation each new line becomes — to split it (D283). `said` — as the import takes
+        it: a doubt not answered is shown waiting."""
+        if said is not None:
+            said, _ = self._file_looked(company_id, files, places, splits, said)
         with dry_run(self.conn):
-            done = self._import_with_accounts(company_id, files, places, None, True)
+            done = self._import_with_accounts(company_id, files, places, None, True, said)
             if splits:
                 rows = self.split_imported(company_id, done.rows, splits, post=True, strict=False)
                 done.count(rows)
@@ -175,6 +198,27 @@ class BankFileCommands(FileLinkCommands, BankSplitCommands):
         done.rows = [replace(row, document_id=None) for row in done.rows]
         return done
 
+    def _file_looked(
+        self,
+        company_id: int,
+        files: Sequence[BankFile],
+        places: Mapping[str, BankPlace | NewFileAccount],
+        splits: Mapping[str, Sequence[Part]] | None,
+        said: FileSaid,
+    ) -> tuple[FileSaid, set[str]]:
+        """A person looked through the load: `said` with the doubts nobody answered
+        (`hold` — their lines wait as drafts, D292), and the decisions that are sure — no
+        doubt of them, or it was answered. The load itself, rolled back, says both."""
+        with dry_run(self.conn):
+            done = self._import_with_accounts(company_id, files, places, None, True, said)
+            if splits:
+                done.rows = self.split_imported(
+                    company_id, done.rows, splits, post=True, strict=False
+                )
+        groups = file_review(done.rows, file_known(self.conn, company_id))
+        sure = {g.key for g in groups if not g.doubt or g.key in said.confirmed}
+        return replace(said, hold=waiting(groups, said.confirmed)), sure
+
     def _import_with_accounts(
         self,
         company_id: int,
@@ -182,6 +226,7 @@ class BankFileCommands(FileLinkCommands, BankSplitCommands):
         wanted: Mapping[str, BankPlace | NewFileAccount],
         take: Collection[str] | None,
         post: bool,
+        said: FileSaid | None = None,
     ) -> FileImported:
         """The accounts the files bring made first, then the files loaded into them."""
         places = {
@@ -191,10 +236,12 @@ class BankFileCommands(FileLinkCommands, BankSplitCommands):
             for iban, place in wanted.items()
         }
         self._known_numbers = PartyNumbers(self.conn, company_id)  # the import writes payments
+        self._file_said = said or FileSaid()
         try:
             done = self._import_files(company_id, files, places, take, post)
         finally:
             self._known_numbers = None
+            self._file_said, self._file_types = FileSaid(), {}
         done.accounts = places
         done.made = sum(1 for place in wanted.values() if not isinstance(place, BankPlace))
         return done
@@ -213,6 +260,7 @@ class BankFileCommands(FileLinkCommands, BankSplitCommands):
         # is found when one file is loaded alone
         ops = file_operations(files, places, own_tin, iban_places(self.conn, company_id))
         ops = self._sides_of_conversions(company_id, ops)
+        ops, self._file_types = self._file_kinds_said(company_id, ops, self._file_said.kinds)
         redo = [op for op in ops if take is None or op.reference in take]
         held, replaced, gone = self._redo_conversion_lines(company_id, redo)
         known = lines_in_books(self.conn, company_id)
@@ -391,28 +439,48 @@ class BankFileCommands(FileLinkCommands, BankSplitCommands):
         post: bool,
         hold: str = "",
     ) -> ImportRow:
-        """`hold` — why the line waits as a draft whatever it is (a double?)."""
-        data, why = self._file_operation(company_id, op, counterparty)
+        """`hold` — why the line waits as a draft whatever it is (a double?). What a person
+        said of its decision (D293) is taken: the account; «all right» posts what only
+        asked to be looked at; a doubt nobody answered — a draft, not the unidentified."""
+        said = self._file_choice(company_id, op)
+        data, why = self._file_operation(company_id, op, counterparty, said.account)
+        if said.confirmed and asks_only(why):
+            why = ""
         why = hold or why
         # an own account not known is a setting to make, not money nobody knows
         # a tax is known for what it is: it waits for its account, not among the unknown
-        sure_kind = op.kind not in (TRANSFER, TAX) and not hold
+        sure_kind = op.kind not in (TRANSFER, TAX) and not hold and not said.held
         unknown = self._to_unidentified(company_id, data) if post and sure_kind else None
         if unknown is not None:  # posted all the same: the bank's balance meets the books
             state, reason, document = self._post_or_draft(company_id, unknown, post)
             if state == POSTED:
                 reason = tr("на невыясненных: {why}", why=why)
                 self._note_by_document(company_id, document, reason)
-            return self._made_row(company_id, op, unknown, state, reason, document)
-        state, reason, document = self._post_or_draft(company_id, data, post, why)
-        return self._made_row(company_id, op, data, state, reason, document)
+            row = self._made_row(company_id, op, unknown, state, reason, document)
+            return self._typed_row(company_id, row, unknown.kind, said.type_id)
+        state, reason, document = self._post_or_draft(company_id, data, post, why or said.held)
+        row = self._made_row(company_id, op, data, state, reason, document)
+        return self._typed_row(company_id, row, data.kind, said.type_id)
 
     def _file_operation(
-        self, company_id: int, op: FileOperation, counterparty: int | None
+        self,
+        company_id: int,
+        op: FileOperation,
+        counterparty: int | None,
+        account: int | None = None,
     ) -> tuple[BankOperationInput, str]:
         """The operation as the line typed in the statement would be, and why it waits
-        for the user ("" — it can be posted). A payment keeps whom the bank names."""
-        lines, why = self._file_lines(company_id, op, counterparty)
+        for the user ("" — it can be posted). A payment keeps whom the bank names.
+        `account` — the one a person chose: a payment to another account than a
+        supplier's or a customer's is what that account says (60 — a supplier, 70 — the
+        payroll, else «Прочее»)."""
+        if account is not None and op.kind in (SUPPLIER, CUSTOMER, OTHER):
+            kind = kind_of_account(self._account(company_id, account)["account_type"])
+            op = replace(op, kind=OTHER if kind == TRANSFER else kind)
+        if account is not None and op.kind not in (SUPPLIER, CUSTOMER):
+            lines, why = [BankLine(account, op.amount)], ""
+        else:
+            lines, why = self._file_lines(company_id, op, counterparty, account)
         name = op.name if counterparty is not None else ""
         payment = op.kind in (SUPPLIER, CUSTOMER)
         data = BankOperationInput(
@@ -433,12 +501,16 @@ class BankFileCommands(FileLinkCommands, BankSplitCommands):
         return data, why
 
     def _file_lines(
-        self, company_id: int, op: FileOperation, counterparty: int | None
+        self,
+        company_id: int,
+        op: FileOperation,
+        counterparty: int | None,
+        account: int | None = None,
     ) -> tuple[list[BankLine], str]:
         unknown = [BankLine(None, op.amount)]
         if op.kind in (SUPPLIER, CUSTOMER):
             waits = "" if counterparty is not None else unknown_party_text(op.tin, op.name)
-            return self._payment_lines(company_id, op, counterparty, waits)
+            return self._payment_lines(company_id, op, counterparty, waits, account)
         if op.kind == FEE:  # the settings' account (else as the last fee), «Комиссия банка»
             before = previous_lines(self.conn, company_id, op.place, op, None)
             fee = self.ledger.account_role(company_id, BANK_FEE)

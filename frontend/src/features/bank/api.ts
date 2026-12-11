@@ -2,6 +2,7 @@
  * a statement with its lines. Amounts are text in the account's currency ("1200.50"). */
 import type { Answer } from "../../shared/api/answer.ts";
 import { get, post } from "../../shared/api/http.ts";
+import type { Reviewed } from "./reviewApi.ts";
 import type { LineParts, SentPart, SplitPart } from "./splitApi.ts";
 
 export type Tone = "green" | "amber" | "red" | null;
@@ -149,8 +150,9 @@ export type FileRow = {
   offer?: { text: string; parts: SplitPart[] };
 };
 
-export type FilesAnswer = {
+export type FilesAnswer = Pick<Reviewed, "groups" | "kinds"> & {
   files: FileAccount[];
+  listKey?: string; // a bank account the list of GL accounts is asked by; "" — none yet
   newAccount?: NewAccountForm; // for the company's own account a line lacks
   errors: string[]; // the files not read
   rows: FileRow[];
@@ -171,6 +173,10 @@ export type FilesRequest = {
   take?: string[] | null; // the references ticked; null — all
   post?: boolean;
   splits?: Record<string, SentPart[]>; // the lines split by the user, by reference (D283)
+  // what the person said of the lines by counterparty (D293): by the group's key
+  kinds?: Record<string, string>;
+  accounts?: Record<string, number>;
+  confirmed?: string[];
 };
 
 /** What loading the files would do (nothing written). */

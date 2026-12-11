@@ -291,3 +291,36 @@ def test_a_new_account_is_made_by_a_file_without_lines(site, tmp_path):
     assert len(file["choices"]) == 1 and file["chosen"] == file["choices"][0]["key"]
     assert again["canWrite"] is False  # nothing more to write
     assert again["summary"] == "Новых строк нет — запишутся только остатки дней по выписке."
+
+
+def test_the_check_groups_the_lines_by_counterparty(site, folder, sent):
+    """D293: the page gets the new lines as decisions — Beta's advance to check first, the
+    bank's fee one row without a counterparty — and the kinds a line may be said to be."""
+    _, seen = post(site, "bank/file/check", {"files": sent})
+    groups = {g["key"]: g for g in seen["groups"]}
+    assert seen["groups"][0]["key"] == "2200000002|out"
+    beta, fee, alfa = groups["2200000002|out"], groups["kind:fee|out"], groups["1100000001|out"]
+    assert beta["doubt"] == "Станет черновиком: в назначении нет e-qaimə и долга нет — аванс?"
+    assert (beta["out"], beta["operations"], beta["kind"]) == ("300.00", ["1003"], "supplier")
+    assert (fee["name"], fee["tin"], fee["doubt"], fee["fixed"]) == (
+        "Комиссия банка",
+        "",
+        "",
+        False,
+    )
+    assert (alfa["name"], alfa["tin"], alfa["out"]) == ("ALFA MMC", "1100000001", "1000.00")
+    assert [k["kind"] for k in seen["kinds"]["in"]] == ["customer", "supplier", "other"]
+    assert "fee" in [k["kind"] for k in seen["kinds"]["out"]]
+
+
+def test_all_right_on_the_page_posts_the_advance(site, folder, sent):
+    """«Всё верно» of Beta: the check shows its 300.00 as posted — the balance meets the
+    bank's 3 699.00 — and the load posts it; nothing said — it waits as a draft."""
+    said = {"files": sent, "confirmed": ["2200000002|out"], "kinds": {}, "accounts": {}}
+    _, seen = post(site, "bank/file/check", said)
+    assert by_reference(seen)["1003"]["state"] == "новая — будет проведена"
+    assert seen["balances"] == "Kapital AZN: по выписке 3 699.00 AZN, в программе 3 699.00."
+    status, done = post(site, "bank/file", said)
+    assert status == 200, done
+    assert by_reference(done)["1003"]["state"] == "проведена"
+    assert done["differs"] is False

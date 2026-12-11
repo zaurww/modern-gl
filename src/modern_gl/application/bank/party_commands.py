@@ -124,12 +124,17 @@ class BankPartyCommands(BankImportCommands):
         return found
 
     def _payment_lines(
-        self, company_id: int, op: Payment, counterparty: int | None, waits: str = ""
+        self,
+        company_id: int,
+        op: Payment,
+        counterparty: int | None,
+        waits: str = "",
+        said: int | None = None,
     ) -> tuple[list[BankLine], str]:
         """A supplier's (customer's) payment over the e-qaimə it pays (D78): the account of
         last time, else the first of the kind's type (60, 62); `waits` — why it is not
-        posted whatever it pays. Without a counterparty — the account alone: nobody
-        else's subconto."""
+        posted whatever it pays; `said` — the account a person chose, over those. Without
+        a counterparty — the account alone: nobody else's subconto."""
         invoices, why = payment_check(
             self.conn, company_id, op, counterparty, waits, self._known_numbers
         )
@@ -138,7 +143,9 @@ class BankPartyCommands(BankImportCommands):
             if counterparty is not None
             else []
         )
-        account = (
+        if said is not None and (not before or before[0].account_id != said):
+            before = []  # last time's contract is another account's
+        account = said or (
             before[0].account_id
             if before
             else self._first_account_of_type(company_id, KIND_TYPES[op.kind])

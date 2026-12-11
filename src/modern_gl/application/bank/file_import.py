@@ -39,7 +39,7 @@ from modern_gl.application.bank.places import BankPlace, bank_places
 from modern_gl.application.invoices import OpenInvoice, PartyNumbers, open_invoices
 from modern_gl.application.invoices.free_money import free_money, lay_out
 from modern_gl.domain.money import format_minor
-from modern_gl.i18n import fold, tr
+from modern_gl.i18n import N_, fold, tr
 from modern_gl.infrastructure.db import Connection
 
 CONVERSION = "conversion"  # a line's kind: to or from the company's account in another currency
@@ -52,6 +52,16 @@ SALARY_WORDS = ("emek haqqi", "amak haqqi")
 POS_WORDS = ("pos-terminal", "pos terminal")
 # a purpose of money exchanged between the company's own accounts: «Currency exchange (SPOT)»
 EXCHANGE_WORDS = ("currency exchange", "konvertasiya", "valyuta mubadilesi")
+# why a payment whose purpose names no e-qaimə waits: only to be looked at (D293)
+NO_NUMBER_OLD = N_("в назначении нет e-qaimə — разложено по старым")
+NO_NUMBER_ADVANCE = N_("в назначении нет e-qaimə и долга нет — аванс?")
+
+
+def asks_only(why: str) -> bool:
+    """The line waits only for a person to look: «all right» posts it as it is laid out."""
+    return why in (tr(NO_NUMBER_OLD), tr(NO_NUMBER_ADVANCE))
+
+
 # «41211112026 IYUL DSMF»: the code, then the year — or the code alone, «4121211DSMF»
 BUDGET_CODE = re.compile(r"^(\d{7})(?:\d{4})?(?!\d)")
 
@@ -71,6 +81,7 @@ class FileOperation:
     pays_vat: bool = False
     fees: tuple[FileLine, ...] = ()
     same_as: str = ""
+    found: str = ""  # what the file said it is, when a person said another kind (D293)
 
     @property
     def day(self) -> str:
@@ -367,8 +378,8 @@ def payment_check(
     suggested = tuple((n, still) for n, still in owed.items() if still > 0)
     if suggested:
         suggested = _without_vat_first(op, suggested, left)
-        return suggested, why or tr("в назначении нет e-qaimə — разложено по старым")
-    return (), why or tr("в назначении нет e-qaimə и долга нет — аванс?")
+        return suggested, why or tr(NO_NUMBER_OLD)
+    return (), why or tr(NO_NUMBER_ADVANCE)
 
 
 def _without_vat_first(

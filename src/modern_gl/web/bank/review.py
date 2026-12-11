@@ -1,47 +1,66 @@
-"""What the portal's ƏDV operations are before they are loaded, by counterparty (D290) —
-`application.bank.import_review` groups them and says what to check; here only JSON: one
-row a decision, the kinds it may be given, the operations under it by their references."""
+"""What operations from outside — the portal's ƏDV deposit, a bank's file — are before they
+are loaded, by counterparty (D290, D293) — `application.bank.import_review` groups them and
+says what to check; here only JSON: one row a decision, the kinds it may be given, the
+operations under it by their references; and what the page sent back of them."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from modern_gl.application.bank.import_review import ReviewGroup
-from modern_gl.application.bank.imported import ImportRow
+from modern_gl.application.bank.imported import ImportedOperation, ImportRow
 from modern_gl.application.bank.operation_types import OperationType
 from modern_gl.application.bank.operations import IN, KIND_NAMES, OUT, VAT_DEPOSIT_KINDS
 from modern_gl.domain.money import format_minor
 from modern_gl.i18n import tr
+from modern_gl.web.bank import types
 from modern_gl.web.bank.rows import kind_of, shown_name
-from modern_gl.web.bank.types import OWN, options
+from modern_gl.web.bank.types import OWN, Words, options
 from modern_gl.web.shared.money import plain
 
 
-def kinds(own: Sequence[OperationType]) -> dict[str, list[dict[str, str]]]:
-    """What a group may be: by the way its money goes; `any` — the marked go both ways."""
-    both = [{"kind": k, "label": tr(KIND_NAMES[k])} for k in VAT_DEPOSIT_KINDS]
+def kinds(
+    own: Sequence[OperationType],
+    of: Words | None = None,
+    natures: Sequence[str] = VAT_DEPOSIT_KINDS,
+) -> dict[str, list[dict[str, str]]]:
+    """What a group may be: by the way its money goes; `any` — the marked go both ways.
+    `of`, `natures` — the kinds of the account loaded (the ƏDV deposit's by default)."""
+    mine = [t for t in own if t.nature in natures]
+    both = [{"kind": k, "label": tr(KIND_NAMES[k])} for k in natures]
     both += [
-        {"kind": f"{OWN}{t.id}", "label": f"{tr(KIND_NAMES[t.nature])} · {t.name}"} for t in own
+        {"kind": f"{OWN}{t.id}", "label": f"{tr(KIND_NAMES[t.nature])} · {t.name}"} for t in mine
     ]
-    return {IN: options(IN, own), OUT: options(OUT, own), "any": both}
+    words = (of,) if of else ()
+    return {IN: options(IN, mine, *words), OUT: options(OUT, mine, *words), "any": both}
 
 
-def groups_json(groups: Sequence[ReviewGroup], names: Mapping[int, str]) -> list[dict[str, Any]]:
-    """The groups; `names` — the GL accounts' names."""
-    return [_group(g, names) for g in groups]
+# a decision's own words: (its title when it is no counterparty's, what follows the name —
+# the currency of a currency account, a person cannot give it another kind)
+Titled = Callable[[ImportedOperation], tuple[str, str, bool]]
 
 
-def _group(g: ReviewGroup, names: Mapping[int, str]) -> dict[str, Any]:
+def groups_json(
+    groups: Sequence[ReviewGroup], names: Mapping[int, str], titled: Titled | None = None
+) -> list[dict[str, Any]]:
+    """The groups; `names` — the GL accounts' names; `titled` — what a group that is not
+    a counterparty's is called (a bank file's fees, transfers…)."""
+    return [_group(g, names, titled) for g in groups]
+
+
+def _group(g: ReviewGroup, names: Mapping[int, str], titled: Titled | None) -> dict[str, Any]:
     first = g.rows[0]
     accounts = [names.get(a or 0, "") for r in g.rows for a in r.accounts]
     said = {kind_of(r) for r in g.rows}
     natures = {r.kind for r in g.rows}
+    title, after, fixed = titled(first.op) if titled else ("", "", False)
     return {
         "key": g.key,
-        "name": shown_name(first.op),
-        "fullName": first.op.name,
-        "tin": first.op.tin,
+        "name": (title or shown_name(first.op)) + after,
+        "fullName": "" if title else first.op.name,
+        "tin": "" if title else first.op.tin,
+        "fixed": fixed,
         "direction": g.direction,
         "in": plain(g.amount) if g.direction == IN else "",
         "out": "" if g.direction == IN else plain(g.amount),
@@ -70,3 +89,29 @@ def totals(rows: Sequence[ImportRow], groups: Sequence[ReviewGroup], known: int)
     if known:
         text += "  ·  " + tr("уже есть в программе: {n}", n=known)
     return text
+
+
+def said_confirmed(data: Mapping[str, Any]) -> list[str]:
+    """The doubts the person answered on the page (the groups' keys, D290)."""
+    said = data.get("confirmed") or []
+    return [str(key) for key in said] if isinstance(said, list) else []
+
+
+def said_accounts(data: Mapping[str, Any]) -> dict[str, int]:
+    """The accounts the user chose on the page: the group's key → the GL account."""
+    chosen = data.get("accounts") or {}
+    if not isinstance(chosen, dict):
+        raise ValueError(tr("Неверный выбор счетов"))
+    try:
+        return {str(party): int(account) for party, account in chosen.items()}
+    except (TypeError, ValueError) as e:
+        raise ValueError(tr("Неверный выбор счетов")) from e
+
+
+def said_kinds(data: Mapping[str, Any]) -> dict[str, str | int]:
+    """What the user said a group's operations are: its key → the kind (the core refuses
+    one the account has not)."""
+    said = data.get("kinds") or {}
+    if not isinstance(said, dict):
+        raise ValueError(tr("Неверный тип операции"))
+    return {str(party): types.said(kind) for party, kind in said.items()}

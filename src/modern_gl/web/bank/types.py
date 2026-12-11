@@ -4,7 +4,7 @@ decides; here only JSON."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from modern_gl.application.bank.deposit_words import deposit_kinds
@@ -15,10 +15,16 @@ from modern_gl.i18n import tr
 OWN = "#"  # a value of the page: «#12» — the company's own kind 12, else a nature
 
 
-def options(direction: str, own: Sequence[OperationType]) -> list[dict[str, str]]:
-    """What an operation going this way may be: each nature, the company's kinds under it."""
+Words = Callable[[str], list[tuple[str, str]]]  # the way → the kinds with their words
+
+
+def options(
+    direction: str, own: Sequence[OperationType], of: Words = deposit_kinds
+) -> list[dict[str, str]]:
+    """What an operation going this way may be: each nature, the company's kinds under it;
+    `of` — the kinds of the account loaded (the ƏDV deposit's; a bank statement's)."""
     out = []
-    for nature, words in deposit_kinds(direction):
+    for nature, words in of(direction):
         out.append({"kind": nature, "label": words})
         out += [
             {"kind": f"{OWN}{t.id}", "label": f"{words} · {t.name}"}

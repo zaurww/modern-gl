@@ -53,7 +53,14 @@ from modern_gl.infrastructure.etaxes import company_name as firm_name
 from modern_gl.infrastructure.etaxes import company_tin as firm_tin
 from modern_gl.web.bank import opening, reconciled, types
 from modern_gl.web.bank.places import account_names, place_of
-from modern_gl.web.bank.review import groups_json, kinds, totals
+from modern_gl.web.bank.review import (
+    groups_json,
+    kinds,
+    said_accounts,
+    said_confirmed,
+    said_kinds,
+    totals,
+)
 from modern_gl.web.bank.rows import rows_json
 from modern_gl.web.shared.periods import presets
 from modern_gl.web.shared.portal import any_firm, forget, kept_token, sign_in, signed_in
@@ -247,8 +254,8 @@ def check(
         fetched.operations,
         fetched.balance,
         period,
-        _accounts(data),
-        _kinds(data),
+        said_accounts(data),
+        said_kinds(data),
     )
     take = data.get("take")
     ticked = [r for r in seen.rows if take is None or r.op.reference in take]
@@ -311,9 +318,9 @@ def load(
         (fetched.date_from, fetched.date_to),
         take=None if take is None else {str(t) for t in take},
         post=bool(data.get("post", True)),
-        accounts=_accounts(data),
-        kinds=_kinds(data),
-        confirmed=_confirmed(data),
+        accounts=said_accounts(data),
+        kinds=said_kinds(data),
+        confirmed=said_confirmed(data),
     )
     ids = (r.document_id for r in done.rows if r.document_id)
     numbers = document_numbers(ledger.conn, company_id, ids)
@@ -355,33 +362,6 @@ def _opening(
     books = _books(ledger, company_id, place, today) + offered.pop("minor")
     text, differs = balance_text(books, fetched.balance, None)
     return {**offered, "balances": text, "differs": differs}
-
-
-def _confirmed(data: Mapping[str, Any]) -> list[str]:
-    """The doubts the person answered on the page (the groups' keys, D290)."""
-    said = data.get("confirmed") or []
-    return [str(key) for key in said] if isinstance(said, list) else []
-
-
-def _accounts(data: Mapping[str, Any]) -> dict[str, int]:
-    """The accounts the user chose on the page: the counterparty (`party` of a row) → the
-    GL account."""
-    chosen = data.get("accounts") or {}
-    if not isinstance(chosen, dict):
-        raise ValueError(tr("Неверный выбор счетов"))
-    try:
-        return {str(party): int(account) for party, account in chosen.items()}
-    except (TypeError, ValueError) as e:
-        raise ValueError(tr("Неверный выбор счетов")) from e
-
-
-def _kinds(data: Mapping[str, Any]) -> dict[str, str | int]:
-    """What the user said a counterparty's operations are: `party` of a row → the kind
-    (the core refuses one the deposit has not)."""
-    said = data.get("kinds") or {}
-    if not isinstance(said, dict):
-        raise ValueError(tr("Неверный тип операции"))
-    return {str(party): types.said(kind) for party, kind in said.items()}
 
 
 def _books(ledger: Ledger, company_id: int, place: BankPlace, today: date) -> int:

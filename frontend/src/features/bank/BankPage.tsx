@@ -51,7 +51,7 @@ export function BankPage({ company, rest }: { company: string; rest: string[] })
   );
   if (key === "file") {
     return (
-      <Report<Answer> company={company} page="bank/file" current="bank" bar="none"
+      <Report<Answer> company={company} page="bank/file" current="bank" bar="none" narrow
         title={(d) => d.labels.fromFile} subtitle={() => ""}>
         {(d) => <BankFile data={d} />}
       </Report>
