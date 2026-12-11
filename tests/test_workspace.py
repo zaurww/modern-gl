@@ -124,6 +124,7 @@ def test_split_leaves_no_row_of_another_company(tmp_path):
         assert {t: ids for t, ids in others.items() if ids} == {}, name
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("version", range(1, latest_version() + 1))
 def test_shared_file_of_every_version_is_split(tmp_path, version):
     """A shared file of any older schema is brought up to date before it is split; each
