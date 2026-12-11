@@ -8,7 +8,7 @@ opening and closing balances — a file read wrong never reaches the books."""
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from modern_gl.domain.errors import LedgerError
@@ -92,9 +92,7 @@ def read_bank_file(path: str | Path) -> BankFile:
     formats = _formats()
     for form in formats:
         if form.recognises(rows):
-            found = form.read(rows, path.name)
-            check_balances(found)
-            return found
+            return check_balances(form.read(rows, path.name))
     if any(VAT_DEPOSIT_TITLE in fold(c) for row in rows[:16] for c in row if c):
         raise BankFileError(
             tr(
@@ -112,11 +110,16 @@ def read_bank_file(path: str | Path) -> BankFile:
     )
 
 
-def check_balances(found: BankFile) -> None:
+def check_balances(found: BankFile) -> BankFile:
     """The opening balance and the lines give every balance the file shows: else the file
-    was read wrong (or is not whole) — nothing of it is loaded."""
+    was read wrong (or is not whole) — nothing of it is loaded. A statement taken while
+    its last day goes on may give the balance of the day before as its closing (Kapital
+    Bank): the lines of the last day follow it — the file's closing is then the last
+    line's."""
     balance = found.opening
+    day_ends: dict[str, int] = {}  # the balance before each day's lines
     for n, line in enumerate(found.lines, 1):
+        day_ends.setdefault(line.day, balance)
         balance += line.amount
         if balance != line.balance:
             raise BankFileError(
@@ -129,16 +132,20 @@ def check_balances(found: BankFile) -> None:
                     counted=format_minor(balance),
                 )
             )
-    if balance != found.closing:
-        raise BankFileError(
-            tr(
-                "{file}: остаток на конец {shown} в файле, а по строкам {counted} — файл "
-                "прочитан неверно",
-                file=found.file_name,
-                shown=format_minor(found.closing),
-                counted=format_minor(balance),
-            )
+    if balance == found.closing:
+        return found
+    last = found.lines[-1].day if found.lines else ""
+    if last == found.date_to and day_ends[last] == found.closing:
+        return replace(found, closing=balance)
+    raise BankFileError(
+        tr(
+            "{file}: остаток на конец {shown} в файле, а по строкам {counted} — файл "
+            "прочитан неверно",
+            file=found.file_name,
+            shown=format_minor(found.closing),
+            counted=format_minor(balance),
         )
+    )
 
 
 __all__ = [
