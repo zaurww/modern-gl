@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date
 from decimal import Decimal
 
@@ -16,6 +17,7 @@ from modern_gl.infrastructure.etaxes import (
     APPROVED,
     EtaxesClient,
     PortalError,
+    Response,
     TokenExpiredError,
 )
 from tests.helpers.eqaime import SUPPLIER_TIN, FakePortal, fake_token, received
@@ -307,6 +309,28 @@ def test_a_sold_name_is_remembered_for_every_customer(shop, conn):
     bought[1]["items"][0]["productName"] = "Printer HP 107a"
     (purchase,) = plan_import(conn, company, [parse_invoice(*bought, outgoing=False)])
     assert (purchase.lines[0].item_id, purchase.lines[0].found) == (None, "")
+
+
+def test_eqaime_of_one_moment_across_two_pages_are_neither_lost_nor_doubled():
+    """The portal sorts by the moment only (as the ƏDV deposit's, 2026-12-11): 48 of 01.03
+    and 4 of 02.03 sent at once — the page of 50 ends inside the four, the next page has
+    them in another order: one would come twice and one never."""
+    rows = [{"id": f"a{n}", "day": "01-03-2026"} for n in range(48)]
+    rows += [{"id": f"b{n}", "day": "02-03-2026"} for n in range(4)]
+
+    def send(method, url, headers, body):
+        asked = json.loads(body)
+        first, last = asked["creationDateFrom"][:10], asked["creationDateTo"][:10]
+        found = [r for r in rows if first <= r["day"] <= last]  # one month: compares as text
+        if asked["offset"]:
+            found.sort(key=lambda r: (r["day"], -int(r["id"][1:])))
+        end = asked["offset"] + asked["maxCount"]
+        answer = {"invoices": found[asked["offset"] : end], "hasMore": end < len(found)}
+        return Response(200, json.dumps(answer).encode())
+
+    client = EtaxesClient("good", send=send)
+    got = list(client.invoices(False, date(2026, 3, 1), date(2026, 3, 3), ("approved",)))
+    assert len(got) == 52 and {r["id"] for r in got} == {r["id"] for r in rows}
 
 
 def test_client_pages_statuses_and_reads_details():

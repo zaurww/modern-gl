@@ -31,7 +31,7 @@ AZ = {
     "Вход на портал устарел — нажмите ещё раз, откроется окно портала": (
         "Portala girişin vaxtı keçib — yenidən basın, portal pəncərəsi açılacaq"
     ),
-    "портал отдал операции за {day} не полностью — загрузите ещё раз": (
-        "portal {day} əməliyyatlarını tam vermədi — yenidən yükləyin"
+    "портал отдал список за {day} не полностью — загрузите ещё раз": (
+        "portal {day} üzrə siyahını tam vermədi — yenidən yükləyin"
     ),
 }

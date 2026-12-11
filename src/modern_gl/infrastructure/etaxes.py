@@ -132,38 +132,47 @@ class EtaxesClient:
     ) -> Iterator[JsonObject]:
         """The e-qaimə list rows of a period: received (purchases) or sent (sales)."""
         for status in statuses:
-            offset = 0
-            while True:
-                data = self._call(
-                    "POST",
-                    OUTBOX if outgoing else INBOX,
-                    {
-                        "sortBy": "creationDate",
-                        "sortAsc": True,
-                        "statuses": [status],
-                        "types": None,
-                        "kinds": None,
-                        "serialNumber": None,
-                        "senderTin": None,
-                        "receiverTin": None,
-                        "senderName": None,
-                        "productName": None,
-                        "productCode": None,
-                        "receiverName": None,
-                        "creationDateFrom": portal_date(date_from, "00:00"),
-                        "creationDateTo": portal_date(date_to, "23:59"),
-                        "amountFrom": None,
-                        "amountTo": None,
-                        "offset": offset,
-                        "maxCount": PAGE_SIZE,
-                        "actionOwner": None,
-                    },
-                )
-                page: list[JsonObject] = data.get("invoices") or []  # not «content»
-                yield from page
-                if not data.get("hasMore") or not page:
-                    break
-                offset += PAGE_SIZE
+
+            def pages(first: date, last: date, status: str = status) -> Iterator[list[JsonObject]]:
+                return self._invoice_pages(outgoing, first, last, status)
+
+            yield from _each_once(pages, date_from, date_to, set())
+
+    def _invoice_pages(
+        self, outgoing: bool, date_from: date, date_to: date, status: str
+    ) -> Iterator[list[JsonObject]]:
+        offset = 0
+        while True:
+            data = self._call(
+                "POST",
+                OUTBOX if outgoing else INBOX,
+                {
+                    "sortBy": "creationDate",
+                    "sortAsc": True,
+                    "statuses": [status],
+                    "types": None,
+                    "kinds": None,
+                    "serialNumber": None,
+                    "senderTin": None,
+                    "receiverTin": None,
+                    "senderName": None,
+                    "productName": None,
+                    "productCode": None,
+                    "receiverName": None,
+                    "creationDateFrom": portal_date(date_from, "00:00"),
+                    "creationDateTo": portal_date(date_to, "23:59"),
+                    "amountFrom": None,
+                    "amountTo": None,
+                    "offset": offset,
+                    "maxCount": PAGE_SIZE,
+                    "actionOwner": None,
+                },
+            )
+            page: list[JsonObject] = data.get("invoices") or []  # not «content»
+            yield page
+            if not data.get("hasMore") or not page:
+                break
+            offset += PAGE_SIZE
 
     def detail(self, invoice_id: str, source_system: str) -> JsonObject:
         """One e-qaimə with its lines (items)."""
@@ -177,41 +186,8 @@ class EtaxesClient:
         return Decimal(str(data.get("mainAccount") or 0)), str(data.get("informationOn") or "")
 
     def vat_deposit_operations(self, date_from: date, date_to: date) -> Iterator[JsonObject]:
-        """The operations of the ƏDV deposit account in a period, all statuses, each once.
-
-        The portal sorts by the moment only: operations of one moment may change places
-        between two pages, and then one comes twice and another never. So one seen on an
-        earlier page means one lost — the period is read again in halves, down to a day."""
-        yield from self._deposit_operations(date_from, date_to, set())
-
-    def _deposit_operations(
-        self, date_from: date, date_to: date, given: set[str]
-    ) -> Iterator[JsonObject]:
-        """Those not `given` yet (by the portal's id)."""
-        earlier: set[str] = set()  # on the pages of this reading before
-        shuffled = False
-        for page in self._deposit_pages(date_from, date_to):
-            ids = {str(op.get("id") or "") for op in page} - {""}
-            shuffled = shuffled or bool(ids & earlier)
-            earlier |= ids
-            for op in page:
-                key = str(op.get("id") or "")
-                if key and key in given:
-                    continue
-                given.add(key)
-                yield op
-        if not shuffled:
-            return
-        if date_from >= date_to:
-            raise PortalError(
-                tr(
-                    "портал отдал операции за {day} не полностью — загрузите ещё раз",
-                    day=ru_date(date_from.isoformat()),
-                )
-            )
-        middle = date_from + (date_to - date_from) // 2
-        yield from self._deposit_operations(date_from, middle, given)
-        yield from self._deposit_operations(middle + timedelta(days=1), date_to, given)
+        """The operations of the ƏDV deposit account in a period, all statuses."""
+        yield from _each_once(self._deposit_pages, date_from, date_to, set())
 
     def _deposit_pages(self, date_from: date, date_to: date) -> Iterator[list[JsonObject]]:
         offset = 0
@@ -240,6 +216,43 @@ class EtaxesClient:
             if not data.get("hasMore") or not page:
                 break
             offset += PAGE_SIZE
+
+
+def _each_once(
+    pages: Callable[[date, date], Iterator[list[JsonObject]]],
+    date_from: date,
+    date_to: date,
+    given: set[str],
+) -> Iterator[JsonObject]:
+    """The rows of a period's pages not `given` yet (by the portal's id), each once.
+
+    The portal sorts by the moment only: rows of one moment may change places between two
+    pages, and then one comes twice and another never. So one seen on an earlier page means
+    one lost — the period is read again in halves, down to a day."""
+    earlier: set[str] = set()  # on the pages of this reading before
+    shuffled = False
+    for page in pages(date_from, date_to):
+        ids = {str(row.get("id") or "") for row in page} - {""}
+        shuffled = shuffled or bool(ids & earlier)
+        earlier |= ids
+        for row in page:
+            key = str(row.get("id") or "")
+            if key and key in given:
+                continue
+            given.add(key)
+            yield row
+    if not shuffled:
+        return
+    if date_from >= date_to:
+        raise PortalError(
+            tr(
+                "портал отдал список за {day} не полностью — загрузите ещё раз",
+                day=ru_date(date_from.isoformat()),
+            )
+        )
+    middle = date_from + (date_to - date_from) // 2
+    yield from _each_once(pages, date_from, middle, given)
+    yield from _each_once(pages, middle + timedelta(days=1), date_to, given)
 
 
 # ---- the token (a JWT): whose it is, how long it lives ---------------------------
