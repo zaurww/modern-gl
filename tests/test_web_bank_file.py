@@ -270,3 +270,24 @@ def test_the_first_statement_offers_the_opening_balance(site, folder, tmp_path):
     assert (first["opening"], first["status"]) == ("3000.00", "ok")
     status, again = post(site, f"bank/{made['key']}/opening", {})
     assert status == 400 and "уже введён" in again["error"]
+
+
+def test_a_new_account_is_made_by_a_file_without_lines(site, tmp_path):
+    """2026-12-11: the statement of an account the books lack, no operation in it (a rouble
+    account, 0.00): nothing to post, yet the account the file brings is to be made — the
+    page lets it be written and says so; written, the next check knows the account."""
+    path = kapital_file(tmp_path / "empty.xlsx", OTHER_OWN, "USD", "0", [])
+    files = [{"name": "empty.xlsx", "data": base64.b64encode(path.read_bytes()).decode()}]
+    status, seen = post(site, "bank/file/check", {"files": files})
+    assert status == 200, seen
+    [file] = seen["files"]
+    assert (file["chosen"], seen["rows"], seen["canWrite"]) == ("new", [], True)
+    assert seen["summary"] == "Новых строк нет — будет добавлен счёт, новых счетов: 1."
+    status, done = post(site, "bank/file", {"files": files, "places": {OTHER_OWN: "new"}})
+    assert status == 200, done
+    assert "новых счетов: 1" in done["summary"]
+    _, again = post(site, "bank/file/check", {"files": files})
+    [file] = again["files"]
+    assert len(file["choices"]) == 1 and file["chosen"] == file["choices"][0]["key"]
+    assert again["canWrite"] is False  # nothing more to write
+    assert again["summary"] == "Новых строк нет — запишутся только остатки дней по выписке."

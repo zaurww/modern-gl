@@ -163,7 +163,8 @@ def check(ledger: Ledger, company_id: int, data: Mapping[str, Any]) -> dict[str,
         "newAccount": new.form(ledger.conn, company_id),  # the own account a line lacks
         "summary": text,
         "notes": [n for n in notes if n],
-        "canWrite": any(r.state != KNOWN for r in rows),
+        # an account the file brings is made even when the file has no line (D245)
+        "canWrite": any(r.state != KNOWN for r in rows) or bool(seen.made),
     }
 
 

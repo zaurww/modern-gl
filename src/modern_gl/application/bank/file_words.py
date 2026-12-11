@@ -54,6 +54,9 @@ def drafts_first(rows: list[ImportRow]) -> list[ImportRow]:
 
 def preview_summary(seen: FileImported) -> str:
     if not (seen.posted or seen.drafts):
+        if seen.made:  # the file brings its account, and no line with it
+            made = tr("новых счетов: {n}", n=seen.made)
+            return tr("Новых строк нет — будет добавлен счёт") + ", " + made + "."
         return tr("Новых строк нет — запишутся только остатки дней по выписке.")
     text = tr(
         "Будет проведено {posted}, на проверку черновиками {drafts} (причина — в строке)",
