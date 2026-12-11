@@ -15,10 +15,11 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, cast
 
+from modern_gl.domain.dates import ru_date
 from modern_gl.domain.eqaime import TURNOVER
 from modern_gl.i18n import language, tr
 from modern_gl.infrastructure import tls
@@ -176,7 +177,43 @@ class EtaxesClient:
         return Decimal(str(data.get("mainAccount") or 0)), str(data.get("informationOn") or "")
 
     def vat_deposit_operations(self, date_from: date, date_to: date) -> Iterator[JsonObject]:
-        """The operations of the ƏDV deposit account in a period, all statuses."""
+        """The operations of the ƏDV deposit account in a period, all statuses, each once.
+
+        The portal sorts by the moment only: operations of one moment may change places
+        between two pages, and then one comes twice and another never. So one seen on an
+        earlier page means one lost — the period is read again in halves, down to a day."""
+        yield from self._deposit_operations(date_from, date_to, set())
+
+    def _deposit_operations(
+        self, date_from: date, date_to: date, given: set[str]
+    ) -> Iterator[JsonObject]:
+        """Those not `given` yet (by the portal's id)."""
+        earlier: set[str] = set()  # on the pages of this reading before
+        shuffled = False
+        for page in self._deposit_pages(date_from, date_to):
+            ids = {str(op.get("id") or "") for op in page} - {""}
+            shuffled = shuffled or bool(ids & earlier)
+            earlier |= ids
+            for op in page:
+                key = str(op.get("id") or "")
+                if key and key in given:
+                    continue
+                given.add(key)
+                yield op
+        if not shuffled:
+            return
+        if date_from >= date_to:
+            raise PortalError(
+                tr(
+                    "портал отдал операции за {day} не полностью — загрузите ещё раз",
+                    day=ru_date(date_from.isoformat()),
+                )
+            )
+        middle = date_from + (date_to - date_from) // 2
+        yield from self._deposit_operations(date_from, middle, given)
+        yield from self._deposit_operations(middle + timedelta(days=1), date_to, given)
+
+    def _deposit_pages(self, date_from: date, date_to: date) -> Iterator[list[JsonObject]]:
         offset = 0
         while True:
             data = self._call(
@@ -199,7 +236,7 @@ class EtaxesClient:
                 },
             )
             page: list[JsonObject] = data.get("operations") or []
-            yield from page
+            yield page
             if not data.get("hasMore") or not page:
                 break
             offset += PAGE_SIZE

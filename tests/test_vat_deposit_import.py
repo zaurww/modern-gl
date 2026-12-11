@@ -18,6 +18,7 @@ the balance on the portal now 1 000.00. Hand-calculated:
 
 from __future__ import annotations
 
+import json
 from datetime import date
 from decimal import Decimal
 
@@ -46,7 +47,7 @@ from modern_gl.application.bank.deposit_import import (
 )
 from modern_gl.application.bank.imported import DRAFT, POSTED
 from modern_gl.i18n import tr
-from modern_gl.infrastructure.etaxes import EtaxesClient, TokenExpiredError
+from modern_gl.infrastructure.etaxes import EtaxesClient, PortalError, TokenExpiredError
 from tests.helpers.qt import tree_item
 from tests.helpers.vat_deposit import OWN_TIN, PORTAL, FakeDepositPortal, as_json, operations, raw
 
@@ -262,6 +263,53 @@ def test_the_client_pages_the_operations():
     assert client.vat_deposit_balance() == (Decimal("1000.0"), "2026-10-03T23:00:00.123456789")
     with pytest.raises(TokenExpiredError):
         EtaxesClient("old", send=portal).vat_deposit_balance()
+
+
+class ShufflingPortal(FakeDepositPortal):
+    """Sorts by the moment only, as the portal: operations of one moment come in another
+    order on every next page. Filters by the days asked."""
+
+    def __call__(self, method, url, headers, body):
+        request = json.loads(body) if body else None
+        if request is None:
+            return super().__call__(method, url, headers, body)
+        first, last = (request[k].replace("-", "") for k in ("creationDateFrom", "creationDateTo"))
+        every = self.rows
+        asked = [r for r in every if first <= r["operationDate"][:8] <= last]
+        if request["offset"]:
+            asked.reverse()
+        self.rows = sorted(asked, key=lambda r: r["operationDate"])
+        try:
+            return super().__call__(method, url, headers, body)
+        finally:
+            self.rows = every
+
+
+def batch(days: list[tuple[str, int]]) -> list[dict]:
+    """So many operations a day, all of a day at one moment, each its own id and receipt."""
+    rows = [
+        {**raw(f"{day}120000", 1, None, receipt=f"26190000{day}{n:02d}"), "id": f"{day}-{n}"}
+        for day, count in days
+        for n in range(count)
+    ]
+    return as_json(rows)
+
+
+def test_operations_of_one_moment_across_two_pages_are_neither_lost_nor_doubled():
+    """2026-12-11, 502 operations: a page ended between operations sent in one batch, the
+    portal gave one of them twice and one — never. 48 on 01.10 and 4 on 02.10: the page of
+    50 ends in the middle of the four."""
+    rows = batch([("20261001", 48), ("20261002", 4)])
+    client = EtaxesClient("good", send=ShufflingPortal(rows))
+    got = [r["id"] for r in client.vat_deposit_operations(date(2026, 10, 1), date(2026, 10, 3))]
+    assert len(got) == 52 and set(got) == {r["id"] for r in rows}
+
+
+def test_a_day_the_portal_shuffles_is_not_loaded_in_part():
+    """60 operations of one moment: no shorter period to ask for — said, not lost."""
+    client = EtaxesClient("good", send=ShufflingPortal(batch([("20261001", 60)])))
+    with pytest.raises(PortalError, match=r"01.10.2026"):
+        list(client.vat_deposit_operations(date(2026, 10, 1), date(2026, 10, 3)))
 
 
 def test_an_operation_after_the_balance_waits_for_next_time():

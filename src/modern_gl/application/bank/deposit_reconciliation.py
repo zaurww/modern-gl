@@ -108,14 +108,16 @@ def reconcile_deposit(
     )
     references = deposit_references(conn, company_id, place)
     free = list(booked.lines)
-    by_reference = {references[x.document_id]: x for x in free if references.get(x.document_id)}
+    matched: set[int] = set()  # a receipt may stand twice: each line is one operation's
     period = [op for op in operations if op.done and date_from <= op.day <= date_to]
     for op in sorted(period, key=lambda x: x.moment):
-        line = by_reference.get(op.reference)
+        named = [x for x in free if references.get(x.document_id) == op.reference]
+        line = same_line(named, op) or next(iter(named), None)
         if line is None:
             line = same_line([x for x in free if not references.get(x.document_id)], op)
         if line is None:
-            day = _booked_on(conn, company_id, references, op.reference)
+            others = {d: r for d, r in references.items() if d not in matched}
+            day = _booked_on(conn, company_id, others, op.reference)
             if day is None:
                 result.rows.append(ReconciledRow(PORTAL_ONLY, op))
             else:
@@ -123,6 +125,7 @@ def reconcile_deposit(
                 result.rows.append(ReconciledRow(DIFFERENT, op, note=note))
             continue
         free.remove(line)
+        matched.add(line.document_id)
         note = _difference(op, line)
         result.rows.append(ReconciledRow(DIFFERENT if note else SAME, op, line, note))
     result.rows += [ReconciledRow(BOOKS_ONLY, line=line) for line in free]

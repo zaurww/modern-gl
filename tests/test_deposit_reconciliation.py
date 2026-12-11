@@ -118,6 +118,33 @@ def test_loaded_on_another_day_is_said(ledger, firm):
     ]
 
 
+def test_one_receipt_twice_in_the_books_is_one_operation_and_one_extra(ledger, firm):
+    """Alfa's 12.44 of 02.10 came from the portal twice under one receipt (2026-12-11: «x
+    not in list»): both loaded, both the same. The portal read right has it once — the
+    second one is only in the books."""
+    cid, place = firm["cid"], firm["place"]
+    twice = [*operations(), operations()[1]]
+    ledger.bank.import_vat_deposit(cid, place, twice, 100000)
+
+    def states(portal):
+        seen = reconcile_deposit(
+            ledger.conn, cid, place, portal, 100000, "2026-10-02", "2026-10-02"
+        )
+        return [(row.state, row.op.net if row.op else None) for row in seen.rows]
+
+    assert states(twice) == [(SAME, -1244), (SAME, -1244), (SAME, -94000)]
+    assert states(operations()) == [(SAME, -1244), (SAME, -94000), (BOOKS_ONLY, None)]
+
+
+def test_one_receipt_twice_on_the_portal_once_in_the_books(ledger, firm):
+    """The other way round: the second one is missing from the books, not «another day»."""
+    cid, place = firm["cid"], firm["place"]
+    ledger.bank.import_vat_deposit(cid, place, operations(), 100000)
+    twice = [*operations(), operations()[1]]
+    seen = reconcile_deposit(ledger.conn, cid, place, twice, 100000, "2026-10-02", "2026-10-02")
+    assert [row.state for row in seen.rows] == [SAME, PORTAL_ONLY, SAME]
+
+
 def test_a_reconciled_period_warns_of_a_change_since(ledger, firm):
     """01–03.10 marked reconciled; then a fee of 5.00 on 02.10 in the books, and the portal
     shows 90.00 of 03.10 gone (another balance now: 910.00)."""
