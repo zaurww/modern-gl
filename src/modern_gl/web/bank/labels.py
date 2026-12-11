@@ -100,6 +100,11 @@ def review_labels() -> dict[str, str]:
         "leftSome": tr("не загружаем: {n}", n="{n}"),
         "markedKindAsk": tr("Вид для отмеченных…"),
         "markedAccountAsk": tr("Счёт для отмеченных…"),
+        "markedFolderAsk": tr("Группа для отмеченных…"),
+        "chooseFolder": tr("— выберите группу —"),
+        "newFolder": tr("Новая группа…"),
+        "folderName": tr("Название группы"),
+        "folderHint": tr("Счёт группы задаётся в «Коды привязки счетов»."),
         "reviewMarkedHint": tr(
             "Отмечено контрагентов: {n}. Применится ко всем их операциям.", n="{n}"
         ),
@@ -181,7 +186,6 @@ def split_labels() -> dict[str, str]:
         "rateSource": tr("Откуда"),
         "noRate": tr("курса нет"),
         "rateByHand": tr("Курс вручную"),
-        "bankSettings": tr("Коды привязки счетов…"),
         "accountDetails": tr("Реквизиты счёта…"),
         "accountClosed": tr("Счёт закрыт"),
         "closedHint": tr("Закрытый счёт остаётся в списке — в конце своей группы"),

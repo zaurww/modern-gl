@@ -43,6 +43,7 @@ from modern_gl.domain.dates import date_range
 from modern_gl.domain.errors import LedgerError
 from modern_gl.i18n import tr
 from modern_gl.web.bank import new, split, types
+from modern_gl.web.bank.folders import folder_of, folders_json
 from modern_gl.web.bank.places import account_names, key_of, place_of
 from modern_gl.web.bank.review import (
     groups_json,
@@ -175,7 +176,8 @@ def check(ledger: Ledger, company_id: int, data: Mapping[str, Any]) -> dict[str,
     return {
         **answer,
         # the new lines by counterparty, the doubtful first (D293)
-        "groups": groups_json(groups, names, _titled),
+        "groups": groups_json(groups, names, _titled, folder_of(ledger.conn, company_id)),
+        "folders": folders_json(ledger.conn, company_id),
         "kinds": kinds(own, file_kinds, FILE_KINDS),
         "listKey": _list_key(ledger, company_id, places.values()),
         **_balances(ledger, company_id, files, seen, rows, ticked, written=False),

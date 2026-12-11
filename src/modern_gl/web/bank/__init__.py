@@ -17,6 +17,7 @@ from modern_gl.web.bank.answers import (
     file_check,
     file_load,
     file_page,
+    folder_take,
     line_change,
     line_fact,
     line_lists,
@@ -73,6 +74,7 @@ register(
         writes=(
             Write("bank/new", account_add),
             Write("bank/types", type_add),
+            Write("bank/folder", folder_take),
             Write("bank/advances", advances_offset),
             Write("bank/advances/check", advances_check),
             Write("bank/rates", rates_load, alone=True),

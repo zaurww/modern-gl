@@ -2,7 +2,7 @@
 D78, D184, D282): the account of each kind of operation, of a tax by its budget code, of
 the company's own kinds — shown by name (D276). The rules are `application.bank.settings`
 and `account_rules`; here only JSON. A row's key: `kind:supplier`, `role:bank_fee`,
-`tax:4121211`, `own:7`."""
+`tax:4121211`, `own:7`, `group:31:supplier` (a folder of counterparties, D297)."""
 
 from __future__ import annotations
 
@@ -83,8 +83,22 @@ def read(ledger: Ledger, company_id: int) -> dict[str, Any]:
         )
         for t in found.types
     ]
+    folders = [
+        _row(
+            f"group:{g.group_id}:{g.kind}",
+            f"{tr(KIND_NAMES[g.kind])} · {g.name}",
+            _account(cat, g.account_id),
+            tr("— как у вида —"),
+        )
+        for g in found.groups
+    ]
     groups = [
         {"title": tr("По виду операции"), "hint": "", "rows": by_kind},
+        {
+            "title": tr("По группе контрагентов"),
+            "hint": tr("Когда долга нет: аванс новому контрагенту идёт на счёт его группы."),
+            "rows": folders,
+        },
         {
             "title": tr("Налоги — по коду бюджета"),
             "hint": tr("Новый код спрашивается при первой оплате и остаётся здесь."),
@@ -103,8 +117,13 @@ def save(ledger: Ledger, company_id: int, data: dict[str, Any]) -> dict[str, Any
     if not isinstance(sent, dict):
         raise ValueError(tr("Неверные данные формы"))
     said: dict[str, dict[str, int | None]] = {"kind": {}, "role": {}, "tax": {}, "own": {}}
+    folders: dict[tuple[int, str], int | None] = {}
     for key, value in sent.items():  # pyright: ignore[reportUnknownVariableType]
         what, _, name = str(key).partition(":")  # pyright: ignore[reportUnknownArgumentType]
+        group, _, kind = name.partition(":")
+        if what == "group" and group.isdecimal() and kind:
+            folders[int(group), kind] = form_id(value)
+            continue
         if what not in said or not name or (what == "own" and not name.isdecimal()):
             raise ValueError(tr("Неверные данные формы"))
         said[what][name] = form_id(value)
@@ -115,6 +134,7 @@ def save(ledger: Ledger, company_id: int, data: dict[str, Any]) -> dict[str, Any
         move_fees=data.get("action") == "moveFees",
         kind_accounts=said["kind"],
         tax_accounts=said["tax"],
+        group_accounts=folders,
     )
     message = tr("Сохранено")
     if moved:

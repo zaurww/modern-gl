@@ -1,6 +1,7 @@
 /** Operations from outside — the tax portal, a bank's file — looked through by counterparty
  * before they are loaded (D290): what the server says of them. Whose they are, the page that
  * shows them knows; `Review` does not. */
+import { post } from "../../shared/api/http.ts";
 import type { FileRow } from "./api.ts";
 
 type KindChoice = { kind: string; label: string };
@@ -11,6 +12,7 @@ export type ReviewGroup = {
   name: string;
   fullName: string;
   tin: string;
+  folder?: string; // the folder of the directory the counterparty is in (D297)
   direction: "in" | "out";
   in: string;
   out: string;
@@ -29,4 +31,13 @@ export type Reviewed = {
   groups?: ReviewGroup[];
   kinds?: Record<"in" | "out" | "any", KindChoice[]>;
   rows: FileRow[];
+  folders?: Folder[]; // the folders a counterparty may be put into
 };
+
+/** A folder of the counterparties' directory (D297): its settlement account is a rule. */
+export type Folder = { id: number; name: string };
+export type Party = { tin: string; name: string };
+
+/** The counterparties put into a folder: its id, or the name of a new one. */
+export const setFolder = (company: string, parties: Party[], group: number | string) =>
+  post<{ done: true; message: string; moved: number; folders: Folder[] }>(company, "bank/folder", { parties, group });

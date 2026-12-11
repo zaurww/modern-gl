@@ -151,6 +151,7 @@ def test_the_block_says_the_rules_by_name(site, firm):
     assert bank["title"] == "Банк и касса"
     assert [g["title"] for g in bank["groups"]] == [
         "По виду операции",
+        "По группе контрагентов",
         "Налоги — по коду бюджета",
         "Свои виды операций",
     ]
@@ -170,7 +171,7 @@ def test_the_block_says_the_rules_by_name(site, firm):
     assert (supplier["label"], supplier["account"]) == ("Поставщик", None)
     assert supplier["nothing"] == "Расчёты с поставщиками и подрядчиками"
     assert by_kind[4]["label"] == "Комиссия банка"
-    assert bank["groups"][1]["rows"] == [] and bank["groups"][2]["rows"] == []
+    assert all(g["rows"] == [] for g in bank["groups"][1:])
 
 
 def test_the_fee_account_is_named_and_old_fees_are_moved(site, firm):
@@ -196,10 +197,10 @@ def test_a_kind_and_a_budget_code_get_their_accounts(site, firm):
     assert save(site, "bindings/bank", {"rows": rows})[0] == 200
     bank, chosen = block(site)
     assert (chosen["kind:supplier"], chosen["tax:4121211"]) == (ids["60.1"], ids["26"])
-    [tax] = bank["groups"][1]["rows"]
+    [tax] = bank["groups"][2]["rows"]
     assert (tax["label"], tax["nothing"]) == ("4121211", "— спросить при загрузке —")
     assert save(site, "bindings/bank", {"rows": {"tax:4121211": None}})[0] == 200
-    assert block(site)[0]["groups"][1]["rows"] == []
+    assert block(site)[0]["groups"][2]["rows"] == []
 
 
 def test_a_kind_of_the_companys_own_gets_its_account(site, firm):
@@ -207,7 +208,7 @@ def test_a_kind_of_the_companys_own_gets_its_account(site, firm):
     made = save(site, "bank/types", {"nature": "supplier", "name": "İcarə", "account": None})[1]
     kind = int(made["kind"][1:])
     bank, _ = block(site)
-    [own] = bank["groups"][2]["rows"]
+    [own] = bank["groups"][3]["rows"]
     assert (own["key"], own["label"], own["account"]) == (f"own:{kind}", "Поставщик · İcarə", None)
     assert save(site, "bindings/bank", {"rows": {f"own:{kind}": ids["26"]}})[0] == 200
     assert block(site)[1][f"own:{kind}"] == ids["26"]

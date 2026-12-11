@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
-from modern_gl.application.bank.account_rules import debt_account, tax_rule
+from modern_gl.application.bank.account_rules import tax_rule
 from modern_gl.application.bank.advances import payment_lines
 from modern_gl.application.bank.check_commands import BankCheckCommands
 from modern_gl.application.bank.deposit_doubts import DEPOSIT_DOUBTS
@@ -50,6 +50,7 @@ from modern_gl.application.bank.operations import (
     default_memo,
     kind_of_account,
 )
+from modern_gl.application.bank.party_groups import settlement_account
 from modern_gl.application.bank.places import BankPlace
 from modern_gl.application.common import now
 from modern_gl.domain.accounts import OUTPUT_VAT
@@ -421,9 +422,9 @@ class VatDepositCommands(BankImportCommands, BankCheckCommands):
             last = self._party_kind(company_id, counterparty, op.direction)
             kind, type_id = last if last else (kind, None)
         account, subconto = (before[0].account_id, before[0].subconto) if before else (None, ())
-        if counterparty is not None and chosen is None:  # the account of the debt (D295)
+        if counterparty is not None and chosen is None:  # of the debt (D295), of the folder (D297)
             numbers = [number for number, _ in op.invoices]
-            owed = debt_account(
+            owed = settlement_account(
                 self.conn, company_id, counterparty, kind, op.direction, op.day, numbers
             )
             if owed is not None and owed != account:

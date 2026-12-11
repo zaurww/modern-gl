@@ -17,6 +17,11 @@ from modern_gl.application.bank.operation_types import (
     operation_type,
     operation_types,
 )
+from modern_gl.application.bank.party_groups import (
+    BankPartyGroupCommands,
+    GroupRule,
+    group_rules,
+)
 from modern_gl.application.ledger import Ledger
 from modern_gl.domain.accounts import ADVANCE_PAID, ADVANCE_RECEIVED, BANK_FEE, UNIDENTIFIED
 from modern_gl.domain.errors import ValidationError
@@ -33,6 +38,7 @@ class BankSettings:
     fees_elsewhere: int  # fees of the open period that are not on the fee account
     kinds: list[KindRule] = field(default_factory=list[KindRule])  # the built-in kinds (D294)
     taxes: list[TaxRule] = field(default_factory=list[TaxRule])  # the taxes by budget code
+    groups: list[GroupRule] = field(default_factory=list[GroupRule])  # the folders (D297)
 
 
 def bank_settings(ledger: Ledger, company_id: int) -> BankSettings:
@@ -45,10 +51,11 @@ def bank_settings(ledger: Ledger, company_id: int) -> BankSettings:
         sum(len(ids) for ids in elsewhere.values()),
         kind_rules(ledger.conn, company_id),
         tax_rules(ledger.conn, company_id),
+        group_rules(ledger.conn, company_id),
     )
 
 
-class BankSettingsCommands(BankOperationTypeCommands, BankImportCommands):
+class BankSettingsCommands(BankOperationTypeCommands, BankImportCommands, BankPartyGroupCommands):
     def set_bank_settings(
         self,
         company_id: int,
@@ -58,6 +65,7 @@ class BankSettingsCommands(BankOperationTypeCommands, BankImportCommands):
         move_fees: bool = False,
         kind_accounts: Mapping[str, int | None] | None = None,
         tax_accounts: Mapping[str, int | None] | None = None,
+        group_accounts: Mapping[tuple[int, str], int | None] | None = None,
     ) -> int:
         """The accounts of the roles and of the company's kinds, what changed of them;
         `move_fees` — the fees of the open period go to the fee account; `kind_accounts`,
@@ -76,5 +84,7 @@ class BankSettingsCommands(BankOperationTypeCommands, BankImportCommands):
                 self.set_kind_account(company_id, kind, account)
             for code, account in (tax_accounts or {}).items():
                 self.set_tax_account(company_id, code, account)
+            for (group, kind), account in (group_accounts or {}).items():
+                self.set_group_account(company_id, group, kind, account)
             fee = self.ledger.account_role(company_id, BANK_FEE)
             return self.move_fees_to(company_id, fee) if move_fees and fee is not None else 0

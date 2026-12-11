@@ -81,7 +81,6 @@ export function BankPage({ company, rest }: { company: string; rest: string[] })
               <More label={d.labels.more} items={[
                 { label: d.labels.newAccount, run: () => setAdding(true) },
                 { label: d.labels.ratesMenu, run: () => location.assign(companyPath(company, "bank/rates")) },
-                { label: d.labels.bankSettings, run: () => location.assign(companyPath(company, "bindings")) },
               ]} />
             )}
             {load(d)}

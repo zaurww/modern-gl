@@ -324,3 +324,29 @@ def test_all_right_on_the_page_posts_the_advance(site, folder, sent):
     assert status == 200, done
     assert by_reference(done)["1003"]["state"] == "проведена"
     assert done["differs"] is False
+
+
+def test_the_marked_counterparties_get_a_folder_and_its_account(site, folder, sent):
+    """D297: Beta — new, no debt — is put into «Xarici» from the check; the folder's rule
+    for a supplier is named in «Коды привязки счетов»; Beta's advance of 300.00 is then
+    shown on that account. A fee names nobody: nothing to put anywhere."""
+    _, seen = post(site, "bank/file/check", {"files": sent})
+    assert seen["folders"] == [] and seen["groups"][0]["folder"] == ""
+    parties = [{"tin": "2200000002", "name": "BETA MMC"}, {"tin": "", "name": ""}]
+    status, done = post(site, "bank/folder", {"parties": parties, "group": "Xarici"})
+    assert (status, done["moved"]) == (200, 1)
+    assert done["message"] == "Контрагентов в группе: 1. Без VÖEN и не в справочнике — пропущены: 1"
+    [xarici] = done["folders"]
+    assert xarici["name"] == "Xarici"
+    bank = next(b for b in get(site, "/api/c/Firm/bindings")["blocks"] if b["section"] == "bank")
+    by_group = next(g for g in bank["groups"] if g["title"] == "По группе контрагентов")
+    assert [r["label"] for r in by_group["rows"]] == ["Поставщик · Xarici", "Покупатель · Xarici"]
+    conn = connect(folder[0] / "Firm.gl")
+    tax = conn.execute("SELECT id, name FROM accounts WHERE code = '68.8'").fetchone()
+    conn.close()
+    key = f"group:{xarici['id']}:supplier"
+    assert post(site, "bindings/bank", {"rows": {key: tax["id"]}})[0] == 200
+    _, seen = post(site, "bank/file/check", {"files": sent})
+    beta = next(g for g in seen["groups"] if g["key"] == "2200000002|out")
+    assert (beta["folder"], beta["account"]) == ("Xarici", tax["name"])
+    assert post(site, "bank/folder", {"parties": "x", "group": 1})[0] == 400

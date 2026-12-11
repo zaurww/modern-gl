@@ -1,6 +1,6 @@
-"""«Коды привязки счетов» in the browser (D294): where each module posts by itself, as the
-company says it — one page, a block a module. The page names no module: a section gives its
-block as it registers (`sections.Bindings`), and saves it itself."""
+"""«Коды привязки счетов» in the browser (D294): where each module posts by itself, as
+the company says it — one page of the sidebar, a block a module. The page names no module:
+a section gives its block as it registers (`sections.Bindings`), and saves it itself."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from modern_gl.web.sections import Answer, Asked, Read, Section, Sent, Write, re
 
 def labels() -> dict[str, str]:
     return {
-        "bindingsTitle": tr("Коды привязки счетов"),
+        "bindings": tr("Коды привязки счетов"),
         "bindingsHint": tr(
             "Куда программа проводит сама. Серым — счёт, который она берёт, пока правила нет."
         ),
@@ -47,5 +47,6 @@ register(
         reads=(Read("bindings", page, page=True),),
         writes=(Write("bindings/{section}", save),),
         labels=labels,
+        nav=True,
     )
 )

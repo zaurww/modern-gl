@@ -306,3 +306,4 @@ docs/decisions`. Новое решение в ветке — `D-new-<slug>.md`, 
 | D294 | «Hesab bağlantı kodları»: куда проводит программа — правило компании, блок на модуль | принято (заменяет страницу «Настройки банка» D62/D78 в вебе; уточняет D35, D282) | [D294-account-binding-codes.md](D294-account-binding-codes.md) |
 | D295 | Оплата идёт на счёт, на котором лежит её долг | принято (уточняет D78, D294) | [D295-payment-follows-its-debt.md](D295-payment-follows-its-debt.md) |
 | D296 | Тесты: схема копией, тяжёлое — меткой `slow` | принято (уточняет D131, D148) | [D296-fast-tests.md](D296-fast-tests.md) |
+| D297 | Группа контрагента: папка справочника задаёт счёт расчётов; привязки — в меню | принято (дополняет D294, D295; опирается на D60) | [D297-counterparty-group-account.md](D297-counterparty-group-account.md) |

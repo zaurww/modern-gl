@@ -124,7 +124,7 @@ def test_a_word_has_one_owner():
 
 def test_the_sidebar_comes_from_the_sections():
     nav = sections.nav(stock_only=False)
-    assert [n["section"] for n in nav] == ["osv", "journal", "bank", "company"]
+    assert [n["section"] for n in nav] == ["osv", "journal", "bank", "bindings", "company"]
     assert sections.home() == "osv"
     assert all(n["title"] for n in nav)
 
@@ -177,7 +177,7 @@ def test_files_may_be_bigger_than_a_form():
 
 def test_a_page_answer_carries_the_sidebar(site):
     data = get(site, "/api/c/Alfa/journal")
-    assert [n["page"] for n in data["nav"]] == ["osv", "journal", "bank", "company"]
+    assert [n["page"] for n in data["nav"]] == ["osv", "journal", "bank", "bindings", "company"]
 
 
 def test_a_stock_only_company_has_no_section_of_the_books(web_folder):

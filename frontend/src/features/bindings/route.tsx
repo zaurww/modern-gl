@@ -7,8 +7,8 @@ import { BindingsForm } from "./BindingsForm.tsx";
 export const route: Route = {
   pages: ["bindings"],
   render: (company) => (
-    <Report<BindingsPage> company={company} page="bindings" current="company" bar="none"
-      title={(d) => d.labels.bindingsTitle} subtitle={() => ""}>
+    <Report<BindingsPage> company={company} page="bindings" current="bindings" bar="none"
+      title={(d) => d.labels.bindings} subtitle={() => ""}>
       {(d) => <BindingsForm data={d} />}
     </Report>
   ),

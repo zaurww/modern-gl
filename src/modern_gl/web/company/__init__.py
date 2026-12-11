@@ -16,7 +16,6 @@ def labels() -> dict[str, str]:
         "companyTin": tr("VÖEN"),
         "companyMode": tr("Что ведётся"),
         "saved": tr("Сохранено"),
-        "accountBindings": tr("Коды привязки счетов"),
         "tinHint": tr("10 цифр. Нужен для портала e-taxes: данные другой фирмы не загрузятся."),
     }
 

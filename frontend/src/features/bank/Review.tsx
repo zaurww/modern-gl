@@ -7,12 +7,16 @@ import { Fragment, useRef, useState } from "react";
 import type { Answer } from "../../shared/api/answer.ts";
 import { Tick, TickAll, tickKeys, useTicks } from "../../shared/ui/Tick.tsx";
 import type { LineAccount } from "./api.ts";
-import type { ReviewGroup, Reviewed } from "./reviewApi.ts";
+import type { Party, ReviewGroup, Reviewed } from "./reviewApi.ts";
 import { ReviewMarked } from "./ReviewMarked.tsx";
 import { arranged, waits, withAccount, withConfirmed, withKind, withLeft, type Decisions, type Show } from "./reviewModel.ts";
 import { GroupRow, OperationRow } from "./ReviewRows.tsx";
 
 const WIDTH = 7; // the columns of the table
+
+/** The counterparties of the groups: those the source names (a fee, a tax name nobody). */
+const parties = (groups: ReviewGroup[]): Party[] =>
+  groups.filter((g) => g.tin || g.fullName).map((g) => ({ tin: g.tin, name: g.fullName }));
 
 export type ReviewProps = {
   seen: Reviewed;
@@ -21,6 +25,8 @@ export type ReviewProps = {
   decide: (next: Decisions) => void;
   loadAccounts: (q: string, signal: AbortSignal) => Promise<LineAccount[]>;
   onNewKind: (key: string, nature: string) => void;
+  /** The marked counterparties put into a folder of the directory (D297). */
+  onFolder?: (parties: Party[], group: number | string) => void;
   disabled: boolean;
 };
 
@@ -78,6 +84,8 @@ export function Review(props: ReviewProps) {
               loadAccounts={props.loadAccounts}
               onKind={(kind) => decide(withKind(d, groups, ticks.keys, kind))}
               onAccount={(account) => decide(withAccount(d, ticks.keys, account))}
+              folders={seen.folders ?? []}
+              onFolder={props.onFolder && ((group) => props.onFolder?.(parties(groups.filter((g) => ticks.has(g.key))), group))}
               onConfirm={() => decide(withConfirmed(d, ticks.keys))}
               onLeave={(out) => leave(ticks.keys, out)} />
             <button type="button" className="add" onClick={ticks.clear}>{labels.unmark}</button>

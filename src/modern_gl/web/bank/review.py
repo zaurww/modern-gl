@@ -41,15 +41,25 @@ def kinds(
 Titled = Callable[[ImportedOperation], tuple[str, str, bool]]
 
 
+# (VÖEN, name) → the folder of the directory the counterparty is in (D297)
+Folder = Callable[[str, str], str]
+
+
 def groups_json(
-    groups: Sequence[ReviewGroup], names: Mapping[int, str], titled: Titled | None = None
+    groups: Sequence[ReviewGroup],
+    names: Mapping[int, str],
+    titled: Titled | None = None,
+    folder: Folder | None = None,
 ) -> list[dict[str, Any]]:
     """The groups; `names` — the GL accounts' names; `titled` — what a group that is not
-    a counterparty's is called (a bank file's fees, transfers…)."""
-    return [_group(g, names, titled) for g in groups]
+    a counterparty's is called (a bank file's fees, transfers…); `folder` — the folder
+    of a counterparty."""
+    return [_group(g, names, titled, folder) for g in groups]
 
 
-def _group(g: ReviewGroup, names: Mapping[int, str], titled: Titled | None) -> dict[str, Any]:
+def _group(
+    g: ReviewGroup, names: Mapping[int, str], titled: Titled | None, folder: Folder | None
+) -> dict[str, Any]:
     first = g.rows[0]
     accounts = [names.get(a or 0, "") for r in g.rows for a in r.accounts]
     said = {kind_of(r) for r in g.rows}
@@ -60,6 +70,7 @@ def _group(g: ReviewGroup, names: Mapping[int, str], titled: Titled | None) -> d
         "name": (title or shown_name(first.op)) + after,
         "fullName": "" if title else first.op.name,
         "tin": "" if title else first.op.tin,
+        "folder": folder(first.op.tin, first.op.name) if folder and not title else "",
         "fixed": fixed,
         "direction": g.direction,
         "in": plain(g.amount) if g.direction == IN else "",

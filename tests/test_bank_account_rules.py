@@ -30,6 +30,7 @@ from modern_gl.application.bank.file_review import FileSaid
 from modern_gl.application.bank.files import read_bank_file
 from modern_gl.application.bank.imported import DRAFT, POSTED
 from modern_gl.application.bank.operations import SALARY, SUPPLIER, TAX, load_bank_operation
+from modern_gl.application.bank.party_groups import party_groups
 from modern_gl.application.bank.settings import bank_settings
 from modern_gl.application.bank.statement import place_balance
 from modern_gl.application.ledger.inputs import PostingInput
@@ -214,3 +215,45 @@ def test_the_account_a_person_chose_is_over_the_debts(ledger, owing):
     said = FileSaid(accounts={"3300000003|out": acc["60.1"]}, confirmed=["3300000003|out"])
     load(ledger, owing, said)
     assert lines(ledger, cid, "2002") == [("60.1", 20000)]
+
+
+def test_a_new_counterparty_goes_to_the_account_of_its_folder(ledger, firm):
+    """D297: Beta is new — no debt, no last time. Put into «Xarici» whose rule for a
+    supplier is 60.5, its advance of 300.00 goes there, not to 60.1 of the guess."""
+    cid, acc = firm["cid"], firm["acc"]
+    assert ledger.bank.set_party_group(cid, [("2200000002", "BETA MMC")], "Xarici") == 1
+    [(group, name)] = party_groups(ledger.conn, cid)
+    assert name == "Xarici"
+    ledger.bank.set_group_account(cid, group, SUPPLIER, acc["60.5"])
+    rows = load(ledger, firm, FileSaid(confirmed=[BETA]))
+    assert rows["1003"].state == POSTED
+    assert lines(ledger, cid, "1003") == [("60.5", 30000)]
+    assert balance(ledger, firm) == 470000  # 5 000.00 − 300.00
+    assert [(g.name, g.kind, g.account_id) for g in bank_settings(ledger, cid).groups] == [
+        ("Xarici", "supplier", acc["60.5"]),
+        ("Xarici", "customer", None),
+    ]
+
+
+def test_the_debt_is_before_the_folder_and_the_same_name_is_one_folder(ledger, owing):
+    """Gamma is owed 500.00 on 60.5; its folder says 60.1 — the debt wins: 60.5."""
+    cid, acc = owing["cid"], owing["acc"]
+    ledger.bank.set_party_group(cid, [("3300000003", "QAMMA MMC")], "Yerli")
+    ledger.bank.set_party_group(cid, [("1100000001", "ALFA MMC")], " yerli ")
+    [(group, _)] = party_groups(ledger.conn, cid)  # one folder, however it is typed
+    ledger.bank.set_group_account(cid, group, SUPPLIER, acc["60.1"])
+    load(ledger, owing, FileSaid(confirmed=["3300000003|out"]))
+    assert lines(ledger, cid, "2002") == [("60.5", 20000)]
+
+
+def test_a_folder_rule_takes_only_a_folder_and_a_posting_account(ledger, firm):
+    cid, acc = firm["cid"], firm["acc"]
+    ledger.bank.set_party_group(cid, [("2200000002", "BETA MMC")], "Xarici")
+    [(group, _)] = party_groups(ledger.conn, cid)
+    with pytest.raises(ValidationError):
+        ledger.bank.set_group_account(cid, group, SUPPLIER, acc["60"])  # a group of accounts
+    with pytest.raises(ValidationError):
+        ledger.bank.set_group_account(cid, group, TAX, acc["69"])
+    with pytest.raises(ValidationError):
+        ledger.bank.set_group_account(cid, 10**6, SUPPLIER, acc["60.5"])
+    assert ledger.bank.set_party_group(cid, [("", "NOBODY KNOWN")], group) == 0

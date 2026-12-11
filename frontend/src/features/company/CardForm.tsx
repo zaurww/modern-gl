@@ -41,7 +41,6 @@ export function CardForm({ data }: { data: CompanyCard }) {
           <button type="submit" className="primary" disabled={busy || !changed}>{labels.save}</button>
         </div>
       )}
-      <p className="hint"><a href={companyPath(data.company, "bindings")}>{labels.accountBindings}</a></p>
     </form>
   );
 }

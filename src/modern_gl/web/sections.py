@@ -29,8 +29,8 @@ PACKAGES = {
     "document": "modern_gl.web.document",
     "cells": "modern_gl.web.cells",
     "bank": "modern_gl.web.bank",
-    "company": "modern_gl.web.company",
     "bindings": "modern_gl.web.bindings",
+    "company": "modern_gl.web.company",
 }
 
 Answer = dict[str, Any]

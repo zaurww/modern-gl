@@ -15,6 +15,7 @@ import { Rows } from "./ImportRows.tsx";
 import { NewAccountCard } from "./NewAccount.tsx";
 import { NewKind } from "./NewKind.tsx";
 import { Review } from "./Review.tsx";
+import { setFolder } from "./reviewApi.ts";
 import { undecided, withKind, withLeft, type Decisions } from "./reviewModel.ts";
 import { loadRates } from "./settingsApi.ts";
 import { sentParts } from "./splitApi.ts";
@@ -186,6 +187,10 @@ export function BankFile({ data }: { data: Answer }) {
           )}
           {reviewed && !byLine && (
             <Review seen={seen} labels={labels} decisions={decisions} decide={decide} loadAccounts={accounts} disabled={busy}
+              onFolder={(parties, group) => void setFolder(company, parties, group).then(
+                () => decide(decisions), // the accounts are the folder's now: asked again
+                (e) => setProblem(e instanceof Problem ? e.message : String(e)),
+              )}
               onNewKind={(key, kind) => {
                 const way = seen.groups?.find((g) => g.key === key)?.direction ?? "out";
                 const nature = seen.kinds?.[way].find((k) => k.kind === kind);

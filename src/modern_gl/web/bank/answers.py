@@ -35,6 +35,7 @@ from modern_gl.web.bank import (
     details,
     edit,
     file,
+    folders,
     line,
     marked,
     new,
@@ -333,6 +334,12 @@ def type_add(sent: Sent) -> Answer:
     """A kind of the company's own (D282, `types.add`)."""
     with sent.ledger() as (ledger, company_id):
         return types.add(ledger, company_id, sent.data)
+
+
+def folder_take(sent: Sent) -> Answer:
+    """The counterparties of a load put into a folder (D297, `folders.take`)."""
+    with sent.ledger() as (ledger, company_id):
+        return folders.take(ledger, company_id, sent.data)
 
 
 def line_post(sent: Sent) -> Answer:

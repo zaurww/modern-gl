@@ -2,7 +2,6 @@
 
 AZ: dict[str, str] = {
     "Коды привязки счетов": "Hesab bağlantı kodları",
-    "Коды привязки счетов…": "Hesab bağlantı kodları…",
     "Куда программа проводит сама. Серым — счёт, который она берёт, пока правила нет.": (
         "Proqram özü hara keçirir. Boz rəngdə — qayda olmayanda götürdüyü hesab."
     ),
@@ -17,4 +16,20 @@ AZ: dict[str, str] = {
     "— как у вида —": "— növdəki kimi —",
     "Код бюджета не указан": "Büdcə kodu göstərilməyib",
     "Нужен активный счёт проводок": "Aktiv yazılış hesabı lazımdır",
+    "По группе контрагентов": "Kontragent qrupu üzrə",
+    "Когда долга нет: аванс новому контрагенту идёт на счёт его группы.": (
+        "Borc olmayanda: yeni kontragentə avans onun qrupunun hesabına yazılır."
+    ),
+    "Группа для отмеченных…": "Seçilmişlər üçün qrup…",
+    "— выберите группу —": "— qrup seçin —",
+    "Новая группа…": "Yeni qrup…",
+    "Название группы": "Qrupun adı",
+    "Счёт группы задаётся в «Коды привязки счетов».": (
+        "Qrupun hesabı «Hesab bağlantı kodları»nda göstərilir."
+    ),
+    "Контрагентов в группе: {n}": "Qrupdakı kontragentlər: {n}",
+    "Без VÖEN и не в справочнике — пропущены: {n}": (
+        "VÖEN-siz və soraqçada olmayanlar buraxıldı: {n}"
+    ),
+    "Группа контрагентов не найдена": "Kontragent qrupu tapılmadı",
 }

@@ -32,7 +32,7 @@ export function GroupRow({ group: g, open, onOpen, onLeave, tick, ...props }: Gr
           <Toggle open={open} labels={labels} onToggle={onOpen} />
           <span>
             {g.name}
-            {g.tin && <span className="under">{g.tin}</span>}
+            {(g.tin || g.folder) && <span className="under">{[g.tin, g.folder].filter(Boolean).join(" · ")}</span>}
             {waits(g, d) && (
               <span className="under tone amber">
                 {g.doubt}{" "}

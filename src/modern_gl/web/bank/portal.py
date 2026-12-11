@@ -52,6 +52,7 @@ from modern_gl.infrastructure.etaxes import EtaxesClient, PortalError, TokenExpi
 from modern_gl.infrastructure.etaxes import company_name as firm_name
 from modern_gl.infrastructure.etaxes import company_tin as firm_tin
 from modern_gl.web.bank import opening, reconciled, types
+from modern_gl.web.bank.folders import folder_of, folders_json
 from modern_gl.web.bank.places import account_names, place_of
 from modern_gl.web.bank.review import (
     groups_json,
@@ -268,7 +269,10 @@ def check(
         **_answer(ledger, company_id, place, fetched, seen.rows, ticked, today, after, {}),
         **_start(ledger.conn, company_id, place, fetched, after),
         "summary": totals(seen.rows, groups, seen.known) if can_write else preview_summary(seen),
-        "groups": groups_json(groups, account_names(ledger.conn, company_id)),
+        "groups": groups_json(
+            groups, account_names(ledger.conn, company_id), None, folder_of(ledger.conn, company_id)
+        ),
+        "folders": folders_json(ledger.conn, company_id),
         "kinds": kinds(own),
         "canWrite": can_write,
         # nothing left to load: how the period agrees with the portal (D118)

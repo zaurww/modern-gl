@@ -19,6 +19,7 @@ import { bindPortal, checkPortal, loadPortal, portalProgress, signInPortal, type
 import { PortalLoaded } from "./PortalLoaded.tsx";
 import { Reconciled } from "./Reconciled.tsx";
 import { Review } from "./Review.tsx";
+import { setFolder } from "./reviewApi.ts";
 import { read, undecided, withKind, written, type Decisions } from "./reviewModel.ts";
 
 /** The operations to load: every one that can be, but those left out. */
@@ -215,6 +216,10 @@ export function BankPortal({ data }: { data: PortalPage }) {
           )}
           {seen.canWrite ? (
             <Review seen={seen} labels={labels} decisions={decisions} decide={decide} loadAccounts={accounts}
+              onFolder={(parties, group) => void setFolder(company, parties, group).then(
+                () => decide(decisions), // the accounts are the folder's now: asked again
+                (e) => setProblem(e instanceof Problem ? e.message : String(e)),
+              )}
               disabled={Boolean(busy)}
               onNewKind={(key, kind) => {
                 const way = seen.groups?.find((g) => g.key === key)?.direction ?? "out";

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, fields, replace
 
-from modern_gl.application.bank.account_rules import debt_account
 from modern_gl.application.bank.advances import payment_lines
 from modern_gl.application.bank.deposit_import import invoices_in
 from modern_gl.application.bank.file_import import Payment, payment_check
@@ -25,6 +24,7 @@ from modern_gl.application.bank.operations import (
     load_bank_operations,
 )
 from modern_gl.application.bank.parties import statement_party
+from modern_gl.application.bank.party_groups import settlement_account
 from modern_gl.application.invoices import PartyNumbers
 from modern_gl.application.invoices.counterparties import short_name
 from modern_gl.domain.accounts import ADVANCE_PAID, ADVANCE_RECEIVED
@@ -145,9 +145,9 @@ class BankPartyCommands(BankImportCommands):
             else []
         )
         owed = None
-        if said is None and counterparty is not None:  # the account of the debt (D295)
+        if said is None and counterparty is not None:  # of the debt (D295), of its folder (D297)
             numbers = [number for number, _ in invoices]
-            owed = debt_account(
+            owed = settlement_account(
                 self.conn, company_id, counterparty, op.kind, op.direction, op.day, numbers
             )
         said = said or owed
