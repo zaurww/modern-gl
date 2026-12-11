@@ -12,6 +12,21 @@ export type Decisions = {
 
 export const undecided: Decisions = { kinds: {}, accounts: {}, confirmed: new Set(), left: new Set() };
 
+/** The decisions as text and back: kept while the page is away (another tab of the program),
+ * so what the person answered is there on return. Text that is not decisions — undecided. */
+export const written = (d: Decisions): string =>
+  JSON.stringify({ kinds: d.kinds, accounts: d.accounts, confirmed: [...d.confirmed], left: [...d.left] });
+
+export function read(text: string | null): Decisions {
+  try {
+    const d = JSON.parse(text ?? "");
+    if (typeof d.kinds !== "object" || typeof d.accounts !== "object" || !d.kinds || !d.accounts) return undecided;
+    return { kinds: d.kinds, accounts: d.accounts, confirmed: new Set<string>(d.confirmed), left: new Set<string>(d.left) };
+  } catch {
+    return undecided;
+  }
+}
+
 const party = (key: string) => key.slice(0, key.lastIndexOf("|"));
 
 /** The kind of the groups `keys`: the account follows it, the choice answers the doubt. The

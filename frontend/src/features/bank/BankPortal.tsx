@@ -19,13 +19,29 @@ import { bindPortal, checkPortal, loadPortal, portalProgress, signInPortal, type
 import { PortalLoaded } from "./PortalLoaded.tsx";
 import { Reconciled } from "./Reconciled.tsx";
 import { Review } from "./Review.tsx";
-import { undecided, withKind, type Decisions } from "./reviewModel.ts";
+import { read, undecided, withKind, written, type Decisions } from "./reviewModel.ts";
 
 /** The operations to load: every one that can be, but those left out. */
 const takenOf = (d: Decisions, seen: PortalAnswer) =>
   seen.rows.filter((r) => r.ticked !== null && !d.left.has(r.reference)).map((r) => r.reference);
 
 /** What a request says of the decisions; nothing seen yet — the portal is read anew. */
+/** Where the decisions wait while the page is away: this browser tab, by the period read. */
+const keptAt = (company: string, key: string, p: { from: string; to: string }) => `portal:${company}:${key}:${p.from}:${p.to}`;
+const keep = (at: string, d: Decisions | null) => {
+  try {
+    if (d) sessionStorage.setItem(at, written(d));
+    else sessionStorage.removeItem(at);
+  } catch { /* no storage: the decisions live as long as the page */ }
+};
+const keptDecisions = (at: string): Decisions => {
+  try {
+    return read(sessionStorage.getItem(at));
+  } catch {
+    return undecided;
+  }
+};
+
 const bodyOf = (d: Decisions, seen: PortalAnswer | null) => ({
   take: seen ? takenOf(d, seen) : null, accounts: d.accounts, kinds: d.kinds, confirmed: [...d.confirmed],
 });
@@ -56,7 +72,9 @@ export function BankPortal({ data }: { data: PortalPage }) {
   const [question, setQuestion] = useState<{ ask: string; tin: string } | null>(null);
   const [busy, setBusy] = useState("");
   const [problem, setProblem] = useState("");
-  const [decisions, setDecisions] = useState<Decisions>(undecided);
+  const at = keptAt(company, account.key, period);
+  // back on the page: what was read is kept by the server, what was answered — here
+  const [decisions, setDecisions] = useState<Decisions>(() => (data.kept ? keptDecisions(at) : undecided));
   const [adding, setAdding] = useState<{ key: string; nature: { kind: string; label: string } } | null>(null);
   const reading = busy === labels.portalReads;
   const progress = useProgress(reading, company, account.key, labels.seconds);
@@ -64,22 +82,29 @@ export function BankPortal({ data }: { data: PortalPage }) {
 
   const asked = useRef(0); // the last request: an answer to an earlier one is late
   /** Signed in first (the program's window, when no sign-in lives), then the server reads
-   * the portal; `write` — the operations into the books, posted or (`post`) drafts. */
-  const ask = async (write: boolean, post = true): Promise<void> => {
+   * the portal; `write` — the operations into the books, posted or (`post`) drafts; `kept` —
+   * the page came back: what the server read a moment ago is shown, the portal not read. */
+  const ask = async (write: boolean, post = true, kept = false): Promise<void> => {
     ++asked.current;
-    const body = { ...period, ...bodyOf(decisions, seen) };
+    const body = { ...period, ...bodyOf(decisions, seen), kept };
+    if (!kept && !seen) keep(at, null); // read anew: the answers to the old reading go
     setBusy(labels.portalWaits);
     try {
-      const signed = await signInPortal(company, account.key);
+      // what was read a moment ago needs no portal: no sign-in, no window
+      const signed = kept ? {} : await signInPortal(company, account.key);
       if (signed.ask) {
         setQuestion({ ask: signed.ask, tin: signed.askTin ?? "" });
         setBusy("");
         return;
       }
       setBusy(labels.portalReads);
-      setSeen(write ? await loadPortal(company, account.key, { ...body, post })
-        : await checkPortal(company, account.key, body, new AbortController().signal));
+      const answer = write ? await loadPortal(company, account.key, { ...body, post })
+        : await checkPortal(company, account.key, body, new AbortController().signal);
+      setSeen(answer);
       setProblem("");
+      if (write) keep(at, null);
+      // the operations left out before the page went away: the balances said without them
+      else if (kept && decisions.left.size) recheck(decisions, answer);
     } catch (e) {
       setProblem(e instanceof Problem ? e.message : String(e));
     }
@@ -88,9 +113,13 @@ export function BankPortal({ data }: { data: PortalPage }) {
   /** A decision is shown at once; what it changes — the account, the balance — the server
    * says a moment later, the page goes on meanwhile. */
   const decide = (next: Decisions) => {
-    const mine = ++asked.current;
     setDecisions(next);
-    const body = { ...period, ...bodyOf(next, seen) };
+    keep(at, next);
+    recheck(next, seen);
+  };
+  const recheck = (next: Decisions, shown: PortalAnswer | null) => {
+    const mine = ++asked.current;
+    const body = { ...period, ...bodyOf(next, shown) };
     checkPortal(company, account.key, body, new AbortController().signal).then(
       (answer) => {
         if (mine !== asked.current) return;
@@ -107,9 +136,9 @@ export function BankPortal({ data }: { data: PortalPage }) {
    * is read at once — the same button is not pressed twice (once: `started`). */
   const started = useRef(false);
   useEffect(() => {
-    if (!data.start || started.current) return;
+    if (!(data.start || data.kept) || started.current) return;
     started.current = true;
-    void ask(false);
+    void ask(false, true, data.kept);
   }, []);
 
   /** «Да» — the portal's firm is this company: remember its VÖEN, then read the portal. */

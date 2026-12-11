@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ReviewGroup } from "./portalApi.ts";
-import { arranged, undecided, waits, withAccount, withKind, withLeft } from "./reviewModel.ts";
+import { arranged, read, undecided, waits, withAccount, withKind, withLeft, written } from "./reviewModel.ts";
 
 const group = (key: string, more: Partial<ReviewGroup> = {}): ReviewGroup => ({
   key, name: key, fullName: key, tin: "", direction: key.endsWith("|in") ? "in" : "out", in: "", out: "",
@@ -30,4 +30,11 @@ test("a group left out waits for nothing; taken back — it waits again", () => 
   assert.equal(waits(g, undecided), true);
   assert.equal(waits(g, out), false);
   assert.equal(waits(g, withLeft(out, ["x|in-1"], false)), true);
+});
+
+test("the decisions are kept as text and read back; text that is not decisions — undecided", () => {
+  const d = withLeft(withAccount(withKind(undecided, [group("a|in")], ["a|in"], "customer"), ["b|out"], 7), ["a|in-1"], true);
+  assert.deepEqual(read(written(d)), d);
+  assert.equal(read(null), undecided);
+  assert.equal(read("{}"), undecided);
 });

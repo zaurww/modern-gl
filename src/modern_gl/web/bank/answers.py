@@ -426,7 +426,9 @@ def file_load(sent: Sent) -> Answer:
 def portal_page(asked: Asked) -> Answer:
     """«ƏDV depozit с портала» (D272): what was loaded before, the period to load next."""
     view = asked.view
-    return portal.page(view.conn, view.company_id, asked.params["key"], date.today(), asked.query)
+    key = asked.params["key"]
+    where = (view.company, key)
+    return portal.page(view.conn, view.company_id, key, date.today(), asked.query, where)
 
 
 def _portal_read(sent: Sent, again: bool) -> DepositFetched:
@@ -441,8 +443,10 @@ def _portal_read(sent: Sent, again: bool) -> DepositFetched:
 
 def portal_check(sent: Sent) -> Answer:
     """What loading the period from the portal would do, nothing written: the first look
-    reads the portal anew, a tick takes what was read."""
-    fetched = _portal_read(sent, again=sent.data.get("take") is None)
+    reads the portal anew, a tick takes what was read — and the page that came back to
+    what was read a moment ago (`kept`)."""
+    again = sent.data.get("take") is None and not sent.data.get("kept")
+    fetched = _portal_read(sent, again=again)
     with sent.ledger() as (ledger, company_id):
         key = sent.params["key"]
         return portal.check(ledger, company_id, key, sent.data, date.today(), fetched)

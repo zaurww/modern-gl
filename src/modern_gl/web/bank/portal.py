@@ -68,17 +68,25 @@ def page(
     key: str,
     today: date,
     asked: Mapping[str, str] | None = None,
+    where: Where | None = None,
 ) -> dict[str, Any]:
     """The page before loading: what was loaded before, the period to load — the one the
     account's page showed (`asked`: its address), up to today; none — from the day after
     the last one loaded up to today; nothing loaded yet — this month. `start`: the period
     came with «Загрузить с портала» of the account's page and is new — the page reads the
     portal at once, the button is not pressed twice; a period loaded already waits for the
-    person (D115)."""
+    person (D115). `kept`: the portal was read a moment ago and not loaded (`where`) — the
+    page that comes back shows that period as it was read, the portal is not read again."""
     place = deposit_place(conn, company_id, key)
     loads = portal_loads(conn, company_id, place)
     passed = _asked_period(asked or {}, today)
-    first, last = passed or _next_period(loads, today)
+    kept = kept_period(where) if where else None
+    if kept and passed in (None, kept):
+        passed = None
+        first, last = kept
+    else:
+        kept = None
+        first, last = passed or _next_period(loads, today)
     text, again = loaded_text(loads, first, last)
     return {
         "account": {"key": key, "title": place.name},
@@ -87,6 +95,7 @@ def page(
         "loaded": text,
         "again": again,
         "start": passed is not None and not again,
+        "kept": kept is not None,
         "changes": changed_since(conn, company_id, place),
     }
 
@@ -170,6 +179,13 @@ def read_portal(
     with _HELD:
         _READ[where] = (period, fetched, time.monotonic())
     return fetched
+
+
+def kept_period(where: Where) -> tuple[str, str] | None:
+    """The period read from the portal a moment ago and still kept (`KEEP_READ`)."""
+    with _HELD:
+        kept = _READ.get(where)
+    return kept[0] if kept and time.monotonic() - kept[2] < KEEP_READ else None
 
 
 def forget_read(where: Where) -> None:

@@ -12,6 +12,7 @@ export type PortalPage = Answer & {
   loaded: string;
   again: boolean; // the period is loaded already
   start: boolean; // the account's page asked for this period: read the portal at once
+  kept: boolean; // this period was read a moment ago and not loaded: shown as it was read
   changes: string[]; // changed since a reconciliation (D118)
 };
 
@@ -63,7 +64,7 @@ export const markReconciled = (company: string, key: string, period: { from: str
 
 /** `accounts`, `kinds`: what the user chose for a group (its key) — the GL account, the kind;
  * `confirmed` — the groups whose doubt the user answered (D290). */
-export type PortalRequest = Period & { take?: string[] | null; post?: boolean; accounts?: Record<string, number>; kinds?: Record<string, string>; confirmed?: string[] };
+export type PortalRequest = Period & { kept?: boolean; take?: string[] | null; post?: boolean; accounts?: Record<string, number>; kinds?: Record<string, string>; confirmed?: string[] };
 
 /** The portal signed in (the program's window, minutes maybe — the server waits for it in a
  * request of its own); the company's VÖEN not known — is the portal's firm this company? */

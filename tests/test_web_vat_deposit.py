@@ -242,6 +242,24 @@ def test_a_tick_and_the_load_do_not_read_the_portal_again(site, folder, fake):
     assert len(fake.calls) > read
 
 
+def test_coming_back_to_the_page_shows_what_was_read(site, folder, fake):
+    """2026-12-11: «кликну на другую вкладку и вернусь — загрузка пропадает». What was read
+    is kept a few minutes: the page that comes back is told so (`kept`, its period) and
+    asks for it without reading the portal again; loaded — nothing is kept."""
+    signed(site, folder)
+    assert get(site, f"/api/c/Firm/bank/{folder[1]}/portal")["kept"] is False
+    post(site, f"bank/{folder[1]}/portal/check", PERIOD)
+    read = len(fake.calls)
+    page = get(site, f"/api/c/Firm/bank/{folder[1]}/portal")
+    assert (page["kept"], page["start"]) == (True, False)
+    assert page["period"] == {"from": PERIOD["from"], "to": PERIOD["to"]}
+    status, seen = post(site, f"bank/{folder[1]}/portal/check", {**PERIOD, "kept": True})
+    assert status == 200 and seen["rows"]
+    assert len(fake.calls) == read
+    post(site, f"bank/{folder[1]}/portal", PERIOD)
+    assert get(site, f"/api/c/Firm/bank/{folder[1]}/portal")["kept"] is False
+
+
 def test_a_sign_in_for_another_firm_is_refused(site, folder, window):
     window.token = fake_token("1999999999", name="BAŞQA MMC")
     status, seen = post(site, f"bank/{folder[1]}/portal/signin", {})

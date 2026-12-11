@@ -264,6 +264,8 @@ td .opens{display:flex;align-items:flex-start;gap:2px}
 td .opens .toggle{margin-top:1px;flex:none}
 table.review td{vertical-align:top}
 table.review td.grow{min-width:260px}
+main.narrow>div:has(>.wrap>table.review){max-width:1200px}
+table.review .under.tone button.add{margin-left:8px}
 table.rows td .under.tone{font-size:13px;line-height:18px}
 table.rows td .under.amber{color:var(--amber)}
 tr.operation td{color:var(--secondary)}
