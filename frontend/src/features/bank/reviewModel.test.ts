@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ReviewGroup } from "./portalApi.ts";
+import type { ReviewGroup } from "./reviewApi.ts";
 import { arranged, read, undecided, waits, withAccount, withKind, withLeft, written } from "./reviewModel.ts";
 
 const group = (key: string, more: Partial<ReviewGroup> = {}): ReviewGroup => ({

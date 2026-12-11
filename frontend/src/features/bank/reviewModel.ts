@@ -1,7 +1,7 @@
 /** What the user decided of the portal's operations before loading them (D290): the kinds
  * and accounts by group (a counterparty's money one way), the doubts answered, the
  * operations left out. Plain data: the page shows it, the request sends it. */
-import type { ReviewGroup } from "./portalApi.ts";
+import type { ReviewGroup } from "./reviewApi.ts";
 
 export type Decisions = {
   kinds: Record<string, string>;

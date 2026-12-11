@@ -1,4 +1,4 @@
-/** The portal's operations looked through before «Провести» (D290): not line by line but by
+/** Operations from outside looked through before «Провести» (D290): not line by line but by
  * counterparty — its money one way is one row and one decision, the kind and the account.
  * The few the program is not sure of come first, each with why and «Всё верно»; the rest
  * below; a row opens to its operations. A tick marks rows for one action on all of them:
@@ -7,7 +7,7 @@ import { Fragment, useRef, useState } from "react";
 import type { Answer } from "../../shared/api/answer.ts";
 import { Tick, TickAll, tickKeys, useTicks } from "../../shared/ui/Tick.tsx";
 import type { LineAccount } from "./api.ts";
-import type { PortalAnswer, ReviewGroup } from "./portalApi.ts";
+import type { ReviewGroup, Reviewed } from "./reviewApi.ts";
 import { ReviewMarked } from "./ReviewMarked.tsx";
 import { arranged, waits, withAccount, withConfirmed, withKind, withLeft, type Decisions, type Show } from "./reviewModel.ts";
 import { GroupRow, OperationRow } from "./ReviewRows.tsx";
@@ -15,7 +15,7 @@ import { GroupRow, OperationRow } from "./ReviewRows.tsx";
 const WIDTH = 7; // the columns of the table
 
 export type ReviewProps = {
-  seen: PortalAnswer;
+  seen: Reviewed;
   labels: Answer["labels"];
   decisions: Decisions;
   decide: (next: Decisions) => void;

@@ -10,22 +10,31 @@ from dataclasses import dataclass, field, replace
 
 from modern_gl.application.bank.advances import payment_lines
 from modern_gl.application.bank.check_commands import BankCheckCommands
+from modern_gl.application.bank.deposit_doubts import DEPOSIT_DOUBTS
 from modern_gl.application.bank.deposit_import import (
     DepositOperation,
     day_closings,
     plan_deposit_import,
+    portal_loads,
     previous_lines,
 )
 from modern_gl.application.bank.deposit_reconciliation import (
     DepositReconciliation,
     books_figures,
 )
-from modern_gl.application.bank.deposit_review import known_before, review, sure, waiting
 from modern_gl.application.bank.import_commands import (
     BankImportCommands,
     party_key,
     said_of,
     way_key,
+)
+from modern_gl.application.bank.import_review import (
+    Known,
+    ReviewGroup,
+    known_before,
+    review,
+    sure,
+    waiting,
 )
 from modern_gl.application.bank.imported import KNOWN, LINKED, POSTED, ImportRow
 from modern_gl.application.bank.operation_types import OperationType, operation_type
@@ -46,7 +55,7 @@ from modern_gl.application.common import now
 from modern_gl.domain.accounts import OUTPUT_VAT
 from modern_gl.domain.errors import ValidationError
 from modern_gl.i18n import tr
-from modern_gl.infrastructure.db import dry_run, transaction
+from modern_gl.infrastructure.db import Connection, dry_run, transaction
 
 Said = OperationType | str  # the company's own kind the user chose, or a nature
 
@@ -62,6 +71,16 @@ class DepositImported:
     counterparties: int = 0  # added to the directory by VÖEN
     closings: int = 0  # days whose balance by the portal was written
     rows: list[ImportRow] = field(default_factory=list)  # in the order of the portal
+
+
+def deposit_known(conn: Connection, company_id: int, place: BankPlace) -> Known:
+    """What the books knew before a load of the deposit (`import_review.known_before`)."""
+    return known_before(conn, company_id, bool(portal_loads(conn, company_id, place)))
+
+
+def deposit_review(rows: Sequence[ImportRow], known: Known) -> list[ReviewGroup]:
+    """The load by counterparty, the doubts in the deposit's words (D290)."""
+    return review(rows, known, DEPOSIT_DOUBTS)
 
 
 @dataclass(frozen=True)
@@ -105,14 +124,16 @@ class VatDepositCommands(BankImportCommands, BankCheckCommands):
             seen = self.preview_vat_deposit(
                 company_id, place, operations, balance, period, accounts, kinds
             )
-            hold = waiting(review(seen.rows, known_before(self.conn, company_id, place)), confirmed)
+            hold = waiting(
+                deposit_review(seen.rows, deposit_known(self.conn, company_id, place)), confirmed
+            )
         with transaction(self.conn):
-            before = known_before(self.conn, company_id, place)
+            before = deposit_known(self.conn, company_id, place)
             done = self._import_deposit(
                 company_id, place, operations, balance, period, take, post, accounts, kinds, hold
             )
             if confirmed is not None:
-                self._mark_sure(company_id, sure(review(done.rows, before), confirmed))
+                self._mark_sure(company_id, sure(deposit_review(done.rows, before), confirmed))
             return done
 
     def preview_vat_deposit(

@@ -1,43 +1,34 @@
-"""What a person checks before the portal's ƏDV operations go into the books (D290): not
-five hundred lines but the counterparties — each one's money one way is one decision, the
-kind and the account — and of them only the few the program is not sure of. What the books
+"""What a person checks before operations from outside — the tax portal, a bank's file — go
+into the books (D290): not five hundred lines but the counterparties — each one's money
+one way is one decision, the kind and the account — and of them only the few the program is
+not sure of. What the books
 already have — this counterparty, this way, this kind — is a decision made before: it
 passes by itself."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-from modern_gl.application.bank.deposit_import import portal_loads
 from modern_gl.application.bank.import_commands import party_key, way_key
 from modern_gl.application.bank.imported import DRAFT, POSTED, ImportRow
-from modern_gl.application.bank.operations import CUSTOMER, IN, OUT, SUPPLIER, TAX, TRANSFER
-from modern_gl.application.bank.places import BankPlace
-from modern_gl.i18n import N_, fold, tr
+from modern_gl.application.bank.operations import CUSTOMER, IN, OUT, SUPPLIER, TRANSFER
+from modern_gl.i18n import fold, tr
 from modern_gl.infrastructure.db import Connection
 
-# a firm that both pays the company and is paid by it: each way is taken as a payment —
-# from a customer, to a supplier (D291); the one asked is the way that may be a refund
-BOTH_ROLES = {
-    IN: N_(
-        "Этой фирме вы и платите: приход считаем оплатой покупателя. "
-        "Если это возврат ƏDV от поставщика — смените вид"
-    ),
-    OUT: N_(
-        "Эта фирма и сама платит вам: расход считаем оплатой поставщику. "
-        "Если это возврат ƏDV покупателю — смените вид"
-    ),
-}
 PAYMENT = {IN: CUSTOMER, OUT: SUPPLIER}  # what money one way is, when not a refund
 OTHER = {IN: OUT, OUT: IN}
 
-# money going against its kind: a refund, or the kind is wrong
-UNUSUAL = {
-    (SUPPLIER, IN): N_("Поставщик вернул ƏDV? Если это платит покупатель — смените вид"),
-    (CUSTOMER, OUT): N_("Возврат покупателю? Если это оплата поставщику — смените вид"),
-    (TAX, IN): N_("Возврат из бюджета? Бывает редко — проверьте"),
-}
+
+@dataclass(frozen=True)
+class Doubts:
+    """The questions of an account, in its own words (the ƏDV deposit's — `deposit_doubts`):
+    `both_roles` — a firm that both pays the company and is paid by it, by the way asked;
+    `unusual` — money going against its kind (a refund, or the kind is wrong), by
+    (kind, way)."""
+
+    both_roles: Mapping[str, str]
+    unusual: Mapping[tuple[str, str], str]
 
 
 @dataclass(frozen=True)
@@ -72,7 +63,8 @@ class ReviewGroup:
         )
 
 
-def known_before(conn: Connection, company_id: int, place: BankPlace) -> Known:
+def known_before(conn: Connection, company_id: int, started: bool) -> Known:
+    """`started` — the account was loaded from outside before."""
     ways: set[tuple[str, str, str]] = set()
     for r in conn.execute(
         "SELECT DISTINCT o.direction, o.kind, o.tax_code, v.tax_id, v.name "
@@ -86,11 +78,10 @@ def known_before(conn: Connection, company_id: int, place: BankPlace) -> Known:
         party = tax or r["tax_id"] or fold(r["name"] or "")
         if party:
             ways.add((party, r["direction"], r["kind"]))
-    started = bool(portal_loads(conn, company_id, place))
     return Known(frozenset(ways), frozenset(w[0] for w in ways), started)
 
 
-def review(rows: Sequence[ImportRow], known: Known) -> list[ReviewGroup]:
+def review(rows: Sequence[ImportRow], known: Known, doubts: Doubts) -> list[ReviewGroup]:
     """The new operations by counterparty and way: the doubtful first, then by amount."""
     ways: dict[str, list[ImportRow]] = {}
     for row in rows:
@@ -98,7 +89,9 @@ def review(rows: Sequence[ImportRow], known: Known) -> list[ReviewGroup]:
             ways.setdefault(way_key(row.op), []).append(row)
     asked = _both_roles(ways, known)
     groups = [
-        ReviewGroup(key, mine[0].op.direction, tuple(mine), _doubt(mine, known, key in asked))
+        ReviewGroup(
+            key, mine[0].op.direction, tuple(mine), _doubt(mine, known, doubts, key in asked)
+        )
         for key, mine in ways.items()
     ]
     return sorted(groups, key=lambda g: (not g.doubt, -g.amount))
@@ -151,7 +144,7 @@ def waiting(groups: Iterable[ReviewGroup], confirmed: Iterable[str]) -> dict[str
     }
 
 
-def _doubt(rows: Sequence[ImportRow], known: Known, both_roles: bool = False) -> str:
+def _doubt(rows: Sequence[ImportRow], known: Known, doubts: Doubts, both_roles: bool) -> str:
     waiting = [r for r in rows if r.state == DRAFT]
     if waiting:
         why = "; ".join(dict.fromkeys(r.reason for r in waiting if r.reason))
@@ -163,9 +156,9 @@ def _doubt(rows: Sequence[ImportRow], known: Known, both_roles: bool = False) ->
     if (party, way, kinds[0]) in known.ways:
         return ""
     if both_roles:
-        return tr(BOTH_ROLES[way])
-    if (kinds[0], way) in UNUSUAL:
-        return tr(UNUSUAL[kinds[0], way])
+        return tr(doubts.both_roles[way])
+    if (kinds[0], way) in doubts.unusual:
+        return tr(doubts.unusual[kinds[0], way])
     if known.started and party not in known.parties and kinds[0] != TRANSFER:
         return tr("Новый контрагент — проверьте вид")
     return ""

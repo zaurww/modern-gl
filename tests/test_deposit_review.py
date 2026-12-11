@@ -14,8 +14,8 @@ from decimal import Decimal
 import pytest
 
 from modern_gl.application.bank import CUSTOMER, SUPPLIER
+from modern_gl.application.bank.deposit_commands import deposit_known, deposit_review
 from modern_gl.application.bank.deposit_import import parse_operation
-from modern_gl.application.bank.deposit_review import known_before, review
 from modern_gl.application.bank.statement import place_balance
 from tests.helpers.vat_deposit import BETA, OWN_TIN, operations, raw
 
@@ -31,7 +31,7 @@ def firm(deposit_firm):
 def groups(ledger, firm, ops, period=PERIOD, **said):
     cid, place = firm["cid"], firm["place"]
     seen = ledger.bank.preview_vat_deposit(cid, place, ops, 100000, period, **said)
-    return review(seen.rows, known_before(ledger.conn, cid, place))
+    return deposit_review(seen.rows, deposit_known(ledger.conn, cid, place))
 
 
 def load(ledger, firm, ops, period=PERIOD, **said):

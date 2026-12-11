@@ -1,7 +1,8 @@
 /** «ƏDV depozit с портала» (D272) as the server reads and takes it. */
 import type { Answer } from "../../shared/api/answer.ts";
 import { get, post } from "../../shared/api/http.ts";
-import type { FileRow, Opening } from "./api.ts";
+import type { Opening } from "./api.ts";
+import type { Reviewed } from "./reviewApi.ts";
 
 type Period = { from: string; to: string };
 
@@ -16,33 +17,11 @@ export type PortalPage = Answer & {
   changes: string[]; // changed since a reconciliation (D118)
 };
 
-type KindChoice = { kind: string; label: string };
-
-/** A counterparty's new operations going one way: one decision (D290). */
-export type ReviewGroup = {
-  key: string;
-  name: string;
-  fullName: string;
-  tin: string;
-  direction: "in" | "out";
-  in: string;
-  out: string;
-  kind: string | null; // a nature, or «#12» — the company's own kind (D282); null — several
-  nature: string | null;
-  account: string; // by name
-  without: number; // the operations that name no e-qaimə
-  doubt: string; // why to look at it; "" — nothing
-  operations: string[]; // their references
-};
-
 /** The account's opening balance to take, and how the books agree with the portal then. */
 export type PortalOpening = Opening & { balances: string; differs: boolean };
 
-export type PortalAnswer = {
-  groups?: ReviewGroup[]; // before loading
-  kinds?: Record<"in" | "out" | "any", KindChoice[]>;
+export type PortalAnswer = Reviewed & {
   opening?: PortalOpening | null; // after it
-  rows: FileRow[];
   summary: string;
   balances: string;
   differs: boolean;

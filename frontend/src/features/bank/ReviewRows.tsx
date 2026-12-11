@@ -7,7 +7,7 @@ import { day } from "../../shared/lib/day.ts";
 import { Picker } from "../../shared/ui/Picker.tsx";
 import { Toggle } from "../../shared/ui/Toggle.tsx";
 import type { FileRow, LineAccount } from "./api.ts";
-import type { ReviewGroup } from "./portalApi.ts";
+import type { ReviewGroup } from "./reviewApi.ts";
 import type { ReviewProps } from "./Review.tsx";
 import { waits, withAccount, withConfirmed, withKind } from "./reviewModel.ts";
 

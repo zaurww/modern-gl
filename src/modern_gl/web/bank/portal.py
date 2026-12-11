@@ -18,7 +18,11 @@ from collections.abc import Callable, Mapping
 from datetime import date
 from typing import Any
 
-from modern_gl.application.bank.deposit_commands import DepositImported
+from modern_gl.application.bank.deposit_commands import (
+    DepositImported,
+    deposit_known,
+    deposit_review,
+)
 from modern_gl.application.bank.deposit_import import (
     DepositFetched,
     PortalLoad,
@@ -27,7 +31,6 @@ from modern_gl.application.bank.deposit_import import (
     portal_loads,
 )
 from modern_gl.application.bank.deposit_reconciliation import changed_since
-from modern_gl.application.bank.deposit_review import known_before, review
 from modern_gl.application.bank.deposit_words import (
     balance_text,
     loaded_text,
@@ -252,7 +255,7 @@ def check(
     books = _books(ledger, company_id, place, today)
     after = books + sum(r.op.net for r in ticked if r.state == POSTED)
     can_write = any(r.state != KNOWN for r in seen.rows)
-    groups = review(seen.rows, known_before(ledger.conn, company_id, place))
+    groups = deposit_review(seen.rows, deposit_known(ledger.conn, company_id, place))
     own = types.company_types(ledger, company_id)
     return {
         **_answer(ledger, company_id, place, fetched, seen.rows, ticked, today, after, {}),

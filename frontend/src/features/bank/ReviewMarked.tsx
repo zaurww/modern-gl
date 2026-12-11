@@ -5,12 +5,12 @@ import type { Answer } from "../../shared/api/answer.ts";
 import { More } from "../../shared/ui/More.tsx";
 import { Picker } from "../../shared/ui/Picker.tsx";
 import type { LineAccount } from "./api.ts";
-import type { PortalAnswer, ReviewGroup } from "./portalApi.ts";
+import type { ReviewGroup, Reviewed } from "./reviewApi.ts";
 
 type Props = {
   labels: Answer["labels"];
   groups: ReviewGroup[]; // the marked
-  kinds: NonNullable<PortalAnswer["kinds"]>;
+  kinds: NonNullable<Reviewed["kinds"]>;
   loadAccounts: (q: string, signal: AbortSignal) => Promise<LineAccount[]>;
   onKind: (kind: string) => void;
   onAccount: (account: number) => void;

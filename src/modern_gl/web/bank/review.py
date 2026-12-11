@@ -1,5 +1,5 @@
 """What the portal's ƏDV operations are before they are loaded, by counterparty (D290) —
-`application.bank.deposit_review` groups them and says what to check; here only JSON: one
+`application.bank.import_review` groups them and says what to check; here only JSON: one
 row a decision, the kinds it may be given, the operations under it by their references."""
 
 from __future__ import annotations
@@ -7,7 +7,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from modern_gl.application.bank.deposit_review import ReviewGroup
+from modern_gl.application.bank.import_review import ReviewGroup
 from modern_gl.application.bank.imported import ImportRow
 from modern_gl.application.bank.operation_types import OperationType
 from modern_gl.application.bank.operations import IN, KIND_NAMES, OUT, VAT_DEPOSIT_KINDS
