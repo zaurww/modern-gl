@@ -702,9 +702,8 @@ def test_the_statement_says_why_a_line_waits(ledger, firm, files):
     next to the difference: 03.08 by the bank 3 599.00, entered 3 999.00 — −400.00 and
     two drafts (Beta −300.00, Alfa −100.00)."""
     from modern_gl.application.bank.statement import statement
-    from modern_gl.application.bank.statements import bank_statements
+    from modern_gl.application.bank.statements import WAITS, bank_statements
     from modern_gl.application.bank.words import status_text
-    from modern_gl.domain.money import format_minor
 
     cid = firm["cid"]
     place = firm["places"][AZN_IBAN]
@@ -720,9 +719,9 @@ def test_the_statement_says_why_a_line_waits(ledger, firm, files):
     [third] = [s for s in bank_statements(ledger.conn, cid, place) if s.date_from == "2026-08-03"]
     assert (third.difference, third.drafts) == (-40000, 2)
     # in words (2026-12-10): the bank's balance is 400.00 less than the program's
-    assert status_text(third) == tr(
-        "в банке на {amount} меньше, чем в программе", amount=format_minor(40000)
-    ) + tr(" · черновиков {n}", n=2)
+    # the two drafts are all of it (D299): the day waits for them, it does not differ
+    assert (third.status, third.after_drafts) == (WAITS, 0)
+    assert status_text(third) == tr("ждёт черновиков")
 
     who = ledger.add_subconto_value(cid, ledger.subconto_kind_id(cid, "counterparty"), "Бета")
     beta = replace(beta, counterparty_id=who)  # a person says who it is, then posts

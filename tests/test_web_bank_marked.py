@@ -329,3 +329,88 @@ def test_not_this_account_takes_the_banks_lines_with_no_trace(site, firm):
     body = {"action": "not-this", "numbers": [], "removals": [removal]}
     assert save(site, firm, "marked", body)[0] == 200
     assert all(x["removal"] is None for x in statement(site, firm)["statement"]["lines"])
+
+
+def test_a_draft_line_is_given_its_kind_as_when_loaded(site, firm):
+    """The draft B (300.00 out, «Прочее» on 76.5) answers on its own line, with the kinds
+    and words of the load (D293); what is posted has nothing to choose."""
+    answer = statement(site, firm)
+    shown = {x["number"]: (x["choice"], x["kind"]) for x in answer["statement"]["lines"]}
+    assert shown == {
+        1: (None, ""),
+        A: (None, "Прочее"),
+        B: ("other", "Прочее"),
+        C: (None, "Прочее"),
+    }
+    out = {k["kind"]: k["label"] for k in answer["kinds"]["out"]}
+    assert out["supplier"] == "Оплата поставщику" and "transfer" not in out
+    body = {"action": "kind", "numbers": [B], "value": "supplier"}
+    assert save(site, firm, "marked", body) == (200, {"message": "Изменено операций: 1"})
+    line = lines(site, firm)[B]
+    assert (line["choice"], line["kind"], line["status"]) == (
+        "supplier",
+        "Оплата поставщику",
+        "draft",
+    )
+    assert line["corr"].startswith("60")
+    assert closing(site, firm) == "7000.00"  # still a draft: the balance is as it was
+
+
+def test_a_kind_of_the_companys_own_takes_the_line_to_its_account(site, firm):
+    """«Аренда» under «Поставщик» posts to 26: the draft B goes there, and says so."""
+    key = firm[1]["kapital"]
+    found = get(site, f"/api/c/Firm/bank/{key}/accounts?q=26")["items"]
+    costs = next(a["account"] for a in found if a["bank"] is None)
+    reply = site.save(
+        "/api/c/Firm/bank/types",
+        json.dumps({"nature": "supplier", "name": "Аренда", "account": costs}).encode(),
+    )
+    kind = json.loads(reply.body)["kind"]
+    body = {"action": "kind", "numbers": [B], "value": kind}
+    assert save(site, firm, "marked", body) == (200, {"message": "Изменено операций: 1"})
+    line = lines(site, firm)[B]
+    assert (line["choice"], line["kind"], line["corr"]) == (
+        kind,
+        "Оплата поставщику · Аренда",
+        "26",
+    )
+    assert save(site, firm, "marked", body)[1] == {"message": "Изменено операций: 0"}
+    # the nature alone again: the company's kind is taken off, the account of its type stays
+    save(site, firm, "marked", {**body, "value": "supplier"})
+    assert lines(site, firm)[B]["choice"] == "supplier"
+    assert save(site, firm, "marked", {**body, "value": "#999"})[0] == 404
+
+
+def test_the_account_of_a_draft_chosen_on_its_line(site, firm):
+    key = firm[1]["kapital"]
+    found = get(site, f"/api/c/Firm/bank/{key}/accounts?q=26")["items"]
+    costs = next(a["account"] for a in found if a["bank"] is None)
+    body = {"action": "line-account", "numbers": [B], "value": costs}
+    assert save(site, firm, "marked", body) == (200, {"message": "Изменено операций: 1"})
+    assert lines(site, firm)[B]["corr"] == "26"
+    assert save(site, firm, "marked", body)[1] == {"message": "Изменено операций: 0"}
+    assert save(site, firm, "marked", {**body, "value": "x"})[0] == 400
+
+
+def test_a_day_that_differs_only_by_its_draft_waits(site, firm):
+    """03.03: the books end with 7 000.00, the bank says 6 700.00 — the draft B, 300.00
+    out, is all that keeps them apart: the day waits, it does not differ; the list says
+    the drafts once over itself. With 6 650.00 by the bank 50.00 stay apart even so."""
+    key = firm[1]["kapital"]
+    day = {"from": "2026-03-03", "to": "2026-03-03"}
+    assert save(site, firm, "closing", {**day, "amount": "6700"})[0] == 200
+    answer = get(site, f"/api/c/Firm/bank/{key}?{MARCH}")
+    top = answer["statements"][0]
+    assert (top["from"], top["status"], top["difference"], top["drafts"]) == (
+        "2026-03-03",
+        "waits",
+        "-300.00",
+        1,
+    )
+    assert (top["words"], top["tone"]) == ("ждёт черновиков", "amber")
+    assert answer["total"]["drafts"] == 1
+    assert answer["waiting"] == "Не проведено черновиков: 1. Остаток считается без них."
+    save(site, firm, "closing", {**day, "amount": "6650"})
+    top = get(site, f"/api/c/Firm/bank/{key}?{MARCH}")["statements"][0]
+    assert (top["status"], top["tone"]) == ("diff", "red")
+    assert top["words"] == "в банке на 50.00 меньше, чем в программе — и с черновиками"

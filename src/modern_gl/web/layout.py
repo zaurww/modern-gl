@@ -288,6 +288,9 @@ tr.operation td:nth-child(2){padding-left:34px}
 table.list tfoot td{font-weight:600;border-bottom:0}
 table.rows select.kind{width:170px;text-overflow:ellipsis}
 table.review select.kind{width:230px}
+/* a draft's line in a statement answers as a load's row does: the same list, the same width */
+td.where select.kind{width:170px;text-overflow:ellipsis}
+td.where button.choice,td.where button.add{white-space:nowrap}
 .tone.green{color:var(--green)}
 .tone.done{color:var(--secondary)}
 .tone.amber{color:var(--amber)}
@@ -298,6 +301,7 @@ td .waits{display:flex;flex-wrap:wrap;gap:2px 16px;align-items:baseline;font-siz
 /* what a line offers under the mouse, at the right of its text: the table ends with numbers */
 td .acts{float:right;margin-left:12px}
 td .acts button.add{visibility:hidden}
+td .acts button.add+button.add{margin-left:12px}
 tr:hover td .acts button.add,td .acts button.add:focus{visibility:visible}
 tr.removed td .acts{text-decoration:none}
 tr.new td:first-child{box-shadow:inset 3px 0 0 var(--amber)}

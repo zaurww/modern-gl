@@ -128,10 +128,10 @@ class DayMoves:
 
 def statement_days(
     conn: Connection, company_id: int, place: BankPlace
-) -> tuple[list[DayMoves], list[str]]:
+) -> tuple[list[DayMoves], list[tuple[str, int]]]:
     """What the list of statements needs of `statement` over all time, summed in SQL: each
-    day's posted documents, oldest first, and the day of each draft — not every line with
-    its names."""
+    day's posted documents, oldest first, and of each draft its day and the money it would
+    move (+ in) — not every line with its names."""
     params = {"c": company_id, "a": place.account_id, "v": place.value_id}
     params |= {"from": "1900-01-01", "to": "9999-12-31"}
     days = [
@@ -147,7 +147,7 @@ def statement_days(
         )
     ]
     drafts = _drafts(conn, place, params) + _conversion_drafts(conn, place, params)
-    return days, [line.doc_date for line in drafts]
+    return days, [(line.doc_date, line.money_in - line.money_out) for line in drafts]
 
 
 # the posted documents of the common book up to :to that moved the account, over `moves`

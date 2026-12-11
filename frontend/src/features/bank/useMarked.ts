@@ -27,6 +27,7 @@ export type Marked = {
   removed: (action: "restore" | "duplicate" | "missing", removals?: number[]) => void;
   undo: () => void;
   post: (number: number) => void; // a draft answered on its line: posted as it is
+  answer: (number: number, change: MarkedChange) => void; // its kind or account said on the line
   done: (answer: { message: string; undo?: string }) => void; // said, the statement read again
 };
 
@@ -74,6 +75,8 @@ export function useMarked(data: OneStatement, reload: () => void): Marked {
       if (which.length) changeRemoved(company, key, which, action).then(done, failed);
     },
     post: (number) => void changeMarked(company, key, [number], { action: "post" }).then(done, failed),
+    // the line stays where it is, a draft still: nothing is said of it but a refusal
+    answer: (number, change) => void changeMarked(company, key, [number], change).then(() => done({ message: "" }), failed),
     done,
     undo: () => {
       if (said?.undo) undoRemoval(company, key, said.undo).then(done, failed);

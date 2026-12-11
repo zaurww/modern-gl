@@ -10,7 +10,6 @@ AZ = {
     "на портале на {amount} ₼ меньше, чем в программе": (
         "portalda proqramdakından {amount} ₼ azdır"
     ),
-    " · черновиков {n}": " · qaralama {n}",
     "не сходится с банком: {n}": "bankla uyğun gəlmir: {n}",
     "счёт не выбран": "hesab seçilməyib",
     "остаток банка не введён — выписок: {n}": "bankın qalığı yazılmayıb — çıxarış: {n}",

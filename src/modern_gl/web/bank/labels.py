@@ -18,6 +18,8 @@ def labels() -> dict[str, str]:
         "moneyOut": tr("Расход"),
         "atEnd": tr("На конец"),
         "lines": tr("Строк"),
+        "drafts": tr("Черновик"),
+        "allLines": tr("Все строки за период"),
         "counterparty": tr("Контрагент"),
         "purpose": tr("Назначение"),
         "fromFile": tr("Выписка из файла"),

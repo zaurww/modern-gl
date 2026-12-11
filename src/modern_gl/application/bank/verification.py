@@ -10,7 +10,13 @@ from modern_gl.application.bank.deposit_reconciliation import changed_since
 from modern_gl.application.bank.facts import amounts_that_differ
 from modern_gl.application.bank.places import BankPlace, bank_places
 from modern_gl.application.bank.removals import removed_lines
-from modern_gl.application.bank.statements import DIFF, EVER, BankStatement, bank_statements
+from modern_gl.application.bank.statements import (
+    DIFF,
+    EVER,
+    WAITS,
+    BankStatement,
+    bank_statements,
+)
 from modern_gl.application.ledger import Ledger
 from modern_gl.application.verification import CheckResult, Finding
 from modern_gl.domain.dates import ru_date
@@ -25,7 +31,7 @@ def statements_against_bank(ledger: Ledger, company_id: int) -> CheckResult:
         findings += [
             Finding(_differs(place, st))
             for st in bank_statements(ledger.conn, company_id, place)
-            if st.status == DIFF
+            if st.status in (DIFF, WAITS)  # the books differ until the drafts are posted
         ]
         findings += [
             Finding(f"{_name(place)}: {change}")

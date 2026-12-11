@@ -559,7 +559,7 @@ def test_what_the_first_load_lacks_is_the_opening_balance(site, folder):
         None,
     )
     assert (start["in"], start["closing"]) == ("0.00", "1068.44")
-    assert page["total"] == {"in": "594.00", "out": "952.44", "lines": 3}
+    assert page["total"] == {"in": "594.00", "out": "952.44", "lines": 3, "drafts": 0}
     accounts = get(site, "/api/c/Firm/bank")["groups"]
     assert accounts[0]["accounts"][0]["checks"] == "всё сверено"
     status, gone = post(site, f"bank/{key}/remove-loaded", TWO_DAYS)
@@ -601,7 +601,7 @@ def test_a_doubt_not_answered_waits_and_the_result_says_so(site, folder, fake):
 
 def test_one_cause_of_a_difference_is_said_once(site, folder):
     """The opening not entered: 01, 02 and 03.10 all lack 1 068.44 (03.10 — 1 268.44 with
-    the draft): red on the day the difference appeared or changed, quiet on the others;
+    the draft): red on the day the difference appeared, quiet on the others;
     said of the portal, not of a bank. In 594 + 90 = 684.00, out 952.44, 4 lines."""
     key = folder[1]
     signed(site, folder)
@@ -614,8 +614,9 @@ def test_one_cause_of_a_difference_is_said_once(site, folder):
         "red",
     )
     assert said[1] == ("2026-10-02", "та же разница", None)
-    assert said[2][1].startswith("на портале на 1 268.44 ₼ больше") and said[2][2] == "red"
-    assert page["total"] == {"in": "684.00", "out": "952.44", "lines": 4}
+    # 03.10 lacks 1 268.44, but 200.00 of it is its draft (D299): the cause is the same one
+    assert said[2] == ("2026-10-03", "та же разница", None)
+    assert page["total"] == {"in": "684.00", "out": "952.44", "lines": 4, "drafts": 1}
 
 
 TWO_DAYS = {"from": "2026-10-01", "to": "2026-10-02"}

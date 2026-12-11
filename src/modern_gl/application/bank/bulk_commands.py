@@ -12,6 +12,7 @@ from dataclasses import fields, replace
 
 from modern_gl.application.bank.account_rules import kind_rule
 from modern_gl.application.bank.commands import BankCommands
+from modern_gl.application.bank.operation_types import operation_type, typed_operations
 from modern_gl.application.bank.operations import (
     CASH_KINDS,
     FEE,
@@ -70,32 +71,73 @@ class BankBulkCommands(BankCommands):
                 changed += 1
         return changed
 
-    def change_kind(self, company_id: int, operation_ids: Sequence[int], kind: str) -> int:
+    def change_kind(
+        self,
+        company_id: int,
+        operation_ids: Sequence[int],
+        kind: str,
+        type_id: int | None = None,
+    ) -> int:
         """The marked operations are of `kind` («Прочее» → «Поставщик»): a line whose
         account is not of the kind's type goes to the kind's account (60, 62, 70, the
         only tax account, the fee account of the settings) with what of its subconto
         fits there; «Прочее» keeps the lines. A kind without a counterparty drops it.
-        How many operations changed."""
+        `type_id` — the company's own kind under it (D282): its account, when it has one,
+        takes the lines. How many operations changed."""
         if kind not in KIND_NAMES:
             raise ValidationError(tr("неизвестный вид операции: {kind}", kind=kind))
         if kind == TRANSFER:
             raise ValidationError(
                 tr("перевод между своими счетами — по одной операции: у каждой свой счёт")
             )
+        own = None if type_id is None else operation_type(self.conn, company_id, type_id)
+        if own is not None and own.nature != kind:
+            raise ValidationError(tr("Неверный тип операции"))
         changed = 0
         with transaction(self.conn):
-            target = self._kind_account(company_id, kind)
+            exact = own is not None and own.account_id is not None
+            target = own.account_id if own and exact else self._kind_account(company_id, kind)
+            typed = typed_operations(self.conn, company_id, operation_ids)
             for op in self._operations(company_id, operation_ids):
-                if op.kind == kind:
+                if op.kind == kind and typed.get(op.id) == type_id:
                     continue
                 self._require_place_kind(company_id, op, kind)
                 lines = op.lines
                 if target is not None:
-                    lines = tuple(self._to_kind(company_id, line, target, kind) for line in lines)
+                    lines = tuple(
+                        self._to_kind(company_id, line, target, kind, exact) for line in lines
+                    )
                 party = op.counterparty_id if kind in WITH_COUNTERPARTY else None
                 self._save_again(company_id, op, lines=lines, kind=kind, counterparty_id=party)
+                self._set_type(company_id, op.id, type_id)
                 self._audit(
                     company_id, "bank_operation", op.id, "update", {"kind": [op.kind, kind]}
+                )
+                changed += 1
+        return changed
+
+    def set_line_account(
+        self, company_id: int, operation_ids: Sequence[int], account_id: int
+    ) -> int:
+        """The lines of the operations go to `account_id` — the answer to «счёт не выбран»
+        on a draft's own line: what of a line's subconto fits the account stays. An
+        operation in several parts is refused: each part has its account («Разделить»).
+        How many operations changed."""
+        new = self._account(company_id, account_id)
+        changed = 0
+        with transaction(self.conn):
+            for op in self._operations(company_id, operation_ids):
+                if len(op.lines) > 1:
+                    raise ValidationError(
+                        tr("№{n} — в нескольких частях: счёт части — в «Разделить»", n=op.number)
+                    )
+                if all(line.account_id == account_id for line in op.lines):
+                    continue
+                lines = tuple(self._to_account(company_id, line, new) for line in op.lines)
+                self._save_again(company_id, op, lines=lines)
+                before = [line.account_id for line in op.lines]
+                self._audit(
+                    company_id, "bank_operation", op.id, "update", {"account": [before, account_id]}
                 )
                 changed += 1
         return changed
@@ -192,11 +234,36 @@ class BankBulkCommands(BankCommands):
             )
         return found
 
-    def _to_kind(self, company_id: int, line: BankLine, target: int, kind: str) -> BankLine:
+    def _set_type(self, company_id: int, operation_id: int, type_id: int | None) -> None:
+        """The company's own kind of the operation (D282); None — it has none."""
+        self.conn.execute(
+            "DELETE FROM bank_operation_typed WHERE company_id = ? AND operation_id = ?",
+            (company_id, operation_id),
+        )
+        if type_id is not None:
+            self.conn.execute(
+                "INSERT INTO bank_operation_typed (company_id, operation_id, type_id) "
+                "VALUES (?, ?, ?)",
+                (company_id, operation_id, type_id),
+            )
+
+    def _to_account(self, company_id: int, line: BankLine, new) -> BankLine:
+        subconto: tuple[int | None, ...] = (None, None, None)
+        if line.account_id is not None:
+            old = self._account(company_id, line.account_id)
+            subconto = moved_subconto(old, new, line.subconto)
+        return replace(line, account_id=new["id"], subconto=subconto)
+
+    def _to_kind(
+        self, company_id: int, line: BankLine, target: int, kind: str, exact: bool = False
+    ) -> BankLine:
+        """`exact` — the account of the company's own kind: the line goes there whatever
+        account of the type it was on."""
         new = self._account(company_id, target)
         if line.account_id is not None:
             old = self._account(company_id, line.account_id)
-            if old["id"] == target or (kind != FEE and old["account_type"] == new["account_type"]):
+            same_type = kind != FEE and old["account_type"] == new["account_type"]
+            if old["id"] == target or (same_type and not exact):
                 return line  # 60.2 for a supplier stays 60.2
             subconto = moved_subconto(old, new, line.subconto)
         else:

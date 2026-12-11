@@ -7,7 +7,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from modern_gl.application.bank.accounts import BankAccount
-from modern_gl.application.bank.statements import DIFF, OK, BankStatement
+from modern_gl.application.bank.statements import DIFF, OK, WAITS, BankStatement
 from modern_gl.domain.money import format_minor
 from modern_gl.i18n import tr
 
@@ -25,6 +25,8 @@ def checks_text(a: BankAccount) -> str:
     parts = []
     if a.differences:
         parts.append(tr("не сходится с банком: {n}", n=a.differences))
+    if a.drafts:  # they do not move the balance: until posted, the bank says another
+        parts.append(tr("черновиков: {n}", n=a.drafts))
     if a.unchecked:
         # the words of a statement (D132: «не сверена» told the user nothing), counted
         parts.append(tr("остаток банка не введён — выписок: {n}", n=a.unchecked))
@@ -38,7 +40,7 @@ def checks_tone(a: BankAccount) -> str | None:
         return None
     if a.differences:
         return "red"
-    if a.unchecked:
+    if a.unchecked or a.drafts:
         return "amber"
     return "green" if a.last_statement else None
 
@@ -51,11 +53,20 @@ def status_text(s: BankStatement, portal: bool = False) -> str:
         return tr("начальный остаток")
     if s.status == OK:
         return tr("сверена")
-    if s.status == DIFF and s.drafts:  # the drafts do not move the balance: say so
-        return gap_text(s.difference or 0, portal) + tr(" · черновиков {n}", n=s.drafts)
+    if s.status == WAITS:  # nothing is wrong (2026-12-11: a year of drafts was a year of red)
+        return _waits_text(s)
+    if s.status == DIFF and s.drafts_net:  # what stays apart when the drafts are posted
+        return gap_text(s.after_drafts or 0, portal) + tr(" — и с черновиками")
     if s.status == DIFF:
         return gap_text(s.difference or 0, portal)
     return tr("остаток портала не загружен") if portal else tr("остаток банка не введён")
+
+
+def _waits_text(s: BankStatement) -> str:
+    """The drafts are all that keeps the statement apart: its own — to post; those of the
+    days before — said quietly, the day itself has nothing to do. Short: the list says the
+    cause once over itself, a line must not run past the edge."""
+    return tr("ждёт черновиков") if s.drafts else tr("ждёт прежних черновиков")
 
 
 def gap_text(gap: int, portal: bool = False) -> str:
@@ -78,8 +89,9 @@ def same_gap(s: BankStatement, before: BankStatement | None) -> bool:
     return (
         before is not None
         and s.status == DIFF
+        and before.status == DIFF
         and not s.removed
-        and s.difference == before.difference
+        and s.after_drafts == before.after_drafts
     )
 
 
@@ -87,7 +99,11 @@ def status_tone(s: BankStatement) -> str | None:
     if s.is_opening:
         return None
     # the bank's lines deleted: amber, waiting — not red all over after a deletion
-    return "amber" if s.removed else {OK: "green", DIFF: "red"}.get(s.status, "amber")
+    if s.removed:
+        return "amber"
+    if s.status == WAITS and not s.drafts:  # the drafts of the days before: nothing to do here
+        return None
+    return {OK: "green", DIFF: "red"}.get(s.status, "amber")
 
 
 def removed_text(done: Removed, others: int = 0, duplicate: bool = False) -> str:

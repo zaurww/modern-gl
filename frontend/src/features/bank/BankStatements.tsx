@@ -13,7 +13,13 @@ export function BankStatementsTable({ data }: { data: BankStatements }) {
     return <p className="empty">{account.deposit ? labels.emptyDeposit : account.cash ? labels.emptyCash : labels.emptyBank}</p>;
   }
   const open = (s: BankStatement) => companyPath(company, `bank/${account.key}/statement`, { from: s.from, to: s.to });
+  // every line of the period on one page: the drafts are answered there, many at once
+  const all = companyPath(company, `bank/${account.key}/statement`, { from: data.period.from, to: data.period.to });
   return (
+    <>
+    {data.waiting && (
+      <p className="note"><span className="tone amber">{data.waiting}</span>{" "}<a className="link" href={all}>{labels.allLines}</a></p>
+    )}
     <div className="wrap">
       <table className="full list">
         <thead>
@@ -21,7 +27,7 @@ export function BankStatementsTable({ data }: { data: BankStatements }) {
             <th>{labels.statement}</th>
             <th className="num">{labels.atStart}</th><th className="num">{labels.moneyIn}</th>
             <th className="num">{labels.moneyOut}</th><th className="num">{labels.atEnd}</th>
-            <th className="num">{labels.lines}</th>
+            <th className="num">{labels.lines}</th><th className="num">{labels.drafts}</th>
             {!account.cash && <th>{account.deposit ? labels.withPortal : labels.withBank}</th>}
           </tr>
         </thead>
@@ -34,6 +40,7 @@ export function BankStatementsTable({ data }: { data: BankStatements }) {
               <td className="num">{amount(s.out)}</td>
               <td className="num">{amount(s.closing)}</td>
               <td className="num">{s.lines}</td>
+              <td className="num">{s.drafts || ""}</td>
               {!account.cash && <td className={s.tone ? `tone ${s.tone}` : "where"}>{s.words}</td>}
             </tr>
           ))}
@@ -45,11 +52,13 @@ export function BankStatementsTable({ data }: { data: BankStatements }) {
               <td className="num">{amount(data.total.in)}</td>
               <td className="num">{amount(data.total.out)}</td><td />
               <td className="num">{data.total.lines}</td>
+              <td className="num">{data.total.drafts || ""}</td>
               {!account.cash && <td />}
             </tr>
           </tfoot>
         )}
       </table>
     </div>
+    </>
   );
 }

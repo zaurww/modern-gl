@@ -17,15 +17,22 @@ from modern_gl.application.bank import (
     CURRENCY,
     CURRENT,
     DIFF,
+    IN,
     OK,
     OPEN,
+    OUT,
+    WAITS,
+    BankLine,
+    BankOperationInput,
     bank_accounts,
     bank_places,
     bank_statements,
 )
+from modern_gl.application.bank.words import checks_text, status_text, status_tone
 from modern_gl.application.ledger import PostingInput
 from modern_gl.application.workspace.chart_csv import apply_chart_template
 from modern_gl.domain.errors import ValidationError
+from modern_gl.i18n import set_language
 
 
 @pytest.fixture
@@ -176,3 +183,64 @@ def test_a_cash_desk_is_not_a_kind_of_a_bank_account(ledger, firm):
     with pytest.raises(ValidationError, match="неизвестный вид"):
         ledger.bank.add_bank_account(cid, "Kassa 2", a51, "cash")
     assert len(bank_accounts(ledger.conn, cid, "2026-03-31")) == before
+
+
+def test_a_difference_the_drafts_explain_waits_for_them(ledger, firm):
+    """A year loaded as drafts (2026-12-11): the bank's balance differs on every day only
+    because the drafts do not move the books' — such a day is not a mistake, it waits.
+
+    After 09.03 the books hold 8 950.00. Drafts: 10.03 in 500.00, 11.03 out 120.00.
+      10.03  bank 9 450.00: 500.00 more — the draft of the day: waits
+      11.03  bank 9 330.00: 380.00 more = 500.00 − 120.00: waits
+      12.03  bank 9 330.00, no draft of its own: waits for those before it
+      13.03  bank 9 300.00: 350.00 more, the drafts give 380.00 — 30.00 less with them
+    Both posted: 10.03 and 11.03 agree, 13.03 still differs by −30.00."""
+    cid, a51, azn = firm
+    a80 = ledger.account_id(cid, "80")
+
+    def draft(day: str, direction: str, amount: int) -> int:
+        line = BankLine(a80, amount, (ledger_owner(ledger, cid),))
+        data = BankOperationInput(day, direction, a51, (line,), subconto=(azn,))
+        return ledger.bank.save_bank_operation(cid, data, post=False)
+
+    first = draft("2026-03-10", IN, 50_000)
+    second = draft("2026-03-11", OUT, 12_000)
+    for day, closing in (("10", 945_000), ("11", 933_000), ("12", 933_000), ("13", 930_000)):
+        ledger.bank.set_bank_closing(cid, a51, azn, f"2026-03-{day}", f"2026-03-{day}", closing)
+    place = place_of(ledger, cid, azn)
+    rows = bank_statements(ledger.conn, cid, place)[-4:]
+    assert [(s.date_from, s.status, s.difference, s.drafts, s.after_drafts) for s in rows] == [
+        ("2026-03-10", WAITS, 50_000, 1, 0),
+        ("2026-03-11", WAITS, 38_000, 1, 0),
+        ("2026-03-12", WAITS, 38_000, 0, 0),
+        ("2026-03-13", DIFF, 35_000, 0, -3_000),
+    ]
+    set_language("ru")
+    try:
+        assert [(status_text(s), status_tone(s)) for s in rows] == [
+            ("ждёт черновиков", "amber"),
+            ("ждёт черновиков", "amber"),
+            ("ждёт прежних черновиков", None),
+            ("в банке на 30.00 меньше, чем в программе — и с черновиками", "red"),
+        ]
+        account = next(a for a in bank_accounts(ledger.conn, cid, "2026-03-31") if a.place == place)
+        assert (account.differences, account.drafts) == (1, 2)
+        assert checks_text(account) == (
+            "не сходится с банком: 1  ·  черновиков: 2  ·  остаток банка не введён — выписок: 4"
+        )
+    finally:
+        set_language("az")
+    ledger.bank.post_bank_operations(cid, [first, second])
+    rows = bank_statements(ledger.conn, cid, place)[-4:]
+    assert [(s.status, s.difference) for s in rows] == [
+        (OK, 0),
+        (OK, 0),
+        (OK, 0),
+        (DIFF, -3_000),
+    ]
+
+
+def ledger_owner(ledger, cid) -> int:
+    return ledger.conn.execute(
+        "SELECT id FROM subconto_values WHERE company_id = ? AND name = 'Учредитель'", (cid,)
+    ).fetchone()["id"]

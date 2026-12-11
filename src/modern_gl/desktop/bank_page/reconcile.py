@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from modern_gl.application.bank import DIFF, OK, BankStatement
+from modern_gl.application.bank import DIFF, OK, WAITS, BankStatement
 from modern_gl.desktop.theme import fonts
 from modern_gl.domain.money import format_minor, to_minor
 from modern_gl.i18n import tr
@@ -100,7 +100,7 @@ class ReconcileBar(QWidget):
         elif s.status == OK:
             self.verdict.setObjectName("reconciled")
             self.verdict.setText(tr("✓ Сверена: программа и банк сходятся."))
-        elif s.status == DIFF and s.drafts:  # the drafts do not move the balance
+        elif s.status == WAITS or (s.status == DIFF and s.drafts):  # drafts do not move it
             self.verdict.setObjectName("error")
             self.verdict.setText(
                 tr(

@@ -52,7 +52,7 @@ export type BankStatement = {
   drafts: number;
   bank_closing: string | null;
   difference: string | null;
-  status: "open" | "ok" | "diff";
+  status: "open" | "ok" | "diff" | "waits"; // waits — differs only by the drafts not posted
   words: string;
   tone: Tone;
 };
@@ -70,7 +70,9 @@ export const setClosing = (company: string, key: string, body: { from: string; t
 /** What the form of an account's details starts with; `iban` null — the ƏDV deposit has none. */
 export type AccountDetails = { name: string; iban: string | null; card: boolean; digits: string; closed: boolean };
 export type BankStatements = Answer & {
-  account: Place; statements: BankStatement[]; total: { in: string; out: string; lines: number }; opening?: Opening | null; details?: AccountDetails | null;
+  account: Place; statements: BankStatement[]; total: { in: string; out: string; lines: number; drafts: number };
+  waiting: string; // the drafts not posted, said once over the list; "" — none
+  opening?: Opening | null; details?: AccountDetails | null;
 };
 export const setDetails = (company: string, key: string, body: AccountDetails) =>
   post<{ done: true }>(company, `bank/${key}/details`, body);
@@ -85,6 +87,10 @@ export type StatementLine = {
   balance: string | null; // null — a draft: it does not move the balance
   counterparty: string;
   kind: string; // what the operation is, in words; "" — not a bank operation
+  // a draft's kind as its list has it (a nature, «#12» — the company's own): chosen on the
+  // line as when it was loaded; null — nothing to choose
+  choice: string | null;
+  direction: "in" | "out" | "";
   account: string; // the other side's accounts by name
   corr: string;
   checked: boolean;
@@ -105,6 +111,7 @@ export type OneStatement = Answer & {
   entry?: { counterpartyKind: number | null; counterpartyName: string }; // a line can be typed
   // what the marked can be given: the kinds; the other accounts of the currency — to move to
   marked?: { kinds: { kind: string; label: string }[]; targets: { key: string; title: string }[] };
+  kinds?: Reviewed["kinds"]; // what a draft's line may be, by the way of its money (D293)
   before: Period | null; // the statement before it (Alt+←), null — none
   after: Period | null;
   statement: Partial<BankStatement> & { from: string; to: string; opening: string; closing: string; lines: StatementLine[] };

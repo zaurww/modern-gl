@@ -119,7 +119,7 @@ def test_a_payment_typed_pays_the_e_qaime_and_is_the_last_time(site, firm):
     [line] = statement(site, ids["kapital"], "2026-08-03")["lines"]
     assert (line["out"], line["counterparty"], line["corr"]) == ("1000.00", "Альфа", "60.1")
     # what the person decided is seen in the statement: the kind, the account by its name
-    assert line["kind"] == "Поставщик"
+    assert line["kind"] == "Оплата поставщику"  # as the load says it (D299)
     assert line["account"] and line["account"] != "60.1"
     assert statement(site, ids["kapital"], "2026-08-03")["closing"] == "4000.00"
     assert unpaid(site, firm)[0]["amount"] == "180.00"

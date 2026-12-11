@@ -6,9 +6,12 @@ import { companyPath } from "../../shared/lib/address.ts";
 import type { OneStatement, StatementLine } from "./api.ts";
 import { day } from "../../shared/lib/day.ts";
 import { Tick, TickAll, tickKeys } from "../../shared/ui/Tick.tsx";
+import { lineAccounts } from "./api.ts";
+import { AccountChoice, KindSelect, type KindChoice } from "./Choice.tsx";
 import { BankClosing } from "./Closing.tsx";
 import { LineEdit } from "./LineEdit.tsx";
 import { MarkedBar } from "./Marked.tsx";
+import { NewKind } from "./NewKind.tsx";
 import { Split } from "./Split.tsx";
 import { lineKey, useMarked } from "./useMarked.ts";
 
@@ -48,6 +51,9 @@ export function StatementTable({ data, reload }: { data: OneStatement; reload: (
   const many = s.from !== s.to; // a period: each line says its day
   const [splitting, setSplitting] = useState<number | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
+  // a kind of the company's own being added for a line: the line, the nature it is under
+  const [adding, setAdding] = useState<{ number: number; nature: KindChoice } | null>(null);
+  const accounts = (q: string, signal: AbortSignal) => lineAccounts(company, data.account.key, q, signal);
   const edit = (number: number | null) => (setSplitting(null), setEditing(number));
   const split = (number: number | null) => (setEditing(null), setSplitting(number));
   const f2 = (e: React.KeyboardEvent) => { // F2 on a line of the bank: correct it
@@ -57,6 +63,17 @@ export function StatementTable({ data, reload }: { data: OneStatement; reload: (
   const marked = useMarked(data, reload);
   const { ticks } = marked;
   const write = data.writable;
+  /** A draft is answered on its line as a load is (D290): the kind, the account. */
+  const asked = (x: StatementLine) => write && x.choice !== null && x.number !== null && x.direction !== "";
+  const kindOf = (x: StatementLine) => {
+    const kinds = data.kinds?.[x.direction as "in" | "out"] ?? [];
+    const nature = kinds.find((k) => k.kind === x.choice && !k.kind.startsWith("#"));
+    return (
+      <KindSelect labels={labels} value={x.choice ?? ""} shown={x.kind} kinds={kinds}
+        onPick={(kind) => marked.answer(x.number!, { action: "kind", value: kind })}
+        onNew={nature ? () => setAdding({ number: x.number!, nature }) : undefined} />
+    );
+  };
   const unseen = s.lines.filter((x) => kind(x) === "new").length;
   const before = (many ? 8 : 7) + (write ? 1 : 0); // the cells before the balance
   const tick = (x: StatementLine) => {
@@ -69,6 +86,13 @@ export function StatementTable({ data, reload }: { data: OneStatement; reload: (
   return (
     <>
       <MarkedBar data={data} marked={marked} />
+      {adding && (
+        <NewKind company={company} nature={adding.nature} labels={labels} load={accounts} onCancel={() => setAdding(null)}
+          onAdded={(kind) => {
+            setAdding(null);
+            marked.answer(adding.number, { action: "kind", value: kind });
+          }} />
+      )}
       <div className="wrap" onKeyDown={(e) => (f2(e), tickKeys(ticks, () => marked.run("remove"))(e))}>
         <table className="full">
           <thead>
@@ -116,8 +140,13 @@ export function StatementTable({ data, reload }: { data: OneStatement; reload: (
                   )}
                   {x.removal !== null && <span className="state"> · {x.duplicate ? labels.removedDuplicate : labels.removedLine}</span>}
                 </td>
-                <td className="where">{x.kind}</td>
-                <td className="where">{x.account}</td>
+                <td className="where">{asked(x) ? kindOf(x) : x.kind}</td>
+                <td className="where">
+                  {asked(x) ? (
+                    <AccountChoice labels={labels} account={x.account} load={accounts}
+                      onPick={(account) => marked.answer(x.number!, { action: "line-account", value: account })} />
+                  ) : x.account}
+                </td>
                 <td className="num">{amount(x.in)}</td>
                 <td className="num">{amount(x.out)}</td>
                 <td className="num">{x.balance === null ? "" : amount(x.balance)}</td>

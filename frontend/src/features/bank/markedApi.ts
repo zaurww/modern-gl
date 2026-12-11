@@ -34,6 +34,7 @@ export type MarkedChange =
   | { action: "counterparty" | "value"; value: number }
   | { action: "kind"; value: string }
   | { action: "account"; value: [number, number] } // the lines on one account go to another
+  | { action: "line-account"; value: number } // a draft's own line: its account
   | { action: "move"; value: string } // to another bank account, by its key
   | { action: "post" | "unpost" | "checked" | "remove" | "duplicates" }
   | { action: "not-this"; removals: number[] }; // the crossed-out lines go too

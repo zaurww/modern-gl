@@ -87,6 +87,7 @@ from modern_gl.application.bank.statements import (
     DIFF,
     OK,
     OPEN,
+    WAITS,
     BankStatement,
     bank_statements,
 )
@@ -138,6 +139,7 @@ __all__ = [
     "TYPE_KINDS",
     "VAT_DEPOSIT",
     "VAT_DEPOSIT_KINDS",
+    "WAITS",
     "WITH_COUNTERPARTY",
     "AdvanceOffset",
     "BankAccount",

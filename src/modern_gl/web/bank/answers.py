@@ -13,7 +13,13 @@ from modern_gl.application.bank.accounts import ACCOUNT_KINDS, BankAccount
 from modern_gl.application.bank.deposit_import import DepositFetched
 from modern_gl.application.bank.deposit_words import KIND_WORDS
 from modern_gl.application.bank.draft_answers import DraftAnswer, draft_answers
-from modern_gl.application.bank.operations import KIND_NAMES
+from modern_gl.application.bank.file_review import KIND_WORDS as FILE_WORDS
+from modern_gl.application.bank.operation_types import (
+    OperationType,
+    operation_types,
+    typed_documents,
+)
+from modern_gl.application.bank.operations import KIND_NAMES, TRANSFER
 from modern_gl.application.bank.places import BankPlace
 from modern_gl.application.bank.statement import StatementLine, statement
 from modern_gl.application.bank.statements import BankStatement
@@ -47,6 +53,8 @@ from modern_gl.web.bank import (
     types,
 )
 from modern_gl.web.bank.places import key_of, place_of
+from modern_gl.web.bank.review import statement_kinds
+from modern_gl.web.bank.types import OWN
 from modern_gl.web.sections import Answer, Asked, Sent
 from modern_gl.web.shared.money import plain
 from modern_gl.web.view import View, iso_date
@@ -98,6 +106,7 @@ def statements(
             row |= {"opening": plain(0), "in": plain(0), "out": plain(0)}
         else:
             rows.append(s)
+    drafts = sum(s.drafts for s in rows)
     return {
         "account": _place(place),
         "statements": shown[::-1],
@@ -105,7 +114,12 @@ def statements(
             "in": plain(sum(s.money_in for s in rows)),
             "out": plain(sum(s.money_out for s in rows)),
             "lines": sum(s.lines for s in rows),
+            "drafts": drafts,
         },
+        # one cause said once, over the list (2026-12-11): the drafts do not move the balance
+        "waiting": tr("Не проведено черновиков: {n}. Остаток считается без них.", n=drafts)
+        if drafts
+        else "",
     }
 
 
@@ -162,6 +176,10 @@ def one_statement(
     )
     shown = _statement(every[at], place.account_type == "vat_deposit") if at is not None else {}
     names = {a.code: a.name for a in Catalog(conn, company_id).accounts.values() if a.code}
+    deposit = place.account_type == "vat_deposit"
+    own = {t.id: t for t in operation_types(conn, company_id)}
+    typed = typed_documents(conn, company_id, [x.document_id for x in read.lines if x.kind])
+    kinds = {doc: own[t] for doc, t in typed.items() if t in own}
     before = every[at - 1] if at else None
     after = every[at + 1] if at is not None and at + 1 < len(every) else None
     return {
@@ -173,7 +191,7 @@ def one_statement(
             "opening": plain(read.opening),
             "closing": plain(read.closing),
             "lines": [
-                _line(x, answer.get(x.document_id), names, place.account_type == "vat_deposit")
+                _line(x, answer.get(x.document_id), names, deposit, kinds.get(x.document_id))
                 for x in read.lines
             ],
         },
@@ -183,14 +201,23 @@ def one_statement(
     }
 
 
-def _kind(x: StatementLine, deposit: bool) -> str:
-    """What the operation is, in the words the person chose it by: the deposit's — as the
-    money goes (D282); "" — not a bank operation."""
-    if deposit and x.direction in KIND_WORDS:
-        said = dict(KIND_WORDS[x.direction]).get(x.kind)
-        if said:
-            return tr(said)
-    return tr(KIND_NAMES[x.kind]) if x.kind in KIND_NAMES else ""
+def _kind(x: StatementLine, deposit: bool, own: OperationType | None = None) -> str:
+    """What the operation is, in the words the person chose it by when it was loaded — as
+    the money goes (D282, D293), the company's own kind after them; "" — not a bank
+    operation."""
+    by_way = (KIND_WORDS if deposit else FILE_WORDS).get(x.direction, ())
+    said = dict(by_way).get(x.kind) or KIND_NAMES.get(x.kind)
+    words = tr(said) if said else ""
+    return f"{words} · {own.name}" if own and words else words
+
+
+def _choice(x: StatementLine, own: OperationType | None) -> str | None:
+    """The kind of a draft as its line's list has it — a nature, «#12» the company's own:
+    a draft is a question, and its kind is answered on the line as when it was loaded
+    (D290). None — nothing to choose: posted, or a transfer (the accounts say what it is)."""
+    if x.status != "draft" or x.kind in ("", "conversion", TRANSFER):
+        return None
+    return f"{OWN}{own.id}" if own else x.kind
 
 
 def _line(
@@ -198,11 +225,14 @@ def _line(
     answer: DraftAnswer | None = None,
     names: dict[str, str] | None = None,
     deposit: bool = False,
+    own: OperationType | None = None,
 ) -> dict[str, Any]:
     codes = [c.strip() for c in x.corr.split(",") if c.strip()]
     return {
         # what the person decided of the line — the kind, and the account by its name (D276)
-        "kind": _kind(x, deposit),
+        "kind": _kind(x, deposit, own),
+        "choice": _choice(x, own),
+        "direction": x.direction,
         "account": ", ".join((names or {}).get(c, c) for c in codes),
         "number": x.number if x.removal_id is None else None,
         "date": x.doc_date,
@@ -261,6 +291,7 @@ def statement_page(asked: Asked) -> Answer:
         shown["entry"] = line.entry_frame(Catalog(view.conn, view.company_id))
         place = place_of(view.conn, view.company_id, asked.params["key"])
         shown["marked"] = marked.frame(view.conn, view.company_id, place)
+        shown["kinds"] = statement_kinds(operation_types(view.conn, view.company_id), place)
     shown["opening"] = _opening(view, asked.params["key"])
     return shown
 

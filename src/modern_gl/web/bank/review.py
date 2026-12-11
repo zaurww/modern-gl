@@ -8,10 +8,18 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
+from modern_gl.application.bank.file_review import FILE_KINDS, file_kinds
 from modern_gl.application.bank.import_review import ReviewGroup
 from modern_gl.application.bank.imported import ImportedOperation, ImportRow
 from modern_gl.application.bank.operation_types import OperationType
-from modern_gl.application.bank.operations import IN, KIND_NAMES, OUT, VAT_DEPOSIT_KINDS
+from modern_gl.application.bank.operations import (
+    CASH_KINDS,
+    IN,
+    KIND_NAMES,
+    OUT,
+    VAT_DEPOSIT_KINDS,
+)
+from modern_gl.application.bank.places import BankPlace
 from modern_gl.domain.money import format_minor
 from modern_gl.i18n import tr
 from modern_gl.web.bank import types
@@ -34,6 +42,20 @@ def kinds(
     ]
     words = (of,) if of else ()
     return {IN: options(IN, mine, *words), OUT: options(OUT, mine, *words), "any": both}
+
+
+def statement_kinds(
+    own: Sequence[OperationType], place: BankPlace
+) -> dict[str, list[dict[str, str]]]:
+    """What a line of the account's statement may be — the same kinds, in the same words,
+    as when it was loaded: the ƏDV deposit's, a bank statement's; a cash desk has no fee
+    of the bank."""
+    if place.account_type == "vat_deposit":
+        return kinds(own)
+    if not place.is_cash:
+        return kinds(own, file_kinds, FILE_KINDS)
+    natures = tuple(k for k in FILE_KINDS if k in CASH_KINDS)
+    return kinds(own, lambda way: [k for k in file_kinds(way) if k[0] in natures], natures)
 
 
 # a decision's own words: (its title when it is no counterparty's, what follows the name —

@@ -1,18 +1,15 @@
 /** The rows of `Review` (D290): a counterparty with its kind and account, and under it, when
  * open, its operations — each can be left out. */
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { Answer } from "../../shared/api/answer.ts";
 import { amount } from "../../shared/lib/amount.ts";
 import { day } from "../../shared/lib/day.ts";
-import { Picker } from "../../shared/ui/Picker.tsx";
 import { Toggle } from "../../shared/ui/Toggle.tsx";
-import type { FileRow, LineAccount } from "./api.ts";
+import type { FileRow } from "./api.ts";
+import { AccountChoice, KindSelect } from "./Choice.tsx";
 import type { ReviewGroup } from "./reviewApi.ts";
 import type { ReviewProps } from "./Review.tsx";
 import { waits, withAccount, withConfirmed, withKind } from "./reviewModel.ts";
-
-/** The value of «+ new kind» in a row's list of kinds. */
-const NEW_KIND = "new";
 
 type GroupRowProps = ReviewProps & {
   group: ReviewGroup; open: boolean; onOpen: (on: boolean) => void; onLeave: (out: boolean) => void; tick: ReactNode;
@@ -20,7 +17,6 @@ type GroupRowProps = ReviewProps & {
 
 export function GroupRow({ group: g, open, onOpen, onLeave, tick, ...props }: GroupRowProps) {
   const { seen, labels, decisions: d, decide, disabled } = props;
-  const [choosing, setChoosing] = useState(false); // the account is being chosen
   const left = g.operations.filter((r) => d.left.has(r)).length;
   const none = left === g.operations.length;
   const kind = d.kinds[g.key] ?? g.kind ?? "";
@@ -55,27 +51,14 @@ export function GroupRow({ group: g, open, onOpen, onLeave, tick, ...props }: Gr
       <td className="num">{amount(g.in)}</td>
       <td className="num">{amount(g.out)}</td>
       {g.fixed ? <td /> : <td>
-        <select className="kind" aria-label={labels.kind} value={kind} disabled={disabled || none}
-          onChange={(e) => (e.target.value === NEW_KIND ? props.onNewKind(g.key, g.nature ?? "")
-            : decide(withKind(d, seen.groups ?? [], [g.key], e.target.value)))}>
-          {kind ? null : <option value="">{labels.chooseKind}</option>}
-          {seen.kinds?.[g.direction].map((k) => <option key={k.kind} value={k.kind}>{k.label}</option>)}
-          {g.nature && <option value={NEW_KIND}>{labels.newKind}</option>}
-        </select>
+        <KindSelect labels={labels} value={kind} kinds={seen.kinds?.[g.direction] ?? []} disabled={disabled || none}
+          onPick={(k) => decide(withKind(d, seen.groups ?? [], [g.key], k))}
+          onNew={g.nature ? () => props.onNewKind(g.key, g.nature ?? "") : undefined} />
       </td>}
       <td className="where">
-        {g.fixed ? g.account : choosing ? (
-          <Picker<LineAccount> start value={null} shown={(a) => a.label} detail={(a) => a.group} label={labels.account}
-            placeholder={labels.lineAccount} nothing={labels.noMatches}
-            load={async (q, signal) => (await props.loadAccounts(q, signal)).filter((a) => a.bank === null)}
-            onPick={(a) => {
-              setChoosing(false);
-              if (a) decide(withAccount(d, [g.key], a.account));
-            }}
-            onDone={() => setChoosing(false)} />
-        ) : (
-          <button type="button" className={g.account ? "choice" : "add"} disabled={disabled || none}
-            onClick={() => setChoosing(true)}>{g.account || labels.chooseLineAccount}</button>
+        {g.fixed ? g.account : (
+          <AccountChoice labels={labels} account={g.account} disabled={disabled || none} load={props.loadAccounts}
+            onPick={(account) => decide(withAccount(d, [g.key], account))} />
         )}
       </td>
     </tr>

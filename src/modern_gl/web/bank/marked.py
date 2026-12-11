@@ -23,6 +23,7 @@ from modern_gl.application.bank.marked import (
     marked_removals,
     value_directories,
 )
+from modern_gl.application.bank.operation_types import operation_type
 from modern_gl.application.bank.places import BankPlace
 from modern_gl.application.bank.search import found_lines, found_summary
 from modern_gl.application.bank.statement import statement
@@ -31,6 +32,7 @@ from modern_gl.application.catalog import Catalog
 from modern_gl.application.ledger import Ledger
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
+from modern_gl.web.bank import types
 from modern_gl.web.bank.places import key_of, place_of
 
 # what «Geri al» takes back, by its token: a line typed by hand leaves no trace in the
@@ -96,7 +98,7 @@ def directories(conn: Connection, company_id: int, key: str, numbers: str) -> di
     }
 
 
-CHANGES = ("counterparty", "kind", "value", "account", "move")
+CHANGES = ("counterparty", "kind", "value", "account", "line-account", "move")
 REMOVALS = ("remove", "duplicates", "not-this")
 ACTIONS = (*CHANGES, *REMOVALS, "post", "unpost", "checked")
 
@@ -135,7 +137,14 @@ def _changed(ledger: Ledger, company_id: int, ids: list[int], action: str, value
         bank.move_bank_operations(company_id, ids, target.account_id, target.subconto)
         return tr("Перенесено на {name}: {n}", name=target.name, n=len(ids))
     if action == "kind" and isinstance(value, str):
-        n = bank.change_kind(company_id, ids, value)
+        kind = types.said(value)  # «#12» — the company's own kind, under its nature
+        if isinstance(kind, int):
+            nature = operation_type(ledger.conn, company_id, kind).nature
+            n = bank.change_kind(company_id, ids, nature, kind)
+        else:
+            n = bank.change_kind(company_id, ids, kind)
+    elif action == "line-account" and type(value) is int:  # a draft's own line answered
+        n = bank.set_line_account(company_id, ids, value)
     elif action == "account" and isinstance(value, list) and len(value) == 2:  # pyright: ignore[reportUnknownArgumentType]
         old, new = _ids(value)
         return tr(

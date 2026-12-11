@@ -7,10 +7,11 @@ none: the account of the nature's role and type, as before."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from modern_gl.application.bank.operations import KIND_NAMES
-from modern_gl.application.common import write_audit
+from modern_gl.application.common import batches, write_audit
 from modern_gl.application.ledger.module import ModuleBase
 from modern_gl.domain.errors import NotFoundError, ValidationError
 from modern_gl.i18n import tr
@@ -42,6 +43,44 @@ def operation_type(conn: Connection, company_id: int, type_id: int) -> Operation
     found = next((t for t in operation_types(conn, company_id) if t.id == type_id), None)
     if found is None:
         raise NotFoundError(tr("Вид операции не найден"))
+    return found
+
+
+def typed_operations(
+    conn: Connection, company_id: int, operation_ids: Sequence[int]
+) -> dict[int, int]:
+    """The company's own kind each of the operations was given: operation → kind; one of
+    a nature alone is not here."""
+    found: dict[int, int] = {}
+    for part in batches(list(operation_ids)):
+        marks = ", ".join("?" * len(part))
+        found |= {
+            r["operation_id"]: r["type_id"]
+            for r in conn.execute(
+                "SELECT operation_id, type_id FROM bank_operation_typed "
+                f"WHERE company_id = ? AND operation_id IN ({marks})",
+                (company_id, *part),
+            )
+        }
+    return found
+
+
+def typed_documents(
+    conn: Connection, company_id: int, document_ids: Sequence[int]
+) -> dict[int, int]:
+    """The same by the operations' documents: document → kind."""
+    found: dict[int, int] = {}
+    for part in batches(list(document_ids)):
+        marks = ", ".join("?" * len(part))
+        found |= {
+            r["document_id"]: r["type_id"]
+            for r in conn.execute(
+                "SELECT o.document_id, t.type_id FROM bank_operation_typed t "
+                "JOIN bank_operations o ON o.company_id = t.company_id AND o.id = t.operation_id "
+                f"WHERE t.company_id = ? AND o.document_id IN ({marks})",
+                (company_id, *part),
+            )
+        }
     return found
 
 

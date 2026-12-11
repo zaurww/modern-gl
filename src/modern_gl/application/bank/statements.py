@@ -19,6 +19,8 @@ from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
 
 OPEN, OK, DIFF = "open", "ok", "diff"  # not checked against the bank; agrees; does not
+# differs only by the drafts up to its end: posted, it agrees — nothing is wrong, it waits
+WAITS = "waits"
 EVER = ("1900-01-01", "9999-12-31")
 
 
@@ -40,6 +42,9 @@ class BankStatement:
     # the day before the books begin: the opening balance of the account, not a statement
     # of the bank — nothing to agree with (D290)
     is_opening: bool = False
+    # what the drafts up to the end of the statement would move (+ in), posted: every one
+    # since the books began — a draft of January keeps December apart from the bank
+    drafts_net: int = 0
 
     @property
     def closing(self) -> int:
@@ -52,12 +57,20 @@ class BankStatement:
         return None if self.bank_closing is None else self.bank_closing - self.closing
 
     @property
+    def after_drafts(self) -> int | None:
+        """The bank's balance less the program's once the drafts are posted: zero — the
+        drafts are all that keeps them apart."""
+        return None if self.difference is None else self.difference - self.drafts_net
+
+    @property
     def status(self) -> str:
         if self.is_opening:
             return OK
         if self.bank_closing is None:
             return OPEN
-        return OK if self.difference == 0 else DIFF
+        if self.difference == 0:
+            return OK
+        return WAITS if self.after_drafts == 0 else DIFF
 
 
 def bank_statements(
@@ -66,7 +79,7 @@ def bank_statements(
     """Every statement of the bank account, oldest first: those entered (a period, the
     bank's balance) and each other day money moved on. `also` — the day being opened: it
     is listed while it is empty, and is written only with its first line or balance."""
-    posted, draft_days = statement_days(conn, company_id, place)
+    posted, drafted = statement_days(conn, company_id, place)
     gone = removed_lines(conn, company_id, place, *EVER)
     missing = [(r.doc_date, r.amount) for r in gone if not r.duplicate]
     days = [d.day for d in posted]
@@ -74,10 +87,12 @@ def bank_statements(
     money_in = list(accumulate((d.money_in for d in posted), initial=0))
     money_out = list(accumulate((d.money_out for d in posted), initial=0))
     counts = list(accumulate((d.lines for d in posted), initial=0))
-    draft_days.sort()
+    drafted.sort()
+    draft_days = [day for day, _ in drafted]
+    drafts_net = list(accumulate((net for _, net in drafted), initial=0))
     entered = _entered(conn, company_id, place)
     covered = [(p[1], p[2]) for p in entered]
-    busy = set(days) | set(draft_days) | {r.doc_date for r in gone}
+    busy = set(days) | {day for day, _ in drafted} | {r.doc_date for r in gone}
     # a day opened and left empty (no line, no balance of the bank) is not a statement
     periods = [
         p for p in entered if p[1] != p[2] or p[3] is not None or p[1] in busy or p[1:3] == also
@@ -113,6 +128,7 @@ def bank_statements(
                 and start == start_day
                 and counts[last] - counts[first] == 1
                 and not drafts,
+                drafts_net=drafts_net[bisect_right(draft_days, end)],
             )
         )
     return result
