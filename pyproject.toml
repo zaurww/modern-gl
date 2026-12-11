@@ -31,6 +31,9 @@ packages = ["src/modern_gl"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+# the files of a test that passed are deleted at once; of a failed one — kept, last run only
+tmp_path_retention_policy = "failed"
+tmp_path_retention_count = 1
 
 [tool.coverage.run]
 source = ["src/modern_gl"]

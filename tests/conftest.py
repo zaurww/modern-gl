@@ -41,6 +41,9 @@ from hypothesis import settings as hypothesis_settings
 from modern_gl.application.ledger import Ledger, PostingInput
 from modern_gl.i18n import set_document_language, set_language
 from modern_gl.infrastructure.db import connect
+from tests.helpers import schema_template
+
+schema_template.install()  # an empty database: the schema built once, then copied
 
 # property tests (test_*_properties.py): more examples than the default, no time limit
 # on one example — a busy CI machine is not a failure
