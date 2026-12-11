@@ -6,7 +6,8 @@ export type Pair = { debit: string; credit: string };
 export type Labels = Record<string, string>;
 
 /** An item of the sidebar: the server's section (`web/sections`), its page, its title. */
-export type NavItem = { section: string; page: string; title: string };
+/** `group` — "settings": listed under «Настройки», after the work pages. */
+export type NavItem = { section: string; page: string; title: string; group?: string };
 
 export type Answer = {
   language: string;

@@ -257,3 +257,54 @@ def test_a_folder_rule_takes_only_a_folder_and_a_posting_account(ledger, firm):
     with pytest.raises(ValidationError):
         ledger.bank.set_group_account(cid, 10**6, SUPPLIER, acc["60.5"])
     assert ledger.bank.set_party_group(cid, [("", "NOBODY KNOWN")], group) == 0
+
+
+def turnover(ledger, cid, code):
+    """The debit turnover of an account (posted), minor units."""
+    row = ledger.conn.execute(
+        "SELECT COALESCE(SUM(p.amount), 0) AS dt FROM postings p "
+        "JOIN documents d ON d.id = p.document_id AND d.status = 'posted' "
+        "JOIN accounts a ON a.id = p.debit_account_id WHERE p.company_id = ? AND a.code = ?",
+        (cid, code),
+    ).fetchone()
+    return row["dt"]
+
+
+def test_a_rule_changed_after_the_load_moves_what_was_loaded(ledger, firm):
+    """D298: both taxes were posted to 68.1 (52.00 + 30.00 = 82.00). The rule of the code
+    is changed to 69: nothing moves by itself — 2 operations are said to stand elsewhere;
+    moved: Дт 69 82.00, Дт 68.1 0.00; the bank's balance stays 5 000.00 − 82.00."""
+    cid, acc = firm["cid"], firm["acc"]
+    load(ledger, firm, FileSaid(accounts={BUDGET: acc["68.1"]}, confirmed=[BUDGET]))
+    assert (turnover(ledger, cid, "68.1"), turnover(ledger, cid, "69")) == (8200, 0)
+    assert bank_settings(ledger, cid).misfits == 0
+    ledger.bank.set_tax_account(cid, "4121211", acc["69"])
+    assert bank_settings(ledger, cid).misfits == 2
+    assert (turnover(ledger, cid, "68.1"), turnover(ledger, cid, "69")) == (8200, 0)
+    assert ledger.bank.move_to_rules(cid) == 2
+    assert (turnover(ledger, cid, "68.1"), turnover(ledger, cid, "69")) == (0, 8200)
+    assert lines(ledger, cid, "1005") == [("69", 5200)]
+    assert bank_settings(ledger, cid).misfits == 0
+    assert balance(ledger, firm) == 491800
+
+
+def test_a_draft_that_waited_for_its_account_gets_it_and_stays_a_draft(ledger, firm):
+    cid, acc = firm["cid"], firm["acc"]
+    load(ledger, firm)  # nobody answered: both taxes are drafts without an account
+    assert lines(ledger, cid, "1005") == [(None, 5200)]
+    ledger.bank.set_bank_settings(cid, {}, {}, tax_accounts={"4121211": acc["69"]}, move=True)
+    assert lines(ledger, cid, "1005") == [("69", 5200)]
+    assert lines(ledger, cid, "1006") == [("69", 3000)]
+    assert turnover(ledger, cid, "69") == 0 and balance(ledger, firm) == 500000  # still drafts
+
+
+def test_a_closed_period_and_a_suppliers_payment_are_not_moved(ledger, firm):
+    cid, acc = firm["cid"], firm["acc"]
+    load(ledger, firm, FileSaid(accounts={BUDGET: acc["68.1"]}, confirmed=[BUDGET, BETA]))
+    ledger.set_closed_through(cid, "2026-08-04")  # the tax of 04.08 closed, of 05.08 open
+    ledger.bank.set_tax_account(cid, "4121211", acc["69"])
+    ledger.bank.set_kind_account(cid, SUPPLIER, acc["60.5"])
+    assert ledger.bank.move_to_rules(cid) == 1
+    assert lines(ledger, cid, "1005") == [("68.1", 5200)]
+    assert lines(ledger, cid, "1006") == [("69", 3000)]
+    assert lines(ledger, cid, "1003") == [("60.1", 30000)]  # Beta's advance stays

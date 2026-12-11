@@ -24,6 +24,7 @@ def labels() -> dict[str, str]:
 def _frame_labels() -> dict[str, str]:
     return {
         "allCompanies": tr("Все компании"),
+        "settings": tr("Настройки"),
         "failed": tr("Не удалось показать страницу"),
         "period": tr("Период"),
         "book": tr("Книга"),

@@ -100,7 +100,12 @@ def test_two_companies_open_on_the_list(site):
 def test_the_card_says_the_name_and_the_vöen(site):
     card = get(site, "/api/c/Alfa/company")
     assert card["card"] == {"name": "Alfa MMC", "tin": "", "mode": "Полный учёт"}
-    assert {"section": "company", "page": "company", "title": "Компания"} in card["nav"]
+    assert card["nav"][-1] == {
+        "section": "company",
+        "page": "company",
+        "title": "Компания",
+        "group": "settings",
+    }
 
 
 def test_the_vöen_is_set_on_the_card(site, web_folder):

@@ -48,30 +48,74 @@ def _account(cat: Catalog, account_id: int | None) -> dict[str, Any] | None:
     return None if info is None else {"id": info.id, "label": info.name}
 
 
-def _row(key: str, label: str, account: object, nothing: str, hint: str = "") -> dict[str, Any]:
-    return {"key": key, "label": label, "hint": hint, "nothing": nothing, "account": account}
+SET, AUTO, ASK = "set", "auto", "ask"  # a row: said by the company, the program's, asked
+
+
+def _row(key: str, label: str, account: object, nothing: str, hint: str = "", ask: bool = False):
+    """A rule: `account` — the company's; without it `nothing` says what happens — the
+    account the program takes (`AUTO`), or that a load will ask (`ask`)."""
+    state = SET if account else ASK if ask else AUTO
+    return {
+        "key": key,
+        "label": label,
+        "hint": hint,
+        "nothing": nothing,
+        "account": account,
+        "state": state,
+        "without": ASK if ask else AUTO,
+    }
+
+
+def _offer(misfits: int) -> dict[str, str] | None:
+    """What is loaded already and stands elsewhere: offered to be moved (D298)."""
+    if not misfits:
+        return None
+    return {
+        "text": tr(
+            "Уже загруженные операции открытого периода стоят не там, где говорят правила: {n}.",
+            n=misfits,
+        ),
+        "button": tr("Перенести на счета правил"),
+        "action": "move",
+    }
 
 
 def read(ledger: Ledger, company_id: int) -> dict[str, Any]:
     """The block as it is. A kind without a rule shows, as what an empty cell means, the
-    account the program takes by itself."""
+    account the program takes by itself; a role the chart's only account of its type
+    plays (D35) is the program's choice too, not the company's."""
     found = bank_settings(ledger, company_id)
     cat = Catalog(ledger.conn, company_id)
     by_kind: list[dict[str, Any]] = []
     for k in found.kinds:
         guess = _account(cat, k.guess)
-        nothing = guess["label"] if guess else tr(ASKED)
         hint = tr("Налог, код бюджета которого ничего не говорит") if k.kind == TAX else ""
         by_kind.append(
             _row(
-                f"kind:{k.kind}", tr(KIND_NAMES[k.kind]), _account(cat, k.account_id), nothing, hint
+                f"kind:{k.kind}",
+                tr(KIND_NAMES[k.kind]),
+                _account(cat, k.account_id),
+                guess["label"] if guess else tr(ASKED),
+                hint,
+                ask=guess is None,
             )
         )
     for role in ROLES:
         label, nothing, hint = (tr(word) for word in WORDS[role])
-        by_kind.append(_row(f"role:{role}", label, _account(cat, found.roles[role]), nothing, hint))
+        played = _account(cat, found.roles[role])
+        said = played if role in found.chosen_roles else None
+        by_kind.append(
+            _row(
+                f"role:{role}",
+                label,
+                said,
+                played["label"] if played else nothing,
+                hint,
+                ask=role == BANK_FEE and played is None,
+            )
+        )
     taxes = [
-        _row(f"tax:{t.code}", t.code, _account(cat, t.account_id), tr(ASKED), t.name)
+        _row(f"tax:{t.code}", t.code, _account(cat, t.account_id), tr(ASKED), t.name, ask=True)
         for t in found.taxes
     ]
     own = [
@@ -106,13 +150,13 @@ def read(ledger: Ledger, company_id: int) -> dict[str, Any]:
         },
         {"title": tr("Свои виды операций"), "hint": "", "rows": own},
     ]
-    return {"title": tr("Банк и касса"), "groups": groups}
+    return {"title": tr("Банк и касса"), "groups": groups, "offer": _offer(found.misfits)}
 
 
 def save(ledger: Ledger, company_id: int, data: dict[str, Any]) -> dict[str, Any]:
-    """`{rows: {key: account}, action}` saved — one `Ledger` scenario; `action`
-    "moveFees" — the fees loaded before go to the fee account. `offer` — the fees still
-    on other accounts, to be moved."""
+    """`{rows: {key: account}, action}` — the rows changed, saved in one `Ledger`
+    scenario; `action` "move" — what is loaded already goes where the rules say (D298).
+    `offer` — the operations that still stand elsewhere, to be moved."""
     sent = data.get("rows") or {}
     if not isinstance(sent, dict):
         raise ValueError(tr("Неверные данные формы"))
@@ -131,22 +175,16 @@ def save(ledger: Ledger, company_id: int, data: dict[str, Any]) -> dict[str, Any
         company_id,
         said["role"],
         {int(name): account for name, account in said["own"].items()},
-        move_fees=data.get("action") == "moveFees",
         kind_accounts=said["kind"],
         tax_accounts=said["tax"],
         group_accounts=folders,
+        move=data.get("action") == "move",
     )
     message = tr("Сохранено")
     if moved:
-        message += ". " + tr("Комиссий перенесено: {n}", n=moved)
-    left = bank_settings(ledger, company_id).fees_elsewhere
-    offer = (
-        {
-            "text": tr("Комиссии, загруженные раньше, стоят на другом счёте: {n}.", n=left),
-            "button": tr("Перенести на счёт комиссии"),
-            "action": "moveFees",
-        }
-        if left
-        else None
-    )
-    return {"done": True, "message": message, "offer": offer}
+        message = tr("Операций перенесено: {n}", n=moved)
+    return {
+        "done": True,
+        "message": message,
+        "offer": _offer(bank_settings(ledger, company_id).misfits),
+    }

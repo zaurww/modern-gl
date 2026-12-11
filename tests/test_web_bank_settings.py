@@ -156,15 +156,15 @@ def test_the_block_says_the_rules_by_name(site, firm):
         "Свои виды операций",
     ]
     by_kind = bank["groups"][0]["rows"]
-    assert [r["key"] for r in by_kind] == [
-        "kind:supplier",
-        "kind:customer",
-        "kind:salary",
-        "kind:tax",
-        "role:bank_fee",
-        "role:advance_paid",
-        "role:advance_received",
-        "role:unidentified",
+    assert [(r["key"], r["state"]) for r in by_kind] == [
+        ("kind:supplier", "auto"),
+        ("kind:customer", "auto"),
+        ("kind:salary", "auto"),
+        ("kind:tax", "ask"),  # which tax — only the user knows
+        ("role:bank_fee", "set"),  # the chart's template names it
+        ("role:advance_paid", "auto"),
+        ("role:advance_received", "auto"),
+        ("role:unidentified", "set"),  # the load made the account and keeps it
     ]
     # no rule yet: the cell says the account the program takes by itself
     supplier = by_kind[0]
@@ -172,21 +172,26 @@ def test_the_block_says_the_rules_by_name(site, firm):
     assert supplier["nothing"] == "Расчёты с поставщиками и подрядчиками"
     assert by_kind[4]["label"] == "Комиссия банка"
     assert all(g["rows"] == [] for g in bank["groups"][1:])
+    assert bank["offer"] is None
 
 
 def test_the_fee_account_is_named_and_old_fees_are_moved(site, firm):
+    """The fee of 1.00 was posted by the load where the last fee went; the company names
+    44: the one operation is said to stand elsewhere, and moved when asked — Dt 44 1.00."""
     ids = firm[1]
     assert osv(firm, "44") == 0
-    _, chosen = block(site)
-    status, said = save(site, "bindings/bank", {"rows": {**chosen, "role:bank_fee": ids["44"]}})
+    status, said = save(site, "bindings/bank", {"rows": {"role:bank_fee": ids["44"]}})
     assert (status, said["message"]) == (200, "Сохранено")
-    assert said["offer"]["text"] == "Комиссии, загруженные раньше, стоят на другом счёте: 1."
+    text = "Уже загруженные операции открытого периода стоят не там, где говорят правила: 1."
+    assert said["offer"]["text"] == text
     assert osv(firm, "44") == 0  # nothing moved yet
-    _, chosen = block(site)
-    assert chosen["role:bank_fee"] == ids["44"]
-    status, said = save(site, "bindings/bank", {"rows": chosen, "action": said["offer"]["action"]})
+    bank, chosen = block(site)
+    assert chosen["role:bank_fee"] == ids["44"] and bank["offer"]["text"] == text
+    fee = next(r for r in bank["groups"][0]["rows"] if r["key"] == "role:bank_fee")
+    assert fee["state"] == "set"
+    status, said = save(site, "bindings/bank", {"rows": {}, "action": said["offer"]["action"]})
     assert (status, said["offer"]) == (200, None)
-    assert said["message"] == "Сохранено. Комиссий перенесено: 1"
+    assert said["message"] == "Операций перенесено: 1"
     assert osv(firm, "44") == 100  # Dt 44 1.00
     assert lines(site, firm)[0] == "4999.00"  # the bank's money is where it was
 

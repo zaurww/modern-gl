@@ -42,6 +42,7 @@ nav{width:220px;flex:none;background:var(--sidebar);padding:18px 10px}
 nav .company{display:block;font-weight:600;padding:6px 10px 16px}
 nav .item{display:block;padding:6px 10px;border-radius:7px;margin:1px 0}
 nav .item.on{background:var(--sidebar-selection)}
+nav .heading{display:block;padding:18px 10px 4px;font-size:12px;color:var(--secondary)}
 nav .item:hover{color:var(--text);background:var(--sidebar-selection)}
 main{flex:1;min-width:0;padding:28px 36px 48px;margin:8px 8px 8px 0;background:var(--canvas);
   border:1px solid var(--pages-border);border-radius:10px}
@@ -57,12 +58,14 @@ form.card label.check{display:flex;align-items:center;gap:8px;color:var(--text)}
 form.card label.check input{width:auto}
 form.card.wide{max-width:560px}
 form.card h2{font-size:15px;margin:26px 0 0}
-form.card.pairs{max-width:760px}
-form.card.pairs h3{font-size:13px;font-weight:600;color:var(--secondary);margin:20px 0 2px}
-form.card.pairs .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;
-  align-items:center;padding:6px 0;border-bottom:1px solid var(--hairline)}
-form.card.pairs .pair label{margin:0;color:var(--text)}
-form.card.pairs .pair label .hint{display:block;font-size:13px}
+table.bindings td.grow .hint{display:block;font-size:13px}
+table.bindings td.account{min-width:300px}
+table.bindings td.account button.pick{font:inherit;color:inherit;background:none;border:0;
+  padding:0;text-align:left;cursor:pointer}
+table.bindings td.account button.pick.hint{color:var(--secondary)}
+table.bindings td.account input{width:100%;box-sizing:border-box;font:inherit}
+table.bindings tr.group td .hint{font-weight:400}
+form>.buttons{display:flex;gap:8px;margin-top:20px}
 form.card .buttons{display:flex;gap:8px;margin-top:20px}
 main.narrow>*{max-width:980px}
 h1{font-size:24px;line-height:1.25;font-weight:700;margin:0}
@@ -176,6 +179,7 @@ select.by:hover{background:var(--field)}
 tr.split-note td{color:var(--secondary)}
 form.entry .memo{flex:0 1 420px}
 form.entry .wrap{overflow:visible}
+.wrap:has(>table.bindings>thead){overflow:visible;max-height:none}
 table.sheet td{padding:0;vertical-align:top}
 table.sheet td.n,table.sheet th.n{width:32px;text-align:center;color:var(--header-text);
   padding:3px 4px}

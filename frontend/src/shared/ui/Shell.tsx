@@ -20,17 +20,20 @@ type Props = {
 };
 
 export function Shell({ company, many, period, labels, nav, current, title, subtitle, action, narrow, children }: Props) {
+  const item = (n: NavItem) => (
+    <a key={n.section} className={n.section === current ? "item on" : "item"}
+      href={companyPath(company, n.page, period)}>
+      {n.title}
+    </a>
+  );
   return (
     <>
       <nav>
         <a className="company" href="/companies">{company}</a>
-        {nav.map((n) => (
-          <a key={n.section} className={n.section === current ? "item on" : "item"}
-            href={companyPath(company, n.page, period)}>
-            {n.title}
-          </a>
-        ))}
+        {nav.filter((n) => n.group !== "settings").map(item)}
         {many && <a className="item" href="/companies">{labels.allCompanies}</a>}
+        {nav.some((n) => n.group === "settings") && <span className="heading">{labels.settings}</span>}
+        {nav.filter((n) => n.group === "settings").map(item)}
       </nav>
       <Main title={title} subtitle={subtitle} action={action} narrow={narrow}>{children}</Main>
     </>

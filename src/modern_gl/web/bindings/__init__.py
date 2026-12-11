@@ -12,10 +12,16 @@ from modern_gl.web.sections import Answer, Asked, Read, Section, Sent, Write, re
 def labels() -> dict[str, str]:
     return {
         "bindings": tr("Коды привязки счетов"),
-        "bindingsHint": tr(
-            "Куда программа проводит сама. Серым — счёт, который она берёт, пока правила нет."
-        ),
+        "bindingsHint": tr("Куда программа проводит сама. Счёт меняется щелчком по нему."),
         "bindingsEmpty": tr("Привязок пока нет"),
+        "bindingWhat": tr("Что"),
+        "bindingState": tr("Состояние"),
+        "stateSet": tr("задано"),
+        "stateAuto": tr("программа выбирает сама"),
+        "stateAsk": tr("спросит при загрузке"),
+        "countSet": tr("задано: {n}", n="{n}"),
+        "countAuto": tr("программа сама: {n}", n="{n}"),
+        "countAsk": tr("спросит: {n}", n="{n}"),
     }
 
 
@@ -48,5 +54,6 @@ register(
         writes=(Write("bindings/{section}", save),),
         labels=labels,
         nav=True,
+        settings=True,
     )
 )

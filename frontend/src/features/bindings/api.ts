@@ -5,13 +5,20 @@ import { get, post } from "../../shared/api/http.ts";
 
 /** `group` — the account above it: two accounts of one name are told apart by it. */
 export type Account = { id: number; label: string; group?: string };
-/** A rule: `key` — the block's own name of it; `nothing` — what an empty cell means. */
-export type Row = { key: string; label: string; hint: string; nothing: string; account: Account | null };
+/** A rule: `key` — the block's own name of it; `account` — the company's; without it
+ * `nothing` says what happens, and `state` whose the choice is: "set" — the company's,
+ * "auto" — the program takes `nothing` by itself, "ask" — a load will ask. */
+export type Row = {
+  key: string; label: string; hint: string; nothing: string; account: Account | null;
+  state: "set" | "auto" | "ask";
+  without: "auto" | "ask"; // the state of the row when it has no account
+};
 export type Group = { title: string; hint: string; rows: Row[] };
-export type Block = { section: string; title: string; groups: Group[] };
+/** `offer` — what is loaded already and stands elsewhere, to be moved (D298). */
+export type Block = { section: string; title: string; groups: Group[]; offer: Offer | null };
 export type BindingsPage = Answer & { blocks: Block[] };
 
-/** What a block may offer after it is saved (the bank: move the fees loaded before). */
+/** What a block may offer: the loaded operations moved to where the rules say. */
 export type Offer = { text: string; button: string; action: string };
 export type Saved = { done: true; message: string; offer: Offer | null };
 
