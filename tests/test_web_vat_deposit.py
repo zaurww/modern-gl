@@ -27,7 +27,14 @@ from modern_gl.web.server import alone
 from modern_gl.web.shared import portal as signing
 from modern_gl.web.site import Site
 from tests.helpers.eqaime import fake_token
-from tests.helpers.vat_deposit import BETA_NAME, OWN_TIN, PORTAL, FakeDepositPortal, as_json
+from tests.helpers.vat_deposit import (
+    BETA,
+    BETA_NAME,
+    OWN_TIN,
+    PORTAL,
+    FakeDepositPortal,
+    as_json,
+)
 from tests.helpers.web import account_names, get
 
 PERIOD = {"from": "2026-10-01", "to": "2026-10-03"}
@@ -162,7 +169,8 @@ def test_the_check_says_what_each_operation_becomes_and_writes_nothing(site, fol
     own = rows["id20261003110000"]  # from the company's own bank: which account — by hand
     assert (own["state"], own["tone"]) == ("черновик: строка 1: не указан счёт", "amber")
     assert own["account"] == ""  # none yet: the page offers «Выбрать счёт…»
-    # in words: the portal 1 000.00; the books 0 + 594 − 12.44 − 940 + 90 = −268.44 after
+    # in words: the portal 1 000.00; the books 0 + 594 − 12.44 − 940 + 90 = −268.44 after —
+    # 1 268.44 apart: the opening 1 068.44 and the 200.00 left a draft
     assert seen["balances"].endswith("на портале на 1 268.44 ₼ больше, чем в программе.")
     assert "2619000000000004" not in rows  # rejected
     assert seen["balances"].startswith("На портале сейчас 1 000.00 ₼, в программе 0.00 ₼")
@@ -364,6 +372,9 @@ def test_only_a_firm_signed_in_now_can_be_remembered(site, folder, window):
     assert status == 400 and _tin(folder) is None
 
 
+ALFA = "1100000001|out"  # its money out: one decision of the page (D290)
+
+
 def _account(folder, code):
     conn = connect(folder[0] / "Firm.gl")
     try:
@@ -381,7 +392,7 @@ def test_another_account_for_a_counterparty(site, folder, fake):
     status, seen = post(site, f"bank/{folder[1]}/portal/check", PERIOD)
     alfa = by_reference(seen)["2619000000000002"]
     names = account_names(folder[0] / "Firm.gl")
-    assert (alfa["account"], alfa["party"]) == (names["60.1"], "1100000001")
+    assert (alfa["account"], alfa["party"]) == (names["60.1"], ALFA)
     read = len(fake.calls)
     other = _account(folder, "76.3")  # with the counterparty, as 60
     chosen = {
@@ -431,7 +442,7 @@ def test_the_kind_said_for_a_counterparty(site, folder, fake):
         names["60.1"],
         "MT261011000003",
     )
-    assert [k["label"] for k in alfa["kinds"]][:2] == ["ƏDV поставщику", "В бюджет"]
+    assert [k["label"] for k in seen["kinds"]["out"]][:2] == ["ƏDV поставщику", "В бюджет"]
     beta = by_reference(seen)["2619000000000001"]  # two e-qaimə: each with its money
     assert beta["invoices"] == "MT260411000001 540.00, MT260812000002 54.00"
     said = {**PERIOD, "kinds": {"1100000001": "customer"}}
@@ -468,7 +479,104 @@ def test_a_kind_of_the_companys_own_from_the_list(site, folder):
     finally:
         conn.close()
     assert (alfa["kind"], alfa["nature"], alfa["account"]) == (made["kind"], "supplier", name)
-    assert {"kind": made["kind"], "label": "ƏDV поставщику · Kapital xərclər"} in alfa["kinds"]
+    assert {"kind": made["kind"], "label": "ƏDV поставщику · Kapital xərclər"} in seen["kinds"][
+        "out"
+    ]
+
+
+def group_of(seen, key):
+    return next(g for g in seen["groups"] if g["key"] == key)
+
+
+def test_the_operations_are_looked_through_by_counterparty(site, folder):
+    """D290: five operations are four rows — Beta's two in one, 594 + 90 = 684.00; first
+    the one to check (the own transfer, a draft), then by amount; in 594 + 90 + 200 =
+    884.00, out 12.44 + 940 = 952.44."""
+    signed(site, folder)
+    _status, seen = post(site, f"bank/{folder[1]}/portal/check", PERIOD)
+    assert [(g["key"], len(g["operations"]), g["in"], g["out"]) for g in seen["groups"]] == [
+        (f"{OWN_TIN}|in", 1, "200.00", ""),
+        ("1602473621|out", 1, "", "940.00"),
+        (f"{BETA}|in", 2, "684.00", ""),
+        (ALFA, 1, "", "12.44"),
+    ]
+    assert seen["groups"][0]["doubt"].startswith("Станет черновиком")
+    assert seen["summary"] == "Операций 5  ·  приход 884.00 ₼  ·  расход 952.44 ₼"
+    assert group_of(seen, f"{BETA}|in")["kind"] == "customer"
+
+
+def test_one_action_for_two_counterparties(site, folder):
+    """The marked Alfa and Beta given one account, 76.3: three operations, one request."""
+    signed(site, folder)
+    other = _account(folder, "76.3")
+    said = {**PERIOD, "accounts": {ALFA: other, f"{BETA}|in": other}, "confirmed": [ALFA]}
+    status, seen = post(site, f"bank/{folder[1]}/portal/check", said)
+    assert status == 200, seen
+    name = account_names(folder[0] / "Firm.gl")["76.3"]
+    assert [group_of(seen, k)["account"] for k in (ALFA, f"{BETA}|in")] == [name, name]
+
+
+def test_what_the_first_load_lacks_is_the_opening_balance(site, folder):
+    """The own transfer left out of the portal's period: 01–02.10 — in 594.00, out 952.44;
+    the balance now 1 000.00 less 90 + 200 after it — at the start 1 068.44. Taken after the
+    load, at the end of 02.10 the books have 710.00, today's portal has 290.00 more — the
+    two operations of 03.10; taken back — the books have nothing again."""
+    key = folder[1]
+    signed(site, folder)
+    _status, done = post(site, f"bank/{key}/portal", TWO_DAYS)
+    offered = done["opening"]
+    assert "1 068.44" in offered["button"].replace("\u00a0", " ")
+    assert offered["balances"] == (
+        "На портале сейчас 1 000.00 ₼, в программе 710.00 ₼ — на портале на 290.00 ₼ "
+        "больше, чем в программе."
+    )
+    assert post(site, f"bank/{key}/opening", {})[0] == 200
+    page = get(site, f"/api/c/Firm/bank/{key}?from=2026-01-01&to=2026-12-31")
+    start = page["statements"][-1]  # the opening balance is no turnover and no statement
+    assert (start["from"], start["words"], start["tone"]) == (
+        "2026-09-30",
+        "начальный остаток",
+        None,
+    )
+    assert (start["in"], start["closing"]) == ("0.00", "1068.44")
+    assert page["total"] == {"in": "594.00", "out": "952.44", "lines": 3}
+    accounts = get(site, "/api/c/Firm/bank")["groups"]
+    assert accounts[0]["accounts"][0]["checks"] == "всё сверено"
+    status, gone = post(site, f"bank/{key}/remove-loaded", TWO_DAYS)
+    assert status == 200 and "1 068.44" in gone["opening"]["text"].replace("\u00a0", " ")
+    assert post(site, f"bank/{key}/opening/remove", {})[0] == 200
+    assert documents(folder) == 0
+    status, again = post(site, f"bank/{key}/opening/remove", {})
+    assert (status, again["error"]) == (400, "Начального остатка на этом счёте нет")
+
+
+def test_the_gap_of_the_first_load_is_said_before_it(site, folder, fake):
+    """Without the draft (the own transfer not there) the whole gap is the opening:
+    1 000.00 − (594 − 12.44 − 940 + 90) = 1 268.44, and it is no alarm."""
+    fake.rows = [r for r in fake.rows if r["tin"] != OWN_TIN]
+    signed(site, folder)
+    _status, seen = post(site, f"bank/{folder[1]}/portal/check", PERIOD)
+    assert seen["balances"].startswith("На начало 01.10.2026 на портале было 1 268.44 ₼")
+    assert seen["differs"] is False
+
+
+def test_one_cause_of_a_difference_is_said_once(site, folder):
+    """The opening not entered: 01, 02 and 03.10 all lack 1 068.44 (03.10 — 1 268.44 with
+    the draft): red on the day the difference appeared or changed, quiet on the others;
+    said of the portal, not of a bank. In 594 + 90 = 684.00, out 952.44, 4 lines."""
+    key = folder[1]
+    signed(site, folder)
+    post(site, f"bank/{key}/portal", PERIOD)
+    page = get(site, f"/api/c/Firm/bank/{key}?from=2026-10-01&to=2026-10-31")
+    said = [(s["from"], s["words"], s["tone"]) for s in reversed(page["statements"])]
+    assert said[0] == (
+        "2026-10-01",
+        "на портале на 1 068.44 ₼ больше, чем в программе",
+        "red",
+    )
+    assert said[1] == ("2026-10-02", "та же разница", None)
+    assert said[2][1].startswith("на портале на 1 268.44 ₼ больше") and said[2][2] == "red"
+    assert page["total"] == {"in": "684.00", "out": "952.44", "lines": 4}
 
 
 TWO_DAYS = {"from": "2026-10-01", "to": "2026-10-02"}

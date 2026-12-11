@@ -27,6 +27,7 @@ AZ = {
     "Портал не принял вход — нажмите ещё раз, откроется окно портала": (
         "Portal girişi qəbul etmədi — yenidən basın, portal pəncərəsi açılacaq"
     ),
+    "Начального остатка на этом счёте нет": "Bu hesabda başlanğıc qalıq yoxdur",
     "Неверный период": "Dövr səhvdir",
     "Вход на портал устарел — нажмите ещё раз, откроется окно портала": (
         "Portala girişin vaxtı keçib — yenidən basın, portal pəncərəsi açılacaq"

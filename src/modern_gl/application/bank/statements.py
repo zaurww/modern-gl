@@ -37,6 +37,9 @@ class BankStatement:
     # bank moved and the books lack — and their sum
     removed: int = 0
     removed_amount: int = 0
+    # the day before the books begin: the opening balance of the account, not a statement
+    # of the bank — nothing to agree with (D290)
+    is_opening: bool = False
 
     @property
     def closing(self) -> int:
@@ -50,6 +53,8 @@ class BankStatement:
 
     @property
     def status(self) -> str:
+        if self.is_opening:
+            return OK
         if self.bank_closing is None:
             return OPEN
         return OK if self.difference == 0 else DIFF
@@ -86,6 +91,7 @@ def bank_statements(
         if not any(start <= day <= end for start, end in covered)
     )
     periods.sort(key=lambda p: p[1])
+    start_day = _opening_day(conn, company_id, place)
     result = []
     for statement_id, start, end, bank_closing in periods:
         first, last = bisect_left(days, start), bisect_right(days, end)
@@ -103,9 +109,27 @@ def bank_statements(
                 bank_closing,
                 sum(1 for day, _ in missing if start <= day <= end),
                 sum(amount for day, amount in missing if start <= day <= end),
+                is_opening=statement_id is None
+                and start == start_day
+                and counts[last] - counts[first] == 1
+                and not drafts,
             )
         )
     return result
+
+
+def _opening_day(conn: Connection, company_id: int, place: BankPlace) -> str | None:
+    """The day the opening balances put money on the account; None — they do not."""
+    row = conn.execute(
+        "SELECT d.doc_date FROM opening_balance_documents o "
+        "JOIN documents d ON d.company_id = o.company_id AND d.id = o.document_id "
+        "JOIN postings p ON p.document_id = d.id "
+        "WHERE o.company_id = ? AND d.status = 'posted' "
+        "AND ((p.debit_account_id = ? AND (? IS NULL OR ? IN (p.dt_sc1, p.dt_sc2, p.dt_sc3))) "
+        "OR (p.credit_account_id = ? AND (? IS NULL OR ? IN (p.ct_sc1, p.ct_sc2, p.ct_sc3))))",
+        (company_id, *(place.account_id, place.value_id, place.value_id) * 2),
+    ).fetchone()
+    return row["doc_date"] if row else None
 
 
 def _entered(

@@ -39,6 +39,7 @@ type Props<T extends Answer> = {
   subtitle?: (data: T) => string;
   barExtra?: (data: T, tools: Tools) => ReactNode;
   action?: (data: T) => ReactNode;
+  narrow?: boolean; // a list of short columns only (`Shell`)
   children: (data: T, reload: () => void) => ReactNode; // reload: read the page again
 };
 
@@ -83,7 +84,7 @@ export function Report<T extends Answer>(props: Props<T>) {
   const subtitle = props.subtitle?.(data) ?? describe(period, data.calendar.months, labels.quarterLong);
   return (
     <Shell company={data.company} many={data.many || data.writable} period={period} labels={labels} nav={data.nav} current={current}
-      title={title(data)} subtitle={subtitle} action={props.action?.(data)}>
+      title={title(data)} subtitle={subtitle} action={props.action?.(data)} narrow={props.narrow}>
       {bar !== "none" && (
         <PeriodBar data={data} book={bar === "period"} onChange={(next) => go(toPeriod(next))}>
           {props.barExtra?.(data, { address, go })}

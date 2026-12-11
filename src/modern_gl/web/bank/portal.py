@@ -26,6 +26,7 @@ from modern_gl.application.bank.deposit_import import (
     portal_loads,
 )
 from modern_gl.application.bank.deposit_reconciliation import changed_since
+from modern_gl.application.bank.deposit_review import known_before, review
 from modern_gl.application.bank.deposit_words import (
     balance_text,
     loaded_text,
@@ -35,16 +36,20 @@ from modern_gl.application.bank.deposit_words import (
 from modern_gl.application.bank.imported import KNOWN, POSTED, ImportRow
 from modern_gl.application.bank.places import BankPlace
 from modern_gl.application.bank.statement import place_balance
+from modern_gl.application.bank.statements import bank_statements
 from modern_gl.application.ledger import Ledger
 from modern_gl.application.queries import document_numbers
+from modern_gl.domain.dates import ru_date
+from modern_gl.domain.money import format_minor
 from modern_gl.domain.period_presets import portal_presets
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
 from modern_gl.infrastructure.etaxes import EtaxesClient, PortalError, TokenExpiredError
 from modern_gl.infrastructure.etaxes import company_name as firm_name
 from modern_gl.infrastructure.etaxes import company_tin as firm_tin
-from modern_gl.web.bank import reconciled, types
+from modern_gl.web.bank import opening, reconciled, types
 from modern_gl.web.bank.places import account_names, place_of
+from modern_gl.web.bank.review import groups_json, kinds, totals
 from modern_gl.web.bank.rows import rows_json
 from modern_gl.web.shared.periods import presets
 from modern_gl.web.shared.portal import any_firm, forget, kept_token, sign_in, signed_in
@@ -222,19 +227,40 @@ def check(
     )
     take = data.get("take")
     ticked = [r for r in seen.rows if take is None or r.op.reference in take]
-    after = _books(ledger, company_id, place, today) + sum(
-        r.op.net for r in ticked if r.state == POSTED
-    )
+    books = _books(ledger, company_id, place, today)
+    after = books + sum(r.op.net for r in ticked if r.state == POSTED)
     can_write = any(r.state != KNOWN for r in seen.rows)
+    groups = review(seen.rows, known_before(ledger.conn, company_id, place))
+    own = types.company_types(ledger, company_id)
     return {
         **_answer(ledger, company_id, place, fetched, seen.rows, ticked, today, after, {}),
-        "summary": preview_summary(seen),
+        **_start(ledger.conn, company_id, place, fetched, after),
+        "summary": totals(seen.rows, groups, seen.known) if can_write else preview_summary(seen),
+        "groups": groups_json(groups, account_names(ledger.conn, company_id)),
+        "kinds": kinds(own),
         "canWrite": can_write,
         # nothing left to load: how the period agrees with the portal (D118)
         "reconciliation": None
         if can_write
         else reconciled.seen(ledger.conn, company_id, place, fetched),
     }
+
+
+def _start(
+    conn: Connection, company_id: int, place: BankPlace, fetched: DepositFetched, after: int
+) -> dict[str, Any]:
+    """An account the books have nothing on: what it lacks after the load is what the
+    portal had at the start — not a difference, the opening balance it will offer."""
+    start = fetched.balance - sum(op.net for op in fetched.operations if op.done)
+    if not start or fetched.balance - after != start or bank_statements(conn, company_id, place):
+        return {}
+    text = tr(
+        "На начало {date} на портале было {amount} ₼ — начальный остаток. Программа "
+        "предложит ввести его сразу после проведения.",
+        date=ru_date(fetched.date_from),
+        amount=format_minor(start),
+    )
+    return {"balances": text, "differs": False}
 
 
 def load(
@@ -262,16 +288,36 @@ def load(
         post=bool(data.get("post", True)),
         accounts=_accounts(data),
         kinds=_kinds(data),
+        confirmed=_confirmed(data),
     )
     ids = (r.document_id for r in done.rows if r.document_id)
     numbers = document_numbers(ledger.conn, company_id, ids)
     return {
         **_answer(ledger, company_id, place, fetched, done.rows, done.rows, today, None, numbers),
+        "opening": _opening(ledger, company_id, place, fetched, today),
         "summary": summary(done),
         "canWrite": False,
         "written": True,
         "reconciliation": reconciled.seen(ledger.conn, company_id, place, fetched),
     }
+
+
+def _opening(
+    ledger: Ledger, company_id: int, place: BankPlace, fetched: DepositFetched, today: date
+) -> dict[str, Any] | None:
+    """The opening balance to take, and how the books agree with the portal once taken."""
+    offered = opening.offer(ledger.conn, company_id, place)
+    if offered is None:
+        return None
+    books = _books(ledger, company_id, place, today) + offered.pop("minor")
+    text, differs = balance_text(books, fetched.balance, None)
+    return {**offered, "balances": text, "differs": differs}
+
+
+def _confirmed(data: Mapping[str, Any]) -> list[str]:
+    """The doubts the person answered on the page (the groups' keys, D290)."""
+    said = data.get("confirmed") or []
+    return [str(key) for key in said] if isinstance(said, list) else []
 
 
 def _accounts(data: Mapping[str, Any]) -> dict[str, int]:
@@ -321,7 +367,7 @@ def _answer(  # noqa: PLR0913 what one answer of the page says
             after is None,
             numbers,
             account_names(ledger.conn, company_id),
-            types.company_types(ledger, company_id),
+            deposit=True,
         ),
         "balances": text,
         "differs": differs,

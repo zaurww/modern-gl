@@ -28,7 +28,6 @@ from modern_gl.application.bank.advances import (
     payment_lines,
 )
 from modern_gl.application.bank.batch_commands import BankBatchCommands, BulkPosted
-from modern_gl.application.bank.check_commands import BankCheckCommands
 from modern_gl.application.bank.customs_payment import CustomsPayment, CustomsPaymentCommands
 from modern_gl.application.bank.edit_commands import BankEditCommands
 from modern_gl.application.bank.file_commands import BankFileCommands
@@ -103,7 +102,6 @@ class BankModule(
     CustomsPaymentCommands,
     BankOperationTypeCommands,
     BankFileCommands,
-    BankCheckCommands,
     BankBatchCommands,
     BankWrongAccountCommands,
     BankPeriodRemovalCommands,

@@ -15,6 +15,7 @@ from modern_gl.application.bank.file_openings import (
     FileOpening,
     FileOpenings,
     file_openings,
+    opening_of,
     statement_openings,
 )
 from modern_gl.application.bank.files import read_bank_file
@@ -213,3 +214,26 @@ def test_the_first_statement_offers_its_opening_when_the_files_did_not(ledger, l
     assert lines(ledger, cid) == [("51", "00", 100000, None)]
     card = statement_openings(ledger.conn, cid, places[CARD_IBAN])
     assert card is not None and (card.start, card.lines[0].amount) == ("2026-09-02", 1000)
+
+
+def test_an_accounts_opening_is_taken_back_alone(ledger, loaded, files):
+    """D290: the three openings taken (51 1 000.00, 52 5 000.00 USD, 55 10.00); the current
+    account's taken back — the two others stay, posted; the others too — the document goes
+    with its last line; a second time there is nothing to take back."""
+    cid, places = loaded
+    found = file_openings(ledger.conn, cid, files, places)
+    assert found is not None
+    ledger.bank.take_file_openings(cid, found)
+    assert opening_of(ledger.conn, cid, places[USD_IBAN]) == 500000
+    ledger.bank.remove_opening(cid, places[HC_IBAN])
+    assert sorted(lines(ledger, cid)) == [
+        ("52", "00", 850000, 500000),
+        ("55", "00", 1000, None),
+    ]
+    assert opening(ledger, cid).status == "posted"
+    assert opening_of(ledger.conn, cid, places[HC_IBAN]) == 0
+    ledger.bank.remove_opening(cid, places[USD_IBAN])
+    ledger.bank.remove_opening(cid, places[CARD_IBAN])
+    assert opening_document(ledger.conn, cid) is None
+    with pytest.raises(ValidationError, match="остатка на этом счёте нет"):
+        ledger.bank.remove_opening(cid, places[CARD_IBAN])

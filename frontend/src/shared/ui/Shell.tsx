@@ -15,10 +15,11 @@ type Props = {
   title: string;
   subtitle: string;
   action?: ReactNode; // the one blue button of the page (D86)
+  narrow?: boolean; // a list of short columns only: as wide as they need (D290)
   children: ReactNode;
 };
 
-export function Shell({ company, many, period, labels, nav, current, title, subtitle, action, children }: Props) {
+export function Shell({ company, many, period, labels, nav, current, title, subtitle, action, narrow, children }: Props) {
   return (
     <>
       <nav>
@@ -31,7 +32,7 @@ export function Shell({ company, many, period, labels, nav, current, title, subt
         ))}
         {many && <a className="item" href="/companies">{labels.allCompanies}</a>}
       </nav>
-      <Main title={title} subtitle={subtitle} action={action}>{children}</Main>
+      <Main title={title} subtitle={subtitle} action={action} narrow={narrow}>{children}</Main>
     </>
   );
 }
@@ -46,11 +47,11 @@ export function HeaderAction({ children }: { children: ReactNode }) {
   return place && createPortal(children, place);
 }
 
-type MainProps = { title: string; subtitle: string; action?: ReactNode; children?: ReactNode };
+type MainProps = { title: string; subtitle: string; action?: ReactNode; narrow?: boolean; children?: ReactNode };
 
-export function Main({ title, subtitle, action, children }: MainProps) {
+export function Main({ title, subtitle, action, narrow, children }: MainProps) {
   return (
-    <main>
+    <main className={narrow ? "narrow" : undefined}>
       <div className="head">
         <h1>{title}</h1>
         {action && <div className="actions">{action}</div>}

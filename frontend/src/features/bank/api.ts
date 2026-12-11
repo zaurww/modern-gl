@@ -69,7 +69,7 @@ export const setClosing = (company: string, key: string, body: { from: string; t
 /** What the form of an account's details starts with; `iban` null — the ƏDV deposit has none. */
 export type AccountDetails = { name: string; iban: string | null; card: boolean; digits: string; closed: boolean };
 export type BankStatements = Answer & {
-  account: Place; statements: BankStatement[]; opening?: Opening | null; details?: AccountDetails | null;
+  account: Place; statements: BankStatement[]; total: { in: string; out: string; lines: number }; opening?: Opening | null; details?: AccountDetails | null;
 };
 export const setDetails = (company: string, key: string, body: AccountDetails) =>
   post<{ done: true }>(company, `bank/${key}/details`, body);
@@ -132,10 +132,9 @@ export type FileRow = {
   party: string | null; // whose account may be chosen (`accounts` of the request); null — not now
   ownIban?: string; // the company's own account the transfer needs, not made yet
   ownCurrency?: string; // its currency as the IBAN says; "" — not said
-  // the ƏDV deposit's line apart (D282): its kind, the kinds of its way, the account by name, e-qaimə
+  // the ƏDV deposit's line apart (D282): its kind, the account by name, e-qaimə
   kind?: string | null; // a nature, or «#12» — the company's own kind (D282)
   nature?: string | null;
-  kinds?: { kind: string; label: string }[];
   account?: string;
   invoices?: string;
   state: string;
@@ -262,4 +261,8 @@ export const changeLine = (company: string, key: string, body: {
 /** «Удалить загруженное за период»: the bank's and the portal's lines of the period go;
  * the server's words say how many. */
 export const removeLoaded = (company: string, key: string, period: { from: string; to: string }) =>
-  post<{ message: string }>(company, `bank/${key}/remove-loaded`, period);
+  post<{ message: string; opening: Opening | null }>(company, `bank/${key}/remove-loaded`, period);
+
+/** The account's opening balance taken back (D290). */
+export const removeOpening = (company: string, key: string) =>
+  post<{ message: string }>(company, `bank/${key}/opening/remove`, {});

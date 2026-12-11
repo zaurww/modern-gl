@@ -22,7 +22,7 @@ export function BankStatementsTable({ data }: { data: BankStatements }) {
             <th className="num">{labels.atStart}</th><th className="num">{labels.moneyIn}</th>
             <th className="num">{labels.moneyOut}</th><th className="num">{labels.atEnd}</th>
             <th className="num">{labels.lines}</th>
-            {!account.cash && <th>{labels.withBank}</th>}
+            {!account.cash && <th>{account.deposit ? labels.withPortal : labels.withBank}</th>}
           </tr>
         </thead>
         <tbody>
@@ -34,10 +34,21 @@ export function BankStatementsTable({ data }: { data: BankStatements }) {
               <td className="num">{amount(s.out)}</td>
               <td className="num">{amount(s.closing)}</td>
               <td className="num">{s.lines}</td>
-              {!account.cash && <td className={s.tone ? `tone ${s.tone}` : ""}>{s.words}</td>}
+              {!account.cash && <td className={s.tone ? `tone ${s.tone}` : "where"}>{s.words}</td>}
             </tr>
           ))}
         </tbody>
+        {data.statements.length > 1 && (
+          <tfoot>
+            <tr className="total">
+              <td>{labels.total}</td><td />
+              <td className="num">{amount(data.total.in)}</td>
+              <td className="num">{amount(data.total.out)}</td><td />
+              <td className="num">{data.total.lines}</td>
+              {!account.cash && <td />}
+            </tr>
+          </tfoot>
+        )}
       </table>
     </div>
   );

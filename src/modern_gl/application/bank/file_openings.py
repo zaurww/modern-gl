@@ -19,7 +19,7 @@ from modern_gl.application.bank.places import BankPlace
 from modern_gl.application.bank.statement import place_balance, statement
 from modern_gl.application.bank.statements import bank_statements
 from modern_gl.application.ledger.inputs import PostingInput
-from modern_gl.application.queries import PostingData, opening_document
+from modern_gl.application.queries import PostingData, load_document, opening_document
 from modern_gl.domain.quantity import from_quantity
 from modern_gl.infrastructure.db import Connection
 
@@ -107,6 +107,21 @@ def statement_openings(conn: Connection, company_id: int, place: BankPlace) -> F
     if amount == 0:
         return None
     return FileOpenings(start, (FileOpening(place, amount),))
+
+
+def opening_of(conn: Connection, company_id: int, place: BankPlace) -> int:
+    """The balance the opening balances give the account, in its currency; 0 — none."""
+    marker = opening_document(conn, company_id)
+    if marker is None:
+        return 0
+    total = 0
+    for p in load_document(conn, company_id, marker.document_id).postings:
+        money = p.amount if place.currency_id is None else p.currency_amount or 0
+        if (p.debit_account_id, p.debit_subconto[0]) == place.key:
+            total += money
+        elif (p.credit_account_id, p.credit_subconto[0]) == place.key:
+            total -= money
+    return total
 
 
 def _before(day: str) -> str:

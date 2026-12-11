@@ -10,15 +10,21 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from modern_gl.application.bank.file_words import CHOICES, state
-from modern_gl.application.bank.import_commands import party_key
-from modern_gl.application.bank.imported import DRAFT, KNOWN, POSTED, SKIPPED, ImportRow
+from modern_gl.application.bank.import_commands import way_key
+from modern_gl.application.bank.imported import (
+    DRAFT,
+    KNOWN,
+    POSTED,
+    SKIPPED,
+    ImportedOperation,
+    ImportRow,
+)
 from modern_gl.application.bank.new_account import currency_of_iban
-from modern_gl.application.bank.operation_types import OperationType
 from modern_gl.application.bank.operations import IN, TRANSFER
 from modern_gl.application.invoices.counterparties import short_name
 from modern_gl.domain.money import format_minor
 from modern_gl.i18n import tr
-from modern_gl.web.bank.types import OWN, options
+from modern_gl.web.bank.types import OWN
 
 
 def _tone(row: ImportRow, written: bool) -> str | None:
@@ -39,11 +45,10 @@ def rows_json(
     written: bool,
     numbers: Mapping[int, int],
     names: Mapping[int, str],
-    own: Sequence[OperationType] | None = None,
+    deposit: bool = False,
 ) -> list[dict[str, Any]]:
-    """`names` — the GL accounts' names; `own` — the company's kinds (D282): the deposit's
-    lines say the kind, the account and the e-qaimə apart; None — what a line becomes in
-    one text (a bank's files)."""
+    """`names` — the GL accounts' names; `deposit` — the ƏDV deposit's lines
+    (D282): the kind, the account and the e-qaimə apart too."""
     out, taken = [], {id(r) for r in ticked}
     for row in rows:
         op = row.op
@@ -54,16 +59,15 @@ def rows_json(
                 # None — nothing to tick: in the books already, or written
                 "ticked": (id(row) in taken) if not written and row.state in CHOICES else None,
                 "date": op.day,
-                # a payment to the budget: which tax (D282), every one goes to the same budget
-                "name": getattr(op, "tax_name", "") or short_name(op.name),
+                "name": shown_name(op),
                 "fullName": op.name,
                 "tin": op.tin,
                 "in": money if op.direction == IN else "",
                 "out": "" if op.direction == IN else money,
                 "becomes": _becomes(row, names),
                 "account": ", ".join(dict.fromkeys(n for n in _accounts(row, names) if n)),
-                # whose account the user may choose (the page's `accounts`); None — not now
-                "party": party_key(op) if not written and row.state in (POSTED, DRAFT) else None,
+                # its decision on the page: the counterparty's money one way (D290)
+                "party": way_key(op) if not written and row.state in (POSTED, DRAFT) else None,
                 "state": state(row, written),
                 "tone": _tone(row, written),
                 "number": numbers.get(row.document_id) if row.document_id else None,
@@ -73,8 +77,8 @@ def rows_json(
                 "ownCurrency": currency_of_iban(iban),  # "" — not said by the IBAN
             }
         )
-        if own is not None:
-            out[-1].update(_deposit(row, own))
+        if deposit:
+            out[-1].update(_deposit(row))
     return out
 
 
@@ -108,9 +112,19 @@ def _missing_own(row: ImportRow) -> str:
     return str(getattr(getattr(op, "line", None), "iban", "") or "")
 
 
-def _deposit(row: ImportRow, own: Sequence[OperationType]) -> dict[str, Any]:
-    """A deposit's line apart: its kind (and the kinds of its way, to choose) and the
-    e-qaimə the money closes."""
+def shown_name(op: ImportedOperation) -> str:
+    """Whose money it is, short; a payment to the budget — which tax (D282): every one
+    goes to the same budget."""
+    return getattr(op, "tax_name", "") or short_name(op.name)
+
+
+def kind_of(row: ImportRow) -> str | None:
+    """The kind as the page says it: a nature, «#12» — the company's own."""
+    return f"{OWN}{row.type_id}" if row.type_id else row.kind or None
+
+
+def _deposit(row: ImportRow) -> dict[str, Any]:
+    """A deposit's line apart: its kind and the e-qaimə the money closes."""
     several = len(row.lines) > 1
     invoices = [
         f"{invoice} {format_minor(amount)}" if several else invoice
@@ -118,8 +132,7 @@ def _deposit(row: ImportRow, own: Sequence[OperationType]) -> dict[str, Any]:
         if invoice
     ]
     return {
-        "kind": f"{OWN}{row.type_id}" if row.type_id else row.kind or None,
+        "kind": kind_of(row),
         "nature": row.kind or None,
-        "kinds": options(row.op.direction, own),
         "invoices": ", ".join(invoices),
     }

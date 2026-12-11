@@ -43,15 +43,18 @@ def checks_tone(a: BankAccount) -> str | None:
     return "green" if a.last_statement else None
 
 
-def status_text(s: BankStatement) -> str:
+def status_text(s: BankStatement, portal: bool = False) -> str:
+    """How a statement agrees with the bank; `portal` — the ƏDV deposit, with the portal."""
     if s.removed:  # the bank moved this money: the books lack it, whatever the balances
         return tr("удалено строк банка: {n}", n=s.removed)
+    if s.is_opening:
+        return tr("начальный остаток")
     if s.status == OK:
         return tr("сверена")
     if s.status == DIFF and s.drafts:  # the drafts do not move the balance: say so
-        return gap_text(s.difference or 0) + tr(" · черновиков {n}", n=s.drafts)
+        return gap_text(s.difference or 0, portal) + tr(" · черновиков {n}", n=s.drafts)
     if s.status == DIFF:
-        return gap_text(s.difference or 0)
+        return gap_text(s.difference or 0, portal)
     return tr("остаток банка не введён")
 
 
@@ -69,7 +72,20 @@ def gap_text(gap: int, portal: bool = False) -> str:
     return tr("в банке на {amount} меньше, чем в программе", amount=amount)
 
 
-def status_tone(s: BankStatement) -> str:
+def same_gap(s: BankStatement, before: BankStatement | None) -> bool:
+    """The difference came with the statement before (D290): one cause, said once — on the
+    day it appeared — not on every statement after it."""
+    return (
+        before is not None
+        and s.status == DIFF
+        and not s.removed
+        and s.difference == before.difference
+    )
+
+
+def status_tone(s: BankStatement) -> str | None:
+    if s.is_opening:
+        return None
     # the bank's lines deleted: amber, waiting — not red all over after a deletion
     return "amber" if s.removed else {OK: "green", DIFF: "red"}.get(s.status, "amber")
 

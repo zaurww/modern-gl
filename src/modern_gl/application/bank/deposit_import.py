@@ -111,7 +111,9 @@ def parse_operation(raw: dict, own_tin: str = "") -> DepositOperation:
         (number, None) for number in invoices_in(str(raw.get("explanation") or ""))
     )
     moment = str(raw.get("operationDate") or "")
-    tax = raw.get("taxCodeInfo") or {}
+    # whose money it is: a budget organisation that pays as a customer has the tax's code
+    # too, and it is not the tax (2026-12-11: different payers showed as one)
+    tax = (raw.get("taxCodeInfo") or {}) if kind == TAX else {}
     return DepositOperation(
         portal_id=str(raw.get("id") or ""),
         receipt=str(raw.get("receiptNumber") or ""),

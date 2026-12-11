@@ -1,9 +1,9 @@
 /** «Оборотно-сальдовая ведомость»: the table of `answers.trial_balance` (D127), its rows
  * opened by place — by a subconto, the corr accounts, the months (D190). */
-import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { amount } from "../../shared/lib/amount.ts";
 import { companyPath } from "../../shared/lib/address.ts";
-import type { Labels } from "../../shared/api/answer.ts";
+import { Toggle } from "../../shared/ui/Toggle.tsx";
 import type { CardOf, Kind, Row, Sums, TrialBalance as Data } from "./api.ts";
 import { keyOf, nodeOf, read, readKey, type Node, type Read } from "./osvTree.ts";
 
@@ -15,24 +15,6 @@ function Pairs({ sums }: { sums: Sums }) {
     <td key={`${part}-d`} className="num">{amount(sums[part].debit)}</td>,
     <td key={`${part}-c`} className="num">{amount(sums[part].credit)}</td>,
   ]);
-}
-
-/** The chevron (Lucide «chevron-right», ISC): opens by what comes next, → / ← as in the program. */
-function Toggle({ open, labels, onToggle }: { open: boolean; labels: Labels; onToggle: (open: boolean) => void }) {
-  const keys = (e: KeyboardEvent) => {
-    if (e.key === "ArrowRight" && !open) onToggle(true);
-    else if (e.key === "ArrowLeft" && open) onToggle(false);
-    else return;
-    e.preventDefault();
-  };
-  return (
-    <button type="button" className={open ? "toggle open" : "toggle"} aria-expanded={open}
-      aria-label={open ? labels.collapse : labels.expand} title={open ? labels.collapse : labels.expand}
-      onClick={() => onToggle(!open)} onKeyDown={keys}>
-      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2"
-        strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
-    </button>
-  );
 }
 
 type Tree = {

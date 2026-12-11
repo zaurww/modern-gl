@@ -19,6 +19,7 @@ from modern_gl.application.bank.words import (
     answer_text,
     checks_text,
     checks_tone,
+    same_gap,
     status_text,
     status_tone,
 )
@@ -82,12 +83,29 @@ def statements(
 ) -> dict[str, Any]:
     """The statements of one account in the period, newest first."""
     place = place_of(conn, company_id, key)
-    rows = [
-        s
-        for s in bank_statements(conn, company_id, place)
-        if s.date_to >= date_from and s.date_from <= date_to
-    ]
-    return {"account": _place(place), "statements": [_statement(s) for s in reversed(rows)]}
+    portal = place.account_type == "vat_deposit"
+    every = bank_statements(conn, company_id, place)
+    rows, shown = [], []
+    for before, s in zip([None, *every], every, strict=False):
+        if s.date_to < date_from or s.date_from > date_to:
+            continue
+        row = _statement(s, portal)
+        if same_gap(s, before) and shown:  # the first one shown says it whatever was before
+            row |= {"words": tr("та же разница"), "tone": None}
+        shown.append(row)
+        if s.is_opening:  # what was there, not money that came: no turnover of the period
+            row |= {"opening": plain(0), "in": plain(0), "out": plain(0)}
+        else:
+            rows.append(s)
+    return {
+        "account": _place(place),
+        "statements": shown[::-1],
+        "total": {
+            "in": plain(sum(s.money_in for s in rows)),
+            "out": plain(sum(s.money_out for s in rows)),
+            "lines": sum(s.lines for s in rows),
+        },
+    }
 
 
 def _place(place: BankPlace) -> dict[str, Any]:
@@ -100,7 +118,7 @@ def _place(place: BankPlace) -> dict[str, Any]:
     }
 
 
-def _statement(s: BankStatement) -> dict[str, Any]:
+def _statement(s: BankStatement, portal: bool = False) -> dict[str, Any]:
     return {
         "from": s.date_from,
         "to": s.date_to,
@@ -114,7 +132,7 @@ def _statement(s: BankStatement) -> dict[str, Any]:
         "difference": None if s.difference is None else plain(s.difference),
         "status": s.status,
         "removed": s.removed,
-        "words": status_text(s),
+        "words": status_text(s, portal),
         "tone": status_tone(s),
     }
 
@@ -237,6 +255,12 @@ def opening_take(sent: Sent) -> Answer:
     """The bank's balance at the start into the opening balances (`opening.take`)."""
     with sent.ledger() as (ledger, company_id):
         return opening.take(ledger, company_id, sent.params["key"])
+
+
+def opening_remove(sent: Sent) -> Answer:
+    """The opening balance of the account taken back (`opening.remove`)."""
+    with sent.ledger() as (ledger, company_id):
+        return opening.remove(ledger, company_id, sent.params["key"])
 
 
 def rates_page(asked: Asked) -> Answer:
@@ -467,9 +491,12 @@ def loaded_remove(sent: Sent) -> Answer:
             raise ValueError(tr("Неверный период"))
         done = ledger.bank.remove_loaded(company_id, place, first, last)
         n = len(done.removed.kept) + len(done.removed.gone)
-        if not n:
-            return {"message": tr("За этот период загруженных строк нет.")}
-        return {"message": tr("Удалено строк: {n}. Теперь загрузите выписку снова.", n=n)}
+        text = (
+            tr("Удалено строк: {n}. Теперь загрузите выписку снова.", n=n)
+            if n
+            else tr("За этот период загруженных строк нет.")
+        )
+        return {"message": text, "opening": opening.left(ledger.conn, company_id, place)}
 
 
 def portal_signin(sent: Sent) -> Answer:

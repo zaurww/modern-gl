@@ -1,0 +1,113 @@
+"""What a person checks before the portal's ƏDV operations go into the books (D290): not
+five hundred lines but the counterparties — each one's money one way is one decision, the
+kind and the account — and of them only the few the program is not sure of. What the books
+already have — this counterparty, this way, this kind — is a decision made before: it
+passes by itself."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+
+from modern_gl.application.bank.deposit_import import portal_loads
+from modern_gl.application.bank.import_commands import party_key, way_key
+from modern_gl.application.bank.imported import DRAFT, POSTED, ImportRow
+from modern_gl.application.bank.operations import CUSTOMER, IN, OUT, SUPPLIER, TAX, TRANSFER
+from modern_gl.application.bank.places import BankPlace
+from modern_gl.i18n import N_, fold, tr
+from modern_gl.infrastructure.db import Connection
+
+# money going against its kind: a refund, or the kind is wrong
+UNUSUAL = {
+    (SUPPLIER, IN): N_("Поставщик вернул ƏDV? Если это платит покупатель — смените вид"),
+    (CUSTOMER, OUT): N_("Возврат покупателю? Если это оплата поставщику — смените вид"),
+    (TAX, IN): N_("Возврат из бюджета? Бывает редко — проверьте"),
+}
+
+
+@dataclass(frozen=True)
+class Known:
+    """What the books knew before the load."""
+
+    ways: frozenset[tuple[str, str, str]]  # (the party, the way, the kind) posted before
+    parties: frozenset[str]
+    started: bool  # the account was loaded before: a new counterparty is news
+
+
+@dataclass(frozen=True)
+class ReviewGroup:
+    """A counterparty's new operations going one way: one decision."""
+
+    key: str  # `way_key`
+    direction: str
+    rows: tuple[ImportRow, ...]
+    doubt: str  # why a person should look; "" — nothing to look at
+
+    @property
+    def amount(self) -> int:
+        return sum(r.op.amount for r in self.rows)
+
+    @property
+    def without_invoice(self) -> int:
+        """Operations with a supplier or a customer that name no e-qaimə: advances."""
+        return sum(
+            1
+            for r in self.rows
+            if r.kind in (SUPPLIER, CUSTOMER) and not any(line[1] for line in r.lines)
+        )
+
+
+def known_before(conn: Connection, company_id: int, place: BankPlace) -> Known:
+    ways: set[tuple[str, str, str]] = set()
+    for r in conn.execute(
+        "SELECT DISTINCT o.direction, o.kind, o.tax_code, v.tax_id, v.name "
+        "FROM bank_operations o "
+        "JOIN documents d ON d.company_id = o.company_id AND d.id = o.document_id "
+        "LEFT JOIN subconto_values v ON v.company_id = o.company_id AND v.id = o.counterparty_id "
+        "WHERE o.company_id = ? AND d.status = 'posted'",
+        (company_id,),
+    ):
+        tax = f"tax:{r['tax_code']}" if r["tax_code"] else ""
+        party = tax or r["tax_id"] or fold(r["name"] or "")
+        if party:
+            ways.add((party, r["direction"], r["kind"]))
+    started = bool(portal_loads(conn, company_id, place))
+    return Known(frozenset(ways), frozenset(w[0] for w in ways), started)
+
+
+def review(rows: Sequence[ImportRow], known: Known) -> list[ReviewGroup]:
+    """The new operations by counterparty and way: the doubtful first, then by amount."""
+    ways: dict[str, list[ImportRow]] = {}
+    for row in rows:
+        if row.state in (POSTED, DRAFT):
+            ways.setdefault(way_key(row.op), []).append(row)
+    groups = [
+        ReviewGroup(key, mine[0].op.direction, tuple(mine), _doubt(mine, known))
+        for key, mine in ways.items()
+    ]
+    return sorted(groups, key=lambda g: (not g.doubt, -g.amount))
+
+
+def sure(groups: Iterable[ReviewGroup], confirmed: Iterable[str]) -> list[ImportRow]:
+    """The operations a person need not check again: no doubt of them, or the doubt was
+    answered (`confirmed` — the groups' keys)."""
+    answered = set(confirmed)
+    return [r for g in groups if not g.doubt or g.key in answered for r in g.rows]
+
+
+def _doubt(rows: Sequence[ImportRow], known: Known) -> str:
+    waiting = [r for r in rows if r.state == DRAFT]
+    if waiting:
+        why = "; ".join(dict.fromkeys(r.reason for r in waiting if r.reason))
+        return tr("Станет черновиком: {why}", why=why) if why else ""
+    party, way = party_key(rows[0].op), rows[0].op.direction
+    kinds = list(dict.fromkeys(r.kind for r in rows))
+    if len(kinds) > 1:
+        return tr("У операций разные виды — выберите один или раскройте и проверьте")
+    if (party, way, kinds[0]) in known.ways:
+        return ""
+    if (kinds[0], way) in UNUSUAL:
+        return tr(UNUSUAL[kinds[0], way])
+    if known.started and party not in known.parties and kinds[0] != TRANSFER:
+        return tr("Новый контрагент — проверьте вид")
+    return ""

@@ -83,7 +83,7 @@ export function BankPage({ company, rest }: { company: string; rest: string[] })
   }
   if (!key) {
     return (
-      <Report<BankAccounts> company={company} page="bank" current="bank" bar="none"
+      <Report<BankAccounts> company={company} page="bank" current="bank" bar="none" narrow
         title={(d) => d.labels.bank} subtitle={() => ""}
         action={(d) => (
           <>
@@ -122,7 +122,7 @@ export function BankPage({ company, rest }: { company: string; rest: string[] })
     );
   }
   return (
-    <Report<BankStatements> company={company} page={`bank/${key}`} current="bank" bar="dates"
+    <Report<BankStatements> company={company} page={`bank/${key}`} current="bank" bar="dates" narrow
       title={(d) => d.account.title} subtitle={(d) => d.account.currency}
       action={(d) => (
         <>

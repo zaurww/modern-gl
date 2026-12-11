@@ -58,6 +58,7 @@ form.card label.check input{width:auto}
 form.card.wide{max-width:560px}
 form.card h2{font-size:15px;margin:26px 0 0}
 form.card .buttons{display:flex;gap:8px;margin-top:20px}
+main.narrow>*{max-width:980px}
 h1{font-size:24px;line-height:1.25;font-weight:700;margin:0}
 .head{display:flex;align-items:center;gap:16px}
 .head h1{flex:1}
@@ -99,6 +100,12 @@ a.plain{text-decoration:none;display:inline-block}
 .bar.closing input::placeholder{font-weight:400}
 .bar.closing input[type=date]{width:auto;font-weight:400}
 .bar.closing.rate input.num{width:130px}
+/* how much is shown: a few positions, one on (as `segments` of the program) */
+.segments{display:inline-flex;gap:2px;padding:2px;background:var(--field);border-radius:8px}
+.segments button{font:inherit;color:var(--secondary);background:none;border:0;border-radius:6px;
+  padding:4px 12px;cursor:pointer}
+.segments button[aria-pressed=true]{background:var(--canvas);color:var(--text);font-weight:500}
+.segments button:focus-visible{outline:2px solid var(--accent);outline-offset:-1px}
 /* the period: one field with ‹ ›, a click — the window (D105) */
 .period{position:relative;display:inline-flex;gap:4px;align-items:center}
 .period button{font:inherit;color:var(--text);background:var(--field);border:0;border-radius:7px;
@@ -252,7 +259,18 @@ table.rows td.quiet{color:var(--secondary)}
 .tone a.link{color:inherit}
 table.rows td.state{min-width:130px}
 table.rows td.num,table.rows th.num{min-width:84px}
+/* the portal's operations by counterparty (D290) */
+td .opens{display:flex;align-items:flex-start;gap:2px}
+td .opens .toggle{margin-top:1px;flex:none}
+table.review td{vertical-align:top}
+table.review td.grow{min-width:260px}
+table.rows td .under.tone{font-size:13px;line-height:18px}
+table.rows td .under.amber{color:var(--amber)}
+tr.operation td{color:var(--secondary)}
+tr.operation td:nth-child(2){padding-left:34px}
+table.list tfoot td{font-weight:600;border-bottom:0}
 table.rows select.kind{width:170px;text-overflow:ellipsis}
+table.review select.kind{width:230px}
 .tone.green{color:var(--green)}
 .tone.amber{color:var(--amber)}
 .tone.red{color:var(--red)}
@@ -272,6 +290,8 @@ tr.new td:first-child{box-shadow:inset 3px 0 0 var(--amber)}
 .neighbours .off{opacity:.4;cursor:default}
 div.list a{display:block;padding:9px 12px;border-bottom:1px solid var(--hairline)}
 .note{color:var(--secondary);margin-top:12px}
+.bar .note{margin:0}
+.note strong{color:var(--text)}
 .drop{display:block;border:1.5px dashed var(--header-text);border-radius:10px;padding:56px 24px;
 text-align:center;color:var(--secondary);cursor:pointer}
 .drop:hover,.drop.on{border-color:var(--accent);color:var(--text)}

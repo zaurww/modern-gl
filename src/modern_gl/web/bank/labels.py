@@ -77,6 +77,37 @@ def labels() -> dict[str, str]:
         **split_labels(),
         **marked_labels(),
         **newcomer_labels(),
+        **review_labels(),
+    }
+
+
+def review_labels() -> dict[str, str]:
+    """The portal's operations looked through by counterparty, and what came of it (D290)."""
+    return {
+        "withPortal": tr("Сверка с порталом"),
+        "reviewAll": tr("Все: {n}", n="{n}"),
+        "reviewDoubts": tr("Проверьте: {n}", n="{n}"),
+        "reviewWithout": tr("Без e-qaimə: {n}", n="{n}"),
+        "toCheck": tr("Проверьте"),
+        "theRest": tr("Остальные контрагенты"),
+        "operationsCount": tr("Операций"),
+        "withoutInvoice": tr("без e-qaimə: {n}", n="{n}"),
+        "noInvoice": tr("без e-qaimə"),
+        "allRight": tr("Всё верно"),
+        "leaveOut": tr("Не загружать"),
+        "takeBack": tr("Вернуть"),
+        "notLoaded": tr("не загружаем"),
+        "leftSome": tr("не загружаем: {n}", n="{n}"),
+        "markedKindAsk": tr("Вид для отмеченных…"),
+        "markedAccountAsk": tr("Счёт для отмеченных…"),
+        "reviewMarkedHint": tr(
+            "Отмечено контрагентов: {n}. Применится ко всем их операциям.", n="{n}"
+        ),
+        "postCount": tr("Провести: {n}", n="{n}"),
+        "showAll": tr("Показать все операции: {n}", n="{n}"),
+        "hideAll": tr("Скрыть операции"),
+        "openingTaken": tr("Начальный остаток введён."),
+        "openingBack": tr("Убрать остаток"),
     }
 
 

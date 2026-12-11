@@ -9,6 +9,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 from modern_gl.application.bank.advances import payment_lines
+from modern_gl.application.bank.check_commands import BankCheckCommands
 from modern_gl.application.bank.deposit_import import (
     DepositOperation,
     day_closings,
@@ -19,7 +20,12 @@ from modern_gl.application.bank.deposit_reconciliation import (
     DepositReconciliation,
     books_figures,
 )
-from modern_gl.application.bank.import_commands import BankImportCommands, party_key
+from modern_gl.application.bank.deposit_review import known_before, review, sure
+from modern_gl.application.bank.import_commands import (
+    BankImportCommands,
+    party_key,
+    said_of,
+)
 from modern_gl.application.bank.imported import KNOWN, LINKED, POSTED, ImportRow
 from modern_gl.application.bank.operation_types import OperationType, operation_type
 from modern_gl.application.bank.operations import (
@@ -57,7 +63,7 @@ class DepositImported:
     rows: list[ImportRow] = field(default_factory=list)  # in the order of the portal
 
 
-class VatDepositCommands(BankImportCommands):
+class VatDepositCommands(BankImportCommands, BankCheckCommands):
     def import_vat_deposit(  # noqa: PLR0913 the load and what the user chose
         self,
         company_id: int,
@@ -70,6 +76,7 @@ class VatDepositCommands(BankImportCommands):
         post: bool = True,
         accounts: Mapping[str, int] | None = None,
         kinds: Mapping[str, str | int] | None = None,
+        confirmed: Collection[str] | None = None,
     ) -> DepositImported:
         """Load the portal's operations into the deposit account: `operations` — from a day
         up to now, `balance` — the account's balance by the portal now; `period` — the
@@ -79,11 +86,17 @@ class VatDepositCommands(BankImportCommands):
         for a counterparty (`party_key` → the GL account), over the one guessed; `kinds` —
         what the user said its operations are (`party_key` → a nature: SUPPLIER, CUSTOMER,
         TAX, TRANSFER, or the id of the company's own kind, D282), over what the portal
-        suggests. Loading again adds nothing."""
+        suggests; `confirmed` — a person looked through the load by counterparty (D290) and
+        answered these doubts (`way_key`): what is sure is marked checked, the rest keeps
+        its strip; None — nobody looked. Loading again adds nothing."""
         with transaction(self.conn):
-            return self._import_deposit(
+            before = known_before(self.conn, company_id, place)
+            done = self._import_deposit(
                 company_id, place, operations, balance, period, take, post, accounts, kinds
             )
+            if confirmed is not None:
+                self._mark_sure(company_id, sure(review(done.rows, before), confirmed))
+            return done
 
     def preview_vat_deposit(
         self,
@@ -143,8 +156,8 @@ class VatDepositCommands(BankImportCommands):
                 parties.get(party_key(x)),
                 post,
                 done,
-                chosen.get(party_key(x)),
-                said.get(party_key(x)),
+                said_of(x, chosen),
+                said_of(x, said),
             )
             for x in new
         ]
@@ -162,6 +175,14 @@ class VatDepositCommands(BankImportCommands):
         moments = {id(op): op.moment for op in operations}
         done.rows = sorted(rows, key=lambda row: moments[id(row.op)])
         return done
+
+    def _mark_sure(self, company_id: int, rows: Sequence[ImportRow]) -> None:
+        documents = {r.document_id for r in rows if r.state == POSTED}
+        operations = self.conn.execute(
+            "SELECT id, document_id FROM bank_operations WHERE company_id = ?", (company_id,)
+        ).fetchall()
+        ids = [r["id"] for r in operations if r["document_id"] in documents]
+        self.mark_checked(company_id, ids, True)
 
     def _deposit_new(
         self,
@@ -311,8 +332,9 @@ class VatDepositCommands(BankImportCommands):
         operations: Sequence[DepositOperation],
         kinds: Mapping[str, str | int],
     ) -> tuple[list[DepositOperation], dict[str, Said]]:
-        """The operations with the kind the user said for their counterparty (`party_key`
-        → a nature, or the id of the company's own kind), and what was said."""
+        """The operations with the kind the user said for their counterparty (`party_key`,
+        or `way_key` — of its money one way → a nature, or the id of the company's own
+        kind), and what was said."""
         said: dict[str, Said] = {}
         natures: dict[str, str] = {}
         for party, kind in kinds.items():
@@ -321,7 +343,7 @@ class VatDepositCommands(BankImportCommands):
             said[party] = own or natures[party]
         if any(nature not in VAT_DEPOSIT_KINDS for nature in natures.values()):
             raise ValidationError(tr("Неверный тип операции"))
-        out = [replace(op, kind=natures.get(party_key(op), op.kind)) for op in operations]
+        out = [replace(op, kind=said_of(op, natures) or op.kind) for op in operations]
         return out, said
 
     def _deposit_operation(

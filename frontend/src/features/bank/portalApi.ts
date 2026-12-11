@@ -1,7 +1,7 @@
 /** «ƏDV depozit с портала» (D272) as the server reads and takes it. */
 import type { Answer } from "../../shared/api/answer.ts";
 import { get, post } from "../../shared/api/http.ts";
-import type { FileRow } from "./api.ts";
+import type { FileRow, Opening } from "./api.ts";
 
 type Period = { from: string; to: string };
 
@@ -14,7 +14,32 @@ export type PortalPage = Answer & {
   changes: string[]; // changed since a reconciliation (D118)
 };
 
+type KindChoice = { kind: string; label: string };
+
+/** A counterparty's new operations going one way: one decision (D290). */
+export type ReviewGroup = {
+  key: string;
+  name: string;
+  fullName: string;
+  tin: string;
+  direction: "in" | "out";
+  in: string;
+  out: string;
+  kind: string | null; // a nature, or «#12» — the company's own kind (D282); null — several
+  nature: string | null;
+  account: string; // by name
+  without: number; // the operations that name no e-qaimə
+  doubt: string; // why to look at it; "" — nothing
+  operations: string[]; // their references
+};
+
+/** The account's opening balance to take, and how the books agree with the portal then. */
+export type PortalOpening = Opening & { balances: string; differs: boolean };
+
 export type PortalAnswer = {
+  groups?: ReviewGroup[]; // before loading
+  kinds?: Record<"in" | "out" | "any", KindChoice[]>;
+  opening?: PortalOpening | null; // after it
   rows: FileRow[];
   summary: string;
   balances: string;
@@ -35,8 +60,9 @@ export type Reconciliation = {
 export const markReconciled = (company: string, key: string, period: { from: string; to: string }) =>
   post<{ done: true; message: string }>(company, `bank/${key}/portal/reconciled`, period);
 
-/** `accounts`: the account the user chose for a counterparty (its `party`) — the GL account. */
-export type PortalRequest = Period & { take?: string[] | null; post?: boolean; accounts?: Record<string, number>; kinds?: Record<string, string> };
+/** `accounts`, `kinds`: what the user chose for a group (its key) — the GL account, the kind;
+ * `confirmed` — the groups whose doubt the user answered (D290). */
+export type PortalRequest = Period & { take?: string[] | null; post?: boolean; accounts?: Record<string, number>; kinds?: Record<string, string>; confirmed?: string[] };
 
 /** The portal signed in (the program's window, minutes maybe — the server waits for it in a
  * request of its own); the company's VÖEN not known — is the portal's firm this company? */

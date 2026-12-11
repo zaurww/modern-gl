@@ -4,18 +4,28 @@ end by the bank. Neither changes a posting: lines are read from postings."""
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from modern_gl.application.bank.accounts import CARD, CHOSEN_KINDS, default_kind
-from modern_gl.application.bank.file_openings import FileOpening, FileOpenings, posting_input
+from modern_gl.application.bank.file_openings import (
+    FileOpening,
+    FileOpenings,
+    opening_of,
+    posting_input,
+)
 from modern_gl.application.bank.places import BankPlace, bank_places
 from modern_gl.application.currencies import no_rate_text, rate_on
 from modern_gl.application.ledger.base import account_label
 from modern_gl.application.ledger.inputs import PostingInput
 from modern_gl.application.ledger.module import ModuleBase
 from modern_gl.application.ledger.opening import opening_posting
-from modern_gl.application.queries import load_document, opening_document
+from modern_gl.application.queries import (
+    OpeningBalanceDocument,
+    load_document,
+    opening_document,
+)
 from modern_gl.domain.currency import to_base
 from modern_gl.domain.dates import iso_date, ru_date
 from modern_gl.domain.errors import ValidationError
@@ -94,15 +104,7 @@ class BankStatementCommands(ModuleBase):
             control = self.ledger.opening_account(company_id)
             marker = opening_document(self.conn, company_id)
             taken = {line.place.key for line in openings.lines}
-            kept: list[PostingInput] = []
-            if marker is not None:
-                for p in load_document(self.conn, company_id, marker.document_id).postings:
-                    own = p.credit_subconto if p.debit_account_id == control else p.debit_subconto
-                    side = (
-                        p.credit_account_id if p.debit_account_id == control else p.debit_account_id
-                    )
-                    if (side, own[0]) not in taken:
-                        kept.append(posting_input(p))
+            kept = [] if marker is None else self._openings_but(company_id, marker, control, taken)
             lines = [self._opening_line(company_id, line, control, day) for line in openings.lines]
             return self.ledger.save_opening_balances(
                 company_id,
@@ -110,6 +112,43 @@ class BankStatementCommands(ModuleBase):
                 kept + lines,
                 post=marker is None or marker.status == "posted",
                 memo=trd("Начальные остатки на {date}", date=ru_date(openings.start)),
+            )
+
+    def _openings_but(
+        self,
+        company_id: int,
+        marker: OpeningBalanceDocument,
+        control: int,
+        places: Collection[tuple[int, int | None]],
+    ) -> list[PostingInput]:
+        """The lines of the opening balances of other accounts than these `places`."""
+        kept = []
+        for p in load_document(self.conn, company_id, marker.document_id).postings:
+            on_credit = p.debit_account_id == control
+            own = p.credit_subconto if on_credit else p.debit_subconto
+            side = p.credit_account_id if on_credit else p.debit_account_id
+            if (side, own[0]) not in places:
+                kept.append(posting_input(p))
+        return kept
+
+    def remove_opening(self, company_id: int, place: BankPlace) -> None:
+        """The account's opening balance taken back (D290): its line only — the document
+        holds the other accounts' balances too; the last line — the document goes."""
+        with transaction(self.conn):
+            marker = opening_document(self.conn, company_id)
+            if marker is None or not opening_of(self.conn, company_id, place):
+                raise ValidationError(tr("Начального остатка на этом счёте нет"))
+            control = self.ledger.opening_account(company_id)
+            kept = self._openings_but(company_id, marker, control, {place.key})
+            if not kept:
+                self.ledger.delete_document(company_id, marker.document_id)
+                return
+            self.ledger.save_opening_balances(
+                company_id,
+                marker.effective_date,
+                kept,
+                post=False,
+                memo=load_document(self.conn, company_id, marker.document_id).memo,
             )
 
     def _opening_line(

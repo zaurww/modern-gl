@@ -110,10 +110,14 @@ def preview_summary(seen: DepositImported) -> str:
 
 def summary(done: DepositImported) -> str:
     """What the import did, in one line after it."""
-    text = tr(
-        "С портала: проведено {posted}, не разнесено {drafts}",
-        posted=done.posted,
-        drafts=len(done.drafts),
+    text = (
+        tr(
+            "С портала: проведено {posted}, не разнесено {drafts}",
+            posted=done.posted,
+            drafts=len(done.drafts),
+        )
+        if done.drafts
+        else tr("С портала: проведено {posted}", posted=done.posted)
     )
     if done.counterparties:
         text += tr(", новых контрагентов {n}", n=done.counterparties)

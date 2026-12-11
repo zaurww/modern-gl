@@ -5,7 +5,7 @@ end of a day written on the day's statement."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 
 from modern_gl.application.bank.account_commands import BankStatementCommands
@@ -37,6 +37,18 @@ def party_key(op: ImportedOperation) -> str:
     the budget — the tax's budget code (D282: every tax goes to the same budget)."""
     code = getattr(op, "tax_code", "")
     return f"tax:{code}" if code else op.tin or fold(" ".join(op.name.split()))
+
+
+def way_key(op: ImportedOperation) -> str:
+    """A counterparty's money one way (D290): what the user says of a kind or an account
+    holds for this way — money may go to a supplier and come from it as a customer."""
+    return f"{party_key(op)}|{op.direction}"
+
+
+def said_of[T](op: ImportedOperation, said: Mapping[str, T]) -> T | None:
+    """What the user said of the operation: of its way (`way_key`), else of its
+    counterparty (`party_key`)."""
+    return said.get(way_key(op), said.get(party_key(op)))
 
 
 # a line of a statement in the books: (its reference, the GL account, the bank account)

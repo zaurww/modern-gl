@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from modern_gl.application.bank.file_openings import statement_openings
+from modern_gl.application.bank.file_openings import opening_of, statement_openings
 from modern_gl.application.bank.places import BankPlace
 from modern_gl.application.ledger import Ledger
 from modern_gl.domain.dates import ru_date
@@ -24,14 +24,25 @@ def offer(conn: Connection, company_id: int, place: BankPlace) -> dict[str, Any]
         return None
     # one word on the page: «5 000.00 ₼» never breaks between its digits
     money = f"{format_minor(found.lines[0].amount)} {place.currency or '₼'}".replace(" ", "\u00a0")
-    return {
-        "text": tr(
+    day = ru_date(found.start)
+    if place.account_type == "vat_deposit":
+        text = tr(
+            "Начальный остаток не введён — поэтому программа не сходится с порталом. На "
+            "начало {date} на портале было {amount}.",
+            date=day,
+            amount=money,
+        )
+    else:
+        text = tr(
             "Начальный остаток не введён — поэтому выписки не сходятся с банком. По банку на "
             "начало {date} на счёте было {amount}.",
-            date=ru_date(found.start),
+            date=day,
             amount=money,
-        ),
+        )
+    return {
+        "text": text,
         "button": tr("Ввести остаток {amount}", amount=money),
+        "minor": found.lines[0].amount,
     }
 
 
@@ -41,3 +52,22 @@ def take(ledger: Ledger, company_id: int, key: str) -> dict[str, Any]:
     if found is None:
         raise ValueError(tr("Начальный остаток уже введён"))
     return {"document": ledger.bank.take_file_openings(company_id, found)}
+
+
+def left(conn: Connection, company_id: int, place: BankPlace) -> dict[str, Any] | None:
+    """The loaded lines removed: the opening balance is not one of them — the page says it
+    stayed and offers to take it back too (D290); None — there is none."""
+    amount = opening_of(conn, company_id, place)
+    if not amount:
+        return None
+    money = f"{format_minor(amount)} {place.currency or '₼'}".replace(" ", "\u00a0")
+    return {
+        "text": tr("Начальный остаток {amount} остался.", amount=money),
+        "button": tr("Удалить и его"),
+    }
+
+
+def remove(ledger: Ledger, company_id: int, key: str) -> dict[str, Any]:
+    """The account's opening balance taken back (`remove_opening`)."""
+    ledger.bank.remove_opening(company_id, place_of(ledger.conn, company_id, key))
+    return {"message": tr("Начальный остаток удалён.")}

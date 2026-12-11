@@ -13,6 +13,7 @@ import { companyPath } from "../../shared/lib/address.ts";
 import { amount } from "../../shared/lib/amount.ts";
 import { fromMinor } from "../../shared/lib/money.ts";
 import { lastTime, readPasted, saveDocument } from "./api.ts";
+import { HeaderAction } from "../../shared/ui/Shell.tsx";
 import { EntryLine } from "./EntryLine.tsx";
 import {
   body, emptyLine, isEmpty, lineOf, markOf, pasteInto, rowsSent, total, withLastTime,
@@ -172,7 +173,8 @@ export function DocumentEntry({ data }: { data: EntryData }) {
           onChange={(e) => update((d) => ({ ...d, date: e.target.value }), "date")} />
         <input data-field className="memo" aria-label={labels.memo} placeholder={labels.memo} value={memo}
           onKeyDown={enter} onChange={(e) => update((d) => ({ ...d, memo: e.target.value }), "memo")} />
-        <span className="grow" />
+      </div>
+      <HeaderAction>
         {!form.posted && (
           <button type="button" className="plain" disabled={busy} onClick={() => void save("draft")}>
             {labels.saveDraft}
@@ -181,7 +183,7 @@ export function DocumentEntry({ data }: { data: EntryData }) {
         <button type="button" className="primary" disabled={busy} onClick={() => void save("post")}>
           {labels.post}
         </button>
-      </div>
+      </HeaderAction>
       {/* always there: the table does not jump when the answer comes or goes */}
       <p className={general ? "check status bad" : "check status ok"} role={general ? "alert" : undefined}
         title={general ? undefined : labels.previewHint}>
