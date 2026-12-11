@@ -5,7 +5,7 @@ et-xmlfile==2.0.0
     # via openpyxl
 openpyxl==3.1.5
     # via modern-gl
-pyside6==6.12.0
+pyside6==6.12.1
     # via modern-gl
 pyside6-addons==6.12.0
     # via
