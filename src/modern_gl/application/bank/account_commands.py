@@ -71,8 +71,8 @@ class BankStatementCommands(ModuleBase):
         return value_id
 
     def add_file_account(self, company_id: int, new: NewFileAccount) -> BankPlace:
-        """The account a statement file brings, made with its IBAN; a currency the company
-        lacks is added with it."""
+        """The account a statement file brings, made with its IBAN (a card's statement
+        without one — with the card's digits); a currency the company lacks is added with it."""
         with transaction(self.conn):
             currency_id = None
             if new.currency:
@@ -89,6 +89,7 @@ class BankStatementCommands(ModuleBase):
                 new.account_id,
                 new.kind,
                 currency_id=currency_id,
+                card_digits=new.card_digits,
                 iban=new.iban,
             )
         key = (new.account_id, value_id)

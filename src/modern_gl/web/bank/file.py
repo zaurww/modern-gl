@@ -32,7 +32,7 @@ from modern_gl.application.bank.file_words import (
     rates_text,
     summary,
 )
-from modern_gl.application.bank.files import BankFile, read_bank_file
+from modern_gl.application.bank.files import BankFile, card_digits, read_bank_file
 from modern_gl.application.bank.imported import KNOWN, ImportedOperation, ImportRow
 from modern_gl.application.bank.places import BankPlace, bank_places
 from modern_gl.application.catalog import Catalog
@@ -86,6 +86,13 @@ def read_files(sent: object) -> tuple[list[BankFile], list[str]]:
     return files, errors
 
 
+def _no_account(file: BankFile) -> str:
+    """What the list of accounts says when the file may go to none."""
+    if card_digits(file.iban):
+        return tr("— нет счёта с картой {card} —", card=file.iban)
+    return tr("— нет счёта с IBAN {iban} —", iban=file.iban)
+
+
 def _key(choice: BankPlace | NewFileAccount) -> str:
     return NEW if isinstance(choice, NewFileAccount) else key_of(choice)
 
@@ -136,7 +143,7 @@ def _files(
                     )
                 ),
                 "choices": options,
-                "none": "" if f.choices else tr("— нет счёта с IBAN {iban} —", iban=file.iban),
+                "none": "" if f.choices else _no_account(file),
                 "chosen": None if chosen is None else _key(chosen),
             }
         )

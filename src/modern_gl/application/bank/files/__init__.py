@@ -1,6 +1,7 @@
 """Bank statements from files: every bank has a form of its own — a module per bank
 (`kapital`, `yapikredi`, `pasha`), each recognises its form and reads it into the same `BankFile`.
-A new bank — a new module and its line in `_formats`; nothing else changes.
+A new bank — a new module and its line in `_formats`; nothing else changes. A bank's second
+form is a module too (`kapital_card` — a card's statement).
 
 A file is read whole and checked against itself: the balance after every line, the
 opening and closing balances — a file read wrong never reaches the books."""
@@ -18,6 +19,8 @@ from modern_gl.infrastructure.table_files import read_rows
 
 # the portal's list of the ƏDV deposit account, folded: «ƏDV SUB-UÇOT HESABINDAN köçürmələrin…»
 VAT_DEPOSIT_TITLE = "edv sub-ucot hesabindan"
+# a card's statement with no IBAN names its account by the card's last digits: «*6273»
+CARD_MARK = "*"
 
 
 class BankFileError(LedgerError):
@@ -47,7 +50,7 @@ class BankFile:
     bank: str  # the form's name: "Kapital Bank"
     bank_tin: str  # the bank's VÖEN: lines from it are its fees (and its services)
     file_name: str
-    iban: str
+    iban: str  # the account: its IBAN; a card's statement without one — «*6273» (`card_key`)
     currency: str  # "AZN", "USD"…
     owner_tin: str  # the VÖEN of the account's owner
     date_from: str
@@ -68,15 +71,25 @@ class BankFormat:
     code: str = ""  # the bank's code in an IBAN: AZ85PAHA4009… — «PAHA»
 
 
-def _formats() -> tuple[BankFormat, ...]:
-    from modern_gl.application.bank.files import kapital, pasha, yapikredi
+def card_key(digits: str) -> str:
+    """How a file without an IBAN names the account of the card with the last `digits`."""
+    return CARD_MARK + digits
 
-    return (kapital.FORMAT, yapikredi.FORMAT, pasha.FORMAT)
+
+def card_digits(key: str) -> str:
+    """The card's last digits when a file names its account by them; "" — by an IBAN."""
+    return key[len(CARD_MARK) :] if key.startswith(CARD_MARK) else ""
+
+
+def _formats() -> tuple[BankFormat, ...]:
+    from modern_gl.application.bank.files import kapital, kapital_card, pasha, yapikredi
+
+    return (kapital.FORMAT, kapital_card.FORMAT, yapikredi.FORMAT, pasha.FORMAT)
 
 
 def bank_names() -> tuple[str, ...]:
-    """The banks whose forms are known: «Kapital Bank», «PAŞA Bank»…"""
-    return tuple(f.bank for f in _formats())
+    """The banks whose forms are known: «Kapital Bank», «PAŞA Bank»… — each once."""
+    return tuple(dict.fromkeys(f.bank for f in _formats()))
 
 
 def bank_of_iban(iban: str) -> str:
@@ -105,7 +118,7 @@ def read_bank_file(path: str | Path) -> BankFile:
         tr(
             "{file}: форма выписки не распознана. Понятны выписки: {banks}",
             file=path.name,
-            banks=", ".join(f.bank for f in formats),
+            banks=", ".join(bank_names()),
         )
     )
 
@@ -155,5 +168,7 @@ __all__ = [
     "FileLine",
     "bank_names",
     "bank_of_iban",
+    "card_digits",
+    "card_key",
     "read_bank_file",
 ]

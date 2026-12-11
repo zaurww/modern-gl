@@ -18,8 +18,9 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Protocol
 
+from modern_gl.application.bank.accounts import CARD
 from modern_gl.application.bank.deposit_import import invoices_in
-from modern_gl.application.bank.files import BankFile, FileLine
+from modern_gl.application.bank.files import BankFile, FileLine, card_key
 from modern_gl.application.bank.operations import (
     CUSTOMER,
     FEE,
@@ -143,18 +144,25 @@ class Payment(Protocol):
 
 
 def iban_places(conn: Connection, company_id: int) -> dict[str, BankPlace]:
-    """IBAN -> the company's bank account it is of (as its details say)."""
+    """IBAN -> the company's bank account it is of (as its details say); a card with its
+    last digits — by them too («*6273», `card_key`: a card's statement without an IBAN
+    names its account so), unless two cards have the same."""
     places = {p.key: p for p in bank_places(conn, company_id)}
-    found = {}
+    found: dict[str, BankPlace] = {}
+    cards: dict[str, list[BankPlace]] = {}
     for r in conn.execute(
-        "SELECT account_id, value_id, iban FROM bank_account_details "
-        "WHERE company_id = ? AND iban <> ''",
+        "SELECT account_id, value_id, iban, kind, card_digits FROM bank_account_details "
+        "WHERE company_id = ? AND (iban <> '' OR card_digits <> '') ORDER BY id",
         (company_id,),
     ):
         place = places.get((r["account_id"], r["value_id"]))
-        if place is not None:
+        if place is None:
+            continue
+        if r["iban"]:
             found[r["iban"]] = place
-    return found
+        if r["kind"] == CARD and r["card_digits"]:
+            cards.setdefault(card_key(r["card_digits"]), []).append(place)
+    return {**found, **{key: same[0] for key, same in cards.items() if len(same) == 1}}
 
 
 def account_choices(conn: Connection, company_id: int, currency: str) -> list[BankPlace]:

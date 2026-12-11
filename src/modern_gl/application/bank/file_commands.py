@@ -32,7 +32,7 @@ from modern_gl.application.bank.file_review import (
     file_known,
     file_review,
 )
-from modern_gl.application.bank.files import BankFile, BankFileError
+from modern_gl.application.bank.files import BankFile, BankFileError, card_digits
 from modern_gl.application.bank.import_commands import party_key
 from modern_gl.application.bank.import_review import waiting
 from modern_gl.application.bank.imported import (
@@ -412,24 +412,28 @@ class BankFileCommands(FileLinkCommands, BankSplitCommands, FileSaidCommands):
                 self._remember_iban(company_id, places[file.iban], file.iban)
 
     def _remember_iban(self, company_id: int, place: BankPlace, iban: str) -> None:
-        """The account chosen for a file keeps its IBAN: the next file finds it itself."""
+        """The account chosen for a file keeps its IBAN: the next file finds it itself. A
+        card's statement without an IBAN names the card's digits: the account is that card."""
         row = self.conn.execute(
             "SELECT * FROM bank_account_details WHERE company_id = ? AND account_id = ? "
             "AND COALESCE(value_id, 0) = ?",
             (company_id, place.account_id, place.value_id or 0),
         ).fetchone()
-        if (row is not None and row["iban"]) or place.is_cash:  # a cash desk has no details
+        digits = card_digits(iban)
+        has = row is not None and (row["card_digits"] if digits else row["iban"])
+        if has or place.is_cash:  # a cash desk has no details
             return
-        from modern_gl.application.bank.accounts import default_kind
+        from modern_gl.application.bank.accounts import CARD, default_kind
 
+        kind = row["kind"] if row else default_kind(place)
         self.set_bank_account(
             company_id,
             place.account_id,
             place.value_id,
-            kind=row["kind"] if row else default_kind(place),
-            card_digits=row["card_digits"] if row else "",
+            kind=CARD if digits else kind,
+            card_digits=digits or (row["card_digits"] if row else ""),
             holder_id=row["holder_id"] if row else None,
-            iban=iban,
+            iban=(row["iban"] if row else "") if digits else iban,
             closed=bool(row["closed"]) if row else False,
         )
 

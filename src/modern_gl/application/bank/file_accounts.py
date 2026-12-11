@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from modern_gl.application.bank.accounts import CARD, CURRENCY, CURRENT
 from modern_gl.application.bank.file_import import iban_places
-from modern_gl.application.bank.files import BankFile
+from modern_gl.application.bank.files import BankFile, card_digits
 from modern_gl.application.default_accounts import (
     CARD_ACCOUNT,
     CURRENCY_ACCOUNT,
@@ -31,13 +31,15 @@ PURPOSES = {CURRENT: CURRENT_ACCOUNT, CURRENCY: CURRENCY_ACCOUNT, CARD: CARD_ACC
 @dataclass(frozen=True)
 class NewFileAccount:
     """A bank account to make for a file: the element `name` of the bank account
-    directory on the GL account, its kind, currency ("" — manat) and IBAN."""
+    directory on the GL account, its kind, currency ("" — manat) and IBAN — or, of a
+    card's statement without an IBAN, the card's last digits."""
 
     iban: str
     name: str
     kind: str
     account_id: int
     currency: str
+    card_digits: str = ""
 
 
 def file_account_offers(
@@ -63,7 +65,10 @@ def file_account_offers(
         if fold(name) in taken:
             name = f"{name} {file.iban[-4:]}"
         taken.add(fold(name))
-        offers[file.iban] = NewFileAccount(file.iban, name, kind, account_id, currency)
+        digits = card_digits(file.iban)
+        offers[file.iban] = NewFileAccount(
+            "" if digits else file.iban, name, kind, account_id, currency, digits
+        )
     return offers
 
 

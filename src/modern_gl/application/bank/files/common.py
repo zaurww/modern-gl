@@ -46,10 +46,12 @@ def label_values(
     *,
     prefix: bool = False,
     first_cell: bool = False,
+    skip_empty: bool = False,
 ) -> dict[str, str]:
     """The header's values: a label is followed by its value in the next cell; the first
     one found of each. `prefix` — the cell begins with the label; `first_cell` — a label
-    is only the row's first cell."""
+    is only the row's first cell; `skip_empty` — the value is the next cell that is not
+    empty (a merged label takes several cells)."""
     found: dict[str, str] = {}
     for row in rows:
         cells = row[:1] if first_cell else row[:-1]
@@ -59,7 +61,9 @@ def label_values(
             text = cell if prefix else cell.strip()
             for label, key in labels.items():
                 if (text.startswith(label) if prefix else text == label) and key not in found:
-                    found[key] = row[i + 1] if prefix else row[i + 1].strip()
+                    after = next((c for c in row[i + 1 :] if c.strip()), "")
+                    value = after if skip_empty else row[i + 1]
+                    found[key] = value if prefix else value.strip()
     return found
 
 
