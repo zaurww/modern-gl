@@ -119,6 +119,7 @@ def newcomer_labels() -> dict[str, str]:
         "chooseInvoice": tr("Выбрать e-qaimə"),
         "bankClosing": tr("Остаток по банку на конец"),
         "portalClosing": tr("Остаток по порталу на конец"),
+        "toCheckHint": tr("без ответа операция не проводится — ждёт черновиком"),
         "portalClosingHint": tr("с портала"),
         "previousStatement": tr("Предыдущая выписка"),
         "nextStatement": tr("Следующая выписка"),

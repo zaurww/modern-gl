@@ -20,11 +20,12 @@ from modern_gl.application.bank.deposit_reconciliation import (
     DepositReconciliation,
     books_figures,
 )
-from modern_gl.application.bank.deposit_review import known_before, review, sure
+from modern_gl.application.bank.deposit_review import known_before, review, sure, waiting
 from modern_gl.application.bank.import_commands import (
     BankImportCommands,
     party_key,
     said_of,
+    way_key,
 )
 from modern_gl.application.bank.imported import KNOWN, LINKED, POSTED, ImportRow
 from modern_gl.application.bank.operation_types import OperationType, operation_type
@@ -63,6 +64,15 @@ class DepositImported:
     rows: list[ImportRow] = field(default_factory=list)  # in the order of the portal
 
 
+@dataclass(frozen=True)
+class Chosen:
+    """What a person chose for an operation of the load."""
+
+    account: int | None = None  # the GL account, over the one guessed
+    said: Said | None = None  # the kind, over what the portal suggests
+    why: str = ""  # the doubt nobody answered: the operation waits as a draft (D292)
+
+
 class VatDepositCommands(BankImportCommands, BankCheckCommands):
     def import_vat_deposit(  # noqa: PLR0913 the load and what the user chose
         self,
@@ -87,12 +97,19 @@ class VatDepositCommands(BankImportCommands, BankCheckCommands):
         what the user said its operations are (`party_key` → a nature: SUPPLIER, CUSTOMER,
         TAX, TRANSFER, or the id of the company's own kind, D282), over what the portal
         suggests; `confirmed` — a person looked through the load by counterparty (D290) and
-        answered these doubts (`way_key`): what is sure is marked checked, the rest keeps
-        its strip; None — nobody looked. Loading again adds nothing."""
+        answered these doubts (`way_key`): what is sure is marked checked, a doubt not
+        answered is not posted on a guess — its operations wait as drafts that say why
+        (D292); None — nobody looked. Loading again adds nothing."""
+        hold: Mapping[str, str] = {}
+        if confirmed is not None and post:
+            seen = self.preview_vat_deposit(
+                company_id, place, operations, balance, period, accounts, kinds
+            )
+            hold = waiting(review(seen.rows, known_before(self.conn, company_id, place)), confirmed)
         with transaction(self.conn):
             before = known_before(self.conn, company_id, place)
             done = self._import_deposit(
-                company_id, place, operations, balance, period, take, post, accounts, kinds
+                company_id, place, operations, balance, period, take, post, accounts, kinds, hold
             )
             if confirmed is not None:
                 self._mark_sure(company_id, sure(review(done.rows, before), confirmed))
@@ -128,8 +145,10 @@ class VatDepositCommands(BankImportCommands, BankCheckCommands):
         post: bool = True,
         accounts: Mapping[str, int] | None = None,
         kinds: Mapping[str, str | int] | None = None,
+        hold: Mapping[str, str] | None = None,
     ) -> DepositImported:
         done = DepositImported()
+        waits = hold or {}
         chosen = accounts or {}
         operations, said = self._kinds_said(company_id, operations, kinds or {})
         closings = day_closings(operations, balance)
@@ -156,8 +175,7 @@ class VatDepositCommands(BankImportCommands, BankCheckCommands):
                 parties.get(party_key(x)),
                 post,
                 done,
-                said_of(x, chosen),
-                said_of(x, said),
+                Chosen(said_of(x, chosen), said_of(x, said), waits.get(way_key(x), "")),
             )
             for x in new
         ]
@@ -192,13 +210,14 @@ class VatDepositCommands(BankImportCommands, BankCheckCommands):
         counterparty: int | None,
         post: bool,
         done: DepositImported,
-        account: int | None = None,
-        said: Said | None = None,
+        chosen: Chosen,
     ) -> ImportRow:
-        """A new operation posted (a draft, when posting fails — and why); `account` — the
-        one the user chose for its counterparty, `said` — the kind the user said."""
-        data, type_id = self._deposit_operation(company_id, place, op, counterparty, account, said)
-        state, reason, document = self._post_or_draft(company_id, data, post)
+        """A new operation posted (a draft, when posting fails — and why); `chosen` — what
+        the person chose for it, and the doubt nobody answered: a draft that says it."""
+        data, type_id = self._deposit_operation(
+            company_id, place, op, counterparty, chosen.account, chosen.said
+        )
+        state, reason, document = self._post_or_draft(company_id, data, post, chosen.why)
         if op.tax_code:  # which tax: «as last time» of the next one goes by it
             self.conn.execute(
                 "UPDATE bank_operations SET tax_code = ? WHERE company_id = ? AND document_id = ?",

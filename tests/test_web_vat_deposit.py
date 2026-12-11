@@ -580,6 +580,25 @@ def test_the_gap_of_the_first_load_is_said_before_it(site, folder, fake):
     assert seen["differs"] is False
 
 
+def test_a_doubt_not_answered_waits_and_the_result_says_so(site, folder, fake):
+    """D292. The 90.00 of 03.10 comes from Alfa, which is paid 12.44: a firm in both roles,
+    the way of less money (12.44 out) is asked. Loaded with no answer: 12.44 is a draft that
+    says the question — as the own transfer of 200.00, a draft of old; the result says two
+    wait. Answered («Всё верно») — it would be posted (`test_deposit_review`)."""
+    late = next(r for r in fake.rows if r["id"] == "id20261003100000")
+    late.update(tin=ALFA.split("|", maxsplit=1)[0], name="ALFA MMC")
+    signed(site, folder)
+    _status, seen = post(site, f"bank/{folder[1]}/portal/check", PERIOD)
+    assert group_of(seen, ALFA)["doubt"].startswith("Эта фирма и сама платит вам")
+    status, done = post(site, f"bank/{folder[1]}/portal", PERIOD)
+    assert status == 200, done
+    row = by_reference(done)["2619000000000002"]
+    assert row["tone"] == "amber" and row["state"].startswith(
+        "черновик: Эта фирма и сама платит вам"
+    )
+    assert "Не проведено операций: 2 — ответьте на них в выписке" in done["opening"]["balances"]
+
+
 def test_one_cause_of_a_difference_is_said_once(site, folder):
     """The opening not entered: 01, 02 and 03.10 all lack 1 068.44 (03.10 — 1 268.44 with
     the draft): red on the day the difference appeared or changed, quiet on the others;

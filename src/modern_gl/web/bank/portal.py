@@ -18,6 +18,7 @@ from collections.abc import Callable, Mapping
 from datetime import date
 from typing import Any
 
+from modern_gl.application.bank.deposit_commands import DepositImported
 from modern_gl.application.bank.deposit_import import (
     DepositFetched,
     PortalLoad,
@@ -313,14 +314,32 @@ def load(
     )
     ids = (r.document_id for r in done.rows if r.document_id)
     numbers = document_numbers(ledger.conn, company_id, ids)
+    answer = _answer(ledger, company_id, place, fetched, done.rows, done.rows, today, None, numbers)
+    opening = _opening(ledger, company_id, place, fetched, today)
+    waits = _waits(done)
+    for said in (answer, opening):
+        if said and said["differs"] and waits:
+            said["balances"] += " " + waits
     return {
-        **_answer(ledger, company_id, place, fetched, done.rows, done.rows, today, None, numbers),
-        "opening": _opening(ledger, company_id, place, fetched, today),
+        **answer,
+        "opening": opening,
         "summary": summary(done),
         "canWrite": False,
         "written": True,
         "reconciliation": reconciled.seen(ledger.conn, company_id, place, fetched),
     }
+
+
+def _waits(done: DepositImported) -> str:
+    """The drafts of the load, in words: they do not move the balance — the books differ
+    from the portal by them until a person answers (D292)."""
+    if not done.drafts:
+        return ""
+    return tr(
+        "Не проведено операций: {n} — ответьте на них в выписке: пока они черновики, "
+        "остаток с порталом не сойдётся.",
+        n=len(done.drafts),
+    )
 
 
 def _opening(

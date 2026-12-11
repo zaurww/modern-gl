@@ -140,6 +140,17 @@ def sure(groups: Iterable[ReviewGroup], confirmed: Iterable[str]) -> list[Import
     return [r for g in groups if not g.doubt or g.key in answered for r in g.rows]
 
 
+def waiting(groups: Iterable[ReviewGroup], confirmed: Iterable[str]) -> dict[str, str]:
+    """What a person looked at and did not answer (D292): the group's key → its doubt.
+    Such operations are not posted on a guess — they wait as drafts, each saying why."""
+    answered = set(confirmed)
+    return {
+        g.key: g.doubt
+        for g in groups
+        if g.doubt and g.key not in answered and any(r.state == POSTED for r in g.rows)
+    }
+
+
 def _doubt(rows: Sequence[ImportRow], known: Known, both_roles: bool = False) -> str:
     waiting = [r for r in rows if r.state == DRAFT]
     if waiting:

@@ -56,9 +56,9 @@ export function Review(props: ReviewProps) {
       ))}
     </Fragment>
   );
-  const part = (title: string, mine: ReviewGroup[]) => mine.length > 0 && (
+  const part = (title: string, mine: ReviewGroup[], hint = "") => mine.length > 0 && (
     <>
-      <tr className="group"><td colSpan={WIDTH}>{title}</td></tr>
+      <tr className="group"><td colSpan={WIDTH}>{title}{hint && <span className="hint"> · {hint}</span>}</td></tr>
       {mine.map(line)}
     </>
   );
@@ -95,7 +95,7 @@ export function Review(props: ReviewProps) {
             </tr>
           </thead>
           <tbody>
-            {part(labels.toCheck, doubts)}
+            {part(labels.toCheck, doubts, labels.toCheckHint)}
             {doubts.length > 0 ? part(labels.theRest, rest) : rest.map(line)}
           </tbody>
         </table>

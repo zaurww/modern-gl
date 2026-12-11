@@ -16,6 +16,7 @@ import pytest
 from modern_gl.application.bank import CUSTOMER, SUPPLIER
 from modern_gl.application.bank.deposit_import import parse_operation
 from modern_gl.application.bank.deposit_review import known_before, review
+from modern_gl.application.bank.statement import place_balance
 from tests.helpers.vat_deposit import BETA, OWN_TIN, operations, raw
 
 ALFA, BUDGET, GAMMA = "1100000001", "1602473621", "3333333333"
@@ -142,6 +143,36 @@ def test_what_a_person_looked_through_needs_no_second_check(ledger, firm):
     late = replace(back, receipt="2699", day="2026-11-03", moment="20261103090000")
     load(ledger, firm, [late], ("2026-11-01", "2026-11-30"))
     assert checked(ledger, firm)["2699"] == 0
+
+
+def test_a_doubt_not_answered_waits_as_a_draft(ledger, firm):
+    """D292: Alfa was paid 12.44 and 5.00 comes from it — asked, a firm in both roles. The
+    person looked and did not answer: 12.44 is posted, 5.00 is not posted on a guess — a
+    draft that says the question. The deposit in the books: −12.44, not −7.44."""
+    back = op("20261003090000", Decimal("5"), None)
+    done = load(ledger, firm, [operations()[1], back], confirmed=())
+    assert (done.posted, [(o.reference, why[:23]) for o, why in done.drafts]) == (
+        1,
+        [(back.reference, "Этой фирме вы и платите")],
+    )
+    cid, place = firm["cid"], firm["place"]
+    assert place_balance(ledger.conn, cid, place, "2026-10-31") == -1244
+    note = ledger.conn.execute(
+        "SELECT note FROM bank_operations WHERE reference = ?", (back.reference,)
+    ).fetchone()[0]
+    assert note.startswith("Этой фирме вы и платите")
+
+
+def test_a_doubt_answered_or_a_load_nobody_looked_at_is_posted(ledger, firm):
+    """The same 12.44 out and 5.00 in: answered — both posted, −12.44 + 5.00 = −7.44;
+    nobody looked (`confirmed` None, a load without the page) — posted as before."""
+    back = op("20261003090000", Decimal("5"), None)
+    done = load(ledger, firm, [operations()[1], back], confirmed=[f"{ALFA}|in"])
+    assert (done.posted, done.drafts) == (2, [])
+    cid, place = firm["cid"], firm["place"]
+    assert place_balance(ledger.conn, cid, place, "2026-10-31") == -744
+    late = replace(back, receipt="2699", day="2026-11-03", moment="20261103090000")
+    assert load(ledger, firm, [late], ("2026-11-01", "2026-11-30")).posted == 1
 
 
 def test_a_doubt_answered_is_checked(ledger, firm):

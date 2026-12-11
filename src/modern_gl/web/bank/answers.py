@@ -16,7 +16,7 @@ from modern_gl.application.bank.draft_answers import DraftAnswer, draft_answers
 from modern_gl.application.bank.operations import KIND_NAMES
 from modern_gl.application.bank.places import BankPlace
 from modern_gl.application.bank.statement import StatementLine, statement
-from modern_gl.application.bank.statements import OK, BankStatement
+from modern_gl.application.bank.statements import BankStatement
 from modern_gl.application.bank.words import (
     answer_text,
     checks_text,
@@ -121,6 +121,7 @@ def _place(place: BankPlace) -> dict[str, Any]:
 
 
 def _statement(s: BankStatement, portal: bool = False) -> dict[str, Any]:
+    tone = status_tone(s)
     return {
         "from": s.date_from,
         "to": s.date_to,
@@ -136,7 +137,7 @@ def _statement(s: BankStatement, portal: bool = False) -> dict[str, Any]:
         "removed": s.removed,
         "words": status_text(s, portal),
         # agreed — done, and what is done is quiet: colour is for a day that differs
-        "tone": "done" if s.status == OK and not s.removed else status_tone(s),
+        "tone": "done" if tone == "green" else tone,
     }
 
 

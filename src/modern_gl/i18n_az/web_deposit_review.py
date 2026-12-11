@@ -34,6 +34,14 @@ AZ = {
     "С портала: проведено {posted}": "Portaldan: keçirildi {posted}",
     "начальный остаток": "başlanğıc qalıq",
     "Остаток по порталу на конец": "Portal üzrə son qalıq",
+    "без ответа операция не проводится — ждёт черновиком": (
+        "cavabsız qalan əməliyyat keçirilmir — qaralama kimi gözləyir"
+    ),
+    "Не проведено операций: {n} — ответьте на них в выписке: пока они черновики, "
+    "остаток с порталом не сойдётся.": (
+        "Keçirilməmiş əməliyyat: {n} — çıxarışda onlara cavab verin: qaralama qaldıqca "
+        "qalıq portalla uyğun gəlməyəcək."
+    ),
     "остаток портала не загружен": "portalın qalığı yüklənməyib",
     "та же разница": "həmin fərq",
     "Все: {n}": "Hamısı: {n}",

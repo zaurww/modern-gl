@@ -301,3 +301,4 @@ docs/decisions`. Новое решение в ветке — `D-new-<slug>.md`, 
 | D289 | Окно портала: только вход, а не весь портал | принято (уточняет D273) | [D289-portal-sign-in-only.md](D289-portal-sign-in-only.md) |
 | D290 | Загрузка с портала: проверяют контрагентов и сомнительное, а не строки | принято (уточняет D112, D115, D180, D272, D282; опирается на D281, D284–D286) | [D290-portal-review-by-counterparty.md](D290-portal-review-by-counterparty.md) |
 | D291 | Роль контрагента в ƏDV depozit — по направлению денег | принято (уточняет D282, D290) | [D291-party-role-by-way.md](D291-party-role-by-way.md) |
+| D292 | ƏDV depozit: на что не ответили — не проводится, ждёт черновиком | принято (уточняет D112, D290, D291) | [D292-deposit-doubt-waits.md](D292-deposit-doubt-waits.md) |
