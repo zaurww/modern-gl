@@ -69,6 +69,7 @@ def test_there_is_a_file_of_the_current_schema():
     )
 
 
+@pytest.mark.slow
 def test_the_file_is_updated_whole(updated):
     ws, path, conn, company_id, stored = updated
     assert schema_version(conn) == latest_version()
@@ -80,6 +81,7 @@ def test_the_file_is_updated_whole(updated):
         assert "до обновления" in made.path.name
 
 
+@pytest.mark.slow
 def test_the_numbers_are_those_of_the_older_program(updated):
     _ws, _path, conn, company_id, stored = updated
     found = json.loads(json.dumps(_fixture_script().expected(conn, company_id)))
@@ -87,6 +89,7 @@ def test_the_numbers_are_those_of_the_older_program(updated):
         assert value == stored[key], key
 
 
+@pytest.mark.slow
 def test_every_module_builds_the_postings_it_holds(updated):
     """The documents of the modules survived the update: built anew from the first day,
     they give exactly the postings in the file."""

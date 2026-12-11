@@ -47,6 +47,7 @@ def stored(conn, cid, first: int) -> dict[str, list[tuple]]:
     }
 
 
+@pytest.mark.slow
 def test_a_whole_year_recalculated_stores_what_posting_one_by_one_stored(year):
     """The demo year was posted document by document; taking its first warehouse
     document out (every later one recalculated without it) and posting it back (every

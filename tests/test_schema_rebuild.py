@@ -8,6 +8,8 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
+import pytest
+
 from modern_gl.infrastructure.db import MIGRATIONS_DIR, connect, latest_version
 from tests.helpers.workspace import file_at_version
 from tests.helpers.year import YearDemo
@@ -167,6 +169,7 @@ def fill_the_empty_tables(conn: sqlite3.Connection) -> None:
     )
 
 
+@pytest.mark.slow
 def test_rebuilt_tables_keep_every_row(tmp_path, year_demo):
     path = tmp_path / "old.gl"
     company_of_version(path, REBUILT - 1, year_demo)

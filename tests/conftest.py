@@ -97,6 +97,11 @@ def pytest_configure(config):
     config.addinivalue_line(
         "markers", "questions(answer): what QMessageBox.question answers in this test module"
     )
+    config.addinivalue_line(
+        "markers",
+        "slow: a test of many seconds (files of earlier releases, whole years) — left out "
+        'of the everyday run (-m "not slow"); CI and a release run everything',
+    )
 
 
 @pytest.fixture(autouse=True)

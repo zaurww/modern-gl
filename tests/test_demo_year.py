@@ -130,6 +130,7 @@ def test_imports_on_declarations_carry_their_expenses(year):
     )
 
 
+@pytest.mark.slow
 def test_two_years_follow_one_another():
     """2025 and 2026: the second year starts from where the first ended — one opening on
     01.01.2025, the loan repaid across the years, both years closed into 88."""

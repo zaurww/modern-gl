@@ -33,6 +33,7 @@ def test_document_texts_follow_the_company_not_the_interface():
     assert document_language() == "ru"
 
 
+@pytest.mark.slow
 def test_the_interface_switched_rewrites_nothing():
     """The mistake found by D148's test: a rebuild in the other interface language found
     every module document «changed» (only its texts) and reposted 972 of them."""
@@ -72,6 +73,7 @@ def test_the_setting_is_kept_and_audited(ledger):
         ledger.set_document_language(company_id, "en")
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize(
     ("written", "interface", "found"), [("az", "ru", "az"), ("ru", "az", "ru")]
 )
