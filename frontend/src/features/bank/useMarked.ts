@@ -31,6 +31,7 @@ export type Marked = {
   post: (number: number) => void; // a draft answered on its line: posted as it is
   answer: (number: number, change: MarkedChange) => void; // its kind or account said on the line
   done: (answer: { message: string; undo?: string }) => void; // said, the statement read again
+  failed: (e: unknown) => void; // why not, said in red
 };
 
 export function useMarked(data: OneStatement, reload: () => void): Marked {
@@ -83,6 +84,7 @@ export function useMarked(data: OneStatement, reload: () => void): Marked {
     // the line stays where it is, a draft still: nothing is said of it but a refusal
     answer: (number, change) => void changeMarked(company, key, [number], change).then(() => done({ message: "" }), failed),
     done,
+    failed,
     undo: () => {
       if (said?.undo) undoRemoval(company, key, said.undo).then(done, failed);
     },

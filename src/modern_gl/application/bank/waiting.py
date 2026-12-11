@@ -128,20 +128,44 @@ def _cause(r: Row, named: bool, lacking: bool) -> str:
 IBAN = re.compile(r"\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b")
 
 
+def waiting_transfers(
+    conn: Connection,
+    company_id: int,
+    place: BankPlace | None = None,
+    period: tuple[str, str] = ("", "9999-12-31"),
+) -> dict[int, str]:
+    """The draft transfers that wait for an account the bank named and the books lack:
+    the operation → the IBAN (kept on the operation, D303; one loaded before that — as
+    the import's note has it)."""
+    found: dict[int, str] = {}
+    for r in conn.execute(
+        "SELECT o.id, o.party_iban, o.note FROM bank_operations o "
+        "JOIN documents d ON d.company_id = o.company_id AND d.id = o.document_id "
+        "WHERE o.company_id = :c AND d.status = 'draft' AND o.kind = :k "
+        "AND (:a IS NULL OR (o.account_id = :a AND COALESCE(o.sc1, 0) = :v)) "
+        "AND d.doc_date BETWEEN :f AND :t ORDER BY d.doc_date, d.number",
+        {
+            "c": company_id,
+            "k": TRANSFER,
+            "a": place.account_id if place else None,
+            "v": (place.value_id or 0) if place else 0,
+            "f": period[0],
+            "t": period[1],
+        },
+    ):
+        named = IBAN.search(r["note"] or "")
+        iban = r["party_iban"] or (named.group() if named else "")
+        if iban:
+            found[r["id"]] = iban
+    return found
+
+
 def accounts_waited_for(
     conn: Connection, company_id: int, place: BankPlace, date_from: str, date_to: str
 ) -> list[tuple[str, int]]:
     """The accounts the draft transfers of the place wait for — named by the bank as the
     company's own, not among its bank accounts: the IBAN and how many lines, most first."""
     counts: dict[str, int] = {}
-    for r in conn.execute(
-        "SELECT o.note FROM bank_operations o "
-        "JOIN documents d ON d.company_id = o.company_id AND d.id = o.document_id "
-        "WHERE o.company_id = ? AND d.status = 'draft' AND o.kind = ? AND o.account_id = ? "
-        "AND COALESCE(o.sc1, 0) = ? AND d.doc_date BETWEEN ? AND ?",
-        (company_id, TRANSFER, place.account_id, place.value_id or 0, date_from, date_to),
-    ):
-        found = IBAN.search(r["note"] or "")
-        if found:
-            counts[found.group()] = counts.get(found.group(), 0) + 1
+    for iban in waiting_transfers(conn, company_id, place, (date_from, date_to)).values():
+        counts[iban] = counts.get(iban, 0) + 1
     return sorted(counts.items(), key=lambda x: (-x[1], x[0]))

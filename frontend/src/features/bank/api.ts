@@ -79,6 +79,9 @@ export type BankStatements = Answer & {
 };
 /** The drafts checked again: what the e-qaimə loaded since answer is posted (D300). */
 export const recheckWaiting = (company: string, key: string) => post<{ message: string }>(company, `bank/${key}/recheck`, {});
+/** «That IBAN is no bank account of ours — it is this GL account»: its lines go there (D303). */
+export const answerIban = (company: string, key: string, iban: string, account: number) =>
+  post<{ message: string }>(company, `bank/${key}/iban`, { iban, account });
 export const setDetails = (company: string, key: string, body: AccountDetails) =>
   post<{ done: true }>(company, `bank/${key}/details`, body);
 
@@ -118,7 +121,9 @@ export type OneStatement = Answer & {
   // what the marked can be given: the kinds; the other accounts of the currency — to move to
   marked?: { kinds: { kind: string; label: string }[]; targets: { key: string; title: string }[] };
   kinds?: Reviewed["kinds"]; // what a draft's line may be, by the way of its money (D293)
-  hints?: Record<string, string>; // what to do about a cause of waiting, said over its lines
+  // what to do about a cause of waiting, said over its lines; `ibans` — the accounts
+  // transfers wait for, each to be answered once (D303)
+  hints?: Record<string, { text: string; ibans?: { iban: string; n: number }[] }>;
   before: Period | null; // the statement before it (Alt+←), null — none
   after: Period | null;
   statement: Partial<BankStatement> & { from: string; to: string; opening: string; closing: string; lines: StatementLine[] };

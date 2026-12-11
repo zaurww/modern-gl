@@ -32,7 +32,8 @@ from modern_gl.application.bank.file_review import (
     file_known,
     file_review,
 )
-from modern_gl.application.bank.files import BankFile, BankFileError, card_digits
+from modern_gl.application.bank.files import BankFile, BankFileError
+from modern_gl.application.bank.iban_rules import iban_rule, lines_last_time
 from modern_gl.application.bank.import_commands import party_key
 from modern_gl.application.bank.import_review import waiting
 from modern_gl.application.bank.imported import (
@@ -411,32 +412,6 @@ class BankFileCommands(FileLinkCommands, BankSplitCommands, FileSaidCommands):
             if file.iban in places:
                 self._remember_iban(company_id, places[file.iban], file.iban)
 
-    def _remember_iban(self, company_id: int, place: BankPlace, iban: str) -> None:
-        """The account chosen for a file keeps its IBAN: the next file finds it itself. A
-        card's statement without an IBAN names the card's digits: the account is that card."""
-        row = self.conn.execute(
-            "SELECT * FROM bank_account_details WHERE company_id = ? AND account_id = ? "
-            "AND COALESCE(value_id, 0) = ?",
-            (company_id, place.account_id, place.value_id or 0),
-        ).fetchone()
-        digits = card_digits(iban)
-        has = row is not None and (row["card_digits"] if digits else row["iban"])
-        if has or place.is_cash:  # a cash desk has no details
-            return
-        from modern_gl.application.bank.accounts import CARD, default_kind
-
-        kind = row["kind"] if row else default_kind(place)
-        self.set_bank_account(
-            company_id,
-            place.account_id,
-            place.value_id,
-            kind=CARD if digits else kind,
-            card_digits=digits or (row["card_digits"] if row else ""),
-            holder_id=row["holder_id"] if row else None,
-            iban=(row["iban"] if row else "") if digits else iban,
-            closed=bool(row["closed"]) if row else False,
-        )
-
     def _file_new(
         self,
         company_id: int,
@@ -467,6 +442,12 @@ class BankFileCommands(FileLinkCommands, BankSplitCommands, FileSaidCommands):
         state, reason, document = self._post_or_draft(company_id, data, post, why or said.held)
         if data.kind == TAX:
             self._tax_noted(company_id, document, budget_code(op.memo), said.account)
+        if op.kind == TRANSFER and op.target is None and op.line.iban:
+            self.conn.execute(  # the account it waits for, or went by the rule of (D303)
+                "UPDATE bank_operations SET party_iban = ? WHERE company_id = ? "
+                "AND document_id = ?",
+                (op.line.iban, company_id, document),
+            )
         row = self._made_row(company_id, op, data, state, reason, document)
         return self._typed_row(company_id, row, data.kind, said.type_id)
 
@@ -482,6 +463,12 @@ class BankFileCommands(FileLinkCommands, BankSplitCommands, FileSaidCommands):
         `account` — the one a person chose: a payment to another account than a
         supplier's or a customer's is what that account says (60 — a supplier, 70 — the
         payroll, else «Прочее»)."""
+        named = op.kind == TRANSFER and op.target is None and bool(op.line.iban)
+        rule = iban_rule(self.conn, company_id, op.line.iban) if named else None
+        if rule is not None:  # an «own» account that is none: what the company said (D303)
+            party, subconto = lines_last_time(self.conn, company_id, op.line.iban, account or rule)
+            lines = [BankLine(account or rule, op.amount, subconto)]
+            return self._file_input(replace(op, kind=OTHER), party, lines), ""
         if account is not None and op.kind in (SUPPLIER, CUSTOMER, OTHER):
             kind = kind_of_account(self._account(company_id, account)["account_type"])
             op = replace(op, kind=OTHER if kind == TRANSFER else kind)
@@ -491,16 +478,22 @@ class BankFileCommands(FileLinkCommands, BankSplitCommands, FileSaidCommands):
             counterparty = self._said_party(company_id, op, account)
         else:
             lines, why = self._file_lines(company_id, op, counterparty, account)
-        name = op.name if counterparty is not None else ""
         said = account is not None and not payment  # its account keeps the counterparty
-        data = BankOperationInput(
+        return self._file_input(op, counterparty if payment or said else None, lines), why
+
+    def _file_input(
+        self, op: FileOperation, counterparty: int | None, lines: Sequence[BankLine]
+    ) -> BankOperationInput:
+        payment = op.kind in (SUPPLIER, CUSTOMER)
+        name = op.name if counterparty is not None else ""
+        return BankOperationInput(
             doc_date=op.day,
             direction=op.direction,
             account_id=op.place.account_id,
             subconto=op.place.subconto,
             currency_id=op.place.currency_id,
             kind=op.kind,
-            counterparty_id=counterparty if payment or said else None,
+            counterparty_id=counterparty,
             lines=tuple(lines),
             memo=op.memo or default_memo(op.direction, op.kind, name),
             reference=op.reference,
@@ -508,7 +501,6 @@ class BankFileCommands(FileLinkCommands, BankSplitCommands, FileSaidCommands):
             party_tin=op.tin if payment else "",
             party_name=op.name if payment else "",
         )
-        return data, why
 
     def _said_party(self, company_id: int, op: FileOperation, account: int) -> int | None:
         """Whom the bank names on a line whose account a person chose, when that account

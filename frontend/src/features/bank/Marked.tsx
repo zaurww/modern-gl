@@ -8,7 +8,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Problem } from "../../shared/api/http.ts";
 import { More, type MoreItem } from "../../shared/ui/More.tsx";
 import { Picker } from "../../shared/ui/Picker.tsx";
-import { lineAccounts, lineValues, type LineAccount, type LineValue, type OneStatement } from "./api.ts";
+import { answerIban, lineAccounts, lineValues, type LineAccount, type LineValue, type OneStatement } from "./api.ts";
+import { AccountChoice } from "./Choice.tsx";
 import { directoryValues, markedDirectories, type Directories, type MarkedChange } from "./markedApi.ts";
 import { lineKey, type Marked } from "./useMarked.ts";
 
@@ -168,6 +169,26 @@ function items(data: OneStatement, marked: Marked): MoreItem[] {
   return [...(marked.numbers.length ? operations : []), ...(marked.removals.length ? removed : []), notThis];
 }
 
+/** What to do about the cause shown; an account transfers wait for is answered here, once. */
+function CauseHint({ data, marked, hint }: { data: OneStatement; marked: Marked; hint: NonNullable<OneStatement["hints"]>[string] }) {
+  const { labels, company, account } = data;
+  return (
+    <div className="note cause">
+      <p>{hint.text}</p>
+      {hint.ibans?.map((x) => (
+        <p key={x.iban} className="iban">
+          <strong>{x.iban}</strong> <span>{labels.ibanLines.replace("{n}", String(x.n))}</span>{" "}
+          {data.writable && (
+            <AccountChoice labels={{ ...labels, chooseLineAccount: labels.ibanWhat }} account=""
+              load={(q, signal) => lineAccounts(company, account.key, q, signal)}
+              onPick={(chosen) => void answerIban(company, account.key, x.iban, chosen).then(marked.done, marked.failed)} />
+          )}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 export function MarkedBar({ data, marked }: { data: OneStatement; marked: Marked }) {
   const { labels } = data;
   const { ticks, said, found } = marked;
@@ -198,7 +219,7 @@ export function MarkedBar({ data, marked }: { data: OneStatement; marked: Marked
           </>
         )}
       </div>
-      {marked.only && data.hints?.[marked.only] && <p className="note">{data.hints[marked.only]}</p>}
+      {marked.only && data.hints?.[marked.only] && <CauseHint data={data} marked={marked} hint={data.hints[marked.only]!} />}
       {said && (
         <p className={said.bad ? "note tone red said" : "note said"} role={said.bad ? "alert" : "status"}>
           {said.text}

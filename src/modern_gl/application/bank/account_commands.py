@@ -15,6 +15,7 @@ from modern_gl.application.bank.file_openings import (
     opening_of,
     posting_input,
 )
+from modern_gl.application.bank.files import card_digits
 from modern_gl.application.bank.places import BankPlace, bank_places
 from modern_gl.application.currencies import no_rate_text, rate_on
 from modern_gl.application.ledger.base import account_label
@@ -255,6 +256,30 @@ class BankStatementCommands(ModuleBase):
                 closed=closed,
                 name=name,
             )
+
+    def _remember_iban(self, company_id: int, place: BankPlace, iban: str) -> None:
+        """The account chosen for a file keeps its IBAN: the next file finds it itself. A
+        card's statement without an IBAN names the card's digits: the account is that card."""
+        row = self.conn.execute(
+            "SELECT * FROM bank_account_details WHERE company_id = ? AND account_id = ? "
+            "AND COALESCE(value_id, 0) = ?",
+            (company_id, place.account_id, place.value_id or 0),
+        ).fetchone()
+        digits = card_digits(iban)
+        has = row is not None and (row["card_digits"] if digits else row["iban"])
+        if has or place.is_cash:  # a cash desk has no details
+            return
+        kind = row["kind"] if row else default_kind(place)
+        self.set_bank_account(
+            company_id,
+            place.account_id,
+            place.value_id,
+            kind=CARD if digits else kind,
+            card_digits=digits or (row["card_digits"] if row else ""),
+            holder_id=row["holder_id"] if row else None,
+            iban=(row["iban"] if row else "") if digits else iban,
+            closed=bool(row["closed"]) if row else False,
+        )
 
     def _default_kind(self, company_id: int, account_id: int, value_id: int | None) -> str:
         place = next(
