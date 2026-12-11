@@ -1,0 +1,159 @@
+"""«Hesab bağlantı kodları», the bank's block (D294): where the bank's lines post is the
+company's rule, not the program's guess.
+
+Kapital Bank, the manat account, 5 000.00 at the start. The file:
+  03.08  Beta (VÖEN 2200000002, new)  −300.00  no e-qaimə, no debt — an advance?
+  04.08  the budget, code 4121211      −52.00  which tax account — nobody knows
+  05.08  the budget, code 4121211      −30.00  the same tax again
+Without a rule both taxes wait as drafts: the balance stays 5 000.00.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from modern_gl.application.bank.account_rules import (
+    TaxRule,
+    account_of_kind,
+    kind_rule,
+    tax_rule,
+    tax_rules,
+)
+from modern_gl.application.bank.file_import import iban_places
+from modern_gl.application.bank.file_review import FileSaid
+from modern_gl.application.bank.files import read_bank_file
+from modern_gl.application.bank.imported import DRAFT, POSTED
+from modern_gl.application.bank.operations import SALARY, SUPPLIER, TAX, load_bank_operation
+from modern_gl.application.bank.settings import bank_settings
+from modern_gl.application.bank.statement import place_balance
+from modern_gl.application.ledger.inputs import PostingInput
+from modern_gl.application.workspace.chart_csv import apply_chart_template
+from modern_gl.domain.errors import ValidationError
+from tests.helpers.kapital import AZN_IBAN, OWN_TIN, kapital_file
+
+TREASURY = "AZ36CTRE00000000000007017617 / DSMF MERKEZI SOSIAL SIGORTA FUI / 1300115511"
+LINES = [
+    ("2026-08-03", "1003 / 502", "AZ44AIIB00000000000000000002 / BETA MMC / 2200000002",
+     "-300", "-300", "muqavileye esasen avans"),
+    ("2026-08-04", "1005 / 504", TREASURY, "-52", "-52",
+     "41212112026 IYUL DSMF 3 FAIZ SOSIAL AYIRMALAR"),
+    ("2026-08-05", "1006 / 505", TREASURY, "-30", "-30",
+     "41212112026 AVQUST DSMF 3 FAIZ SOSIAL AYIRMALAR"),
+]  # fmt: skip
+BETA, BUDGET = "2200000002|out", "tax:4121211|out"
+
+
+@pytest.fixture
+def firm(ledger, tmp_path):
+    cid = ledger.create_company("ООО Привязки")
+    ledger.set_company_tax_id(cid, OWN_TIN)
+    apply_chart_template(ledger, cid, "1c77", "ru")
+    acc = {c: ledger.account_id(cid, c) for c in ("51", "60", "60.1", "68.1", "69", "70", "80")}
+    acc["60.5"] = ledger.add_account(
+        cid, "60.5", "Поставщики услуг", parent=acc["60"], account_type="payable"
+    )
+    bank = ledger.bank.add_bank_account(cid, "Kapital AZN", acc["51"], "current", iban=AZN_IBAN)
+    counterparty = ledger.subconto_kind_id(cid, "counterparty")
+    owner = ledger.add_subconto_value(cid, counterparty, "Учредитель")
+    ledger.post_new(
+        cid, "2026-08-01", [PostingInput(acc["51"], acc["80"], "5000", [bank], [owner])]
+    )
+    path = kapital_file(tmp_path / "azn.xlsx", AZN_IBAN, "AZN", "5000", LINES)
+    places = iban_places(ledger.conn, cid)
+    return {"cid": cid, "acc": acc, "files": [read_bank_file(path)], "places": places}
+
+
+def load(ledger, firm, said=None):
+    cid = firm["cid"]
+    done = ledger.bank.import_bank_files(cid, firm["files"], firm["places"], said=said)
+    return {row.op.reference: row for row in done.rows}
+
+
+def lines(ledger, cid, reference):
+    row = ledger.conn.execute(
+        "SELECT id FROM bank_operations WHERE company_id = ? AND reference = ?", (cid, reference)
+    ).fetchone()
+    op = load_bank_operation(ledger.conn, cid, row["id"])
+    codes = {r["id"]: r["code"] for r in ledger.conn.execute("SELECT id, code FROM accounts")}
+    return [(codes.get(x.account_id), x.amount) for x in op.lines]
+
+
+def balance(ledger, firm):
+    [place] = firm["places"].values()
+    return place_balance(ledger.conn, firm["cid"], place, "2026-08-05")
+
+
+def test_without_a_rule_a_tax_waits_for_its_account(ledger, firm):
+    rows = load(ledger, firm)
+    assert (rows["1005"].state, rows["1006"].state) == (DRAFT, DRAFT)
+    assert balance(ledger, firm) == 500000  # Beta waits too: nothing moved
+
+
+def test_a_tax_goes_by_the_rule_of_its_budget_code(ledger, firm):
+    cid, acc = firm["cid"], firm["acc"]
+    ledger.bank.set_tax_account(cid, "4121211", acc["69"])
+    rows = load(ledger, firm)
+    assert (rows["1005"].state, rows["1006"].state) == (POSTED, POSTED)
+    assert lines(ledger, cid, "1005") == [("69", 5200)]
+    assert lines(ledger, cid, "1006") == [("69", 3000)]
+    assert balance(ledger, firm) == 491800  # 5 000.00 − 52.00 − 30.00
+
+
+def test_the_account_answered_in_the_check_is_the_rule_from_now_on(ledger, firm):
+    """The operator says the account of the budget's decision once: both payments post,
+    and the next load of the same tax asks nothing."""
+    cid, acc = firm["cid"], firm["acc"]
+    assert tax_rule(ledger.conn, cid, "4121211") is None
+    rows = load(ledger, firm, FileSaid(accounts={BUDGET: acc["69"]}, confirmed=[BUDGET]))
+    assert (rows["1005"].state, rows["1006"].state) == (POSTED, POSTED)
+    assert tax_rule(ledger.conn, cid, "4121211") == acc["69"]
+    assert tax_rules(ledger.conn, cid) == [
+        TaxRule("4121211", "41212112026 AVQUST DSMF 3 FAIZ SOSIAL AYIRMALAR", acc["69"])
+    ]
+    assert balance(ledger, firm) == 491800  # 5 000.00 − 82.00; Beta's advance waits
+
+
+def test_a_code_nobody_answered_is_listed_to_be_answered(ledger, firm):
+    load(ledger, firm)
+    [rule] = tax_rules(ledger.conn, firm["cid"])
+    assert (rule.code, rule.account_id) == ("4121211", None)
+
+
+def test_a_supplier_goes_to_the_account_of_the_rule(ledger, firm):
+    """Beta is new: nothing says its account but the kind. The guess is 60.1, the first
+    payable account; the company's rule — 60.5."""
+    cid, acc = firm["cid"], firm["acc"]
+    assert account_of_kind(ledger.conn, cid, SUPPLIER) == acc["60.1"]
+    ledger.bank.set_kind_account(cid, SUPPLIER, acc["60.5"])
+    rows = load(ledger, firm, FileSaid(confirmed=[BETA]))
+    assert rows["1003"].state == POSTED
+    assert lines(ledger, cid, "1003") == [("60.5", 30000)]
+    assert balance(ledger, firm) == 470000  # 5 000.00 − 300.00
+
+
+def test_the_rules_are_read_and_saved_with_the_banks_settings(ledger, firm):
+    cid, acc = firm["cid"], firm["acc"]
+    ledger.bank.set_bank_settings(
+        cid, {}, {}, kind_accounts={SALARY: acc["70"], TAX: acc["68.1"]},
+        tax_accounts={"1111213": acc["69"]},
+    )  # fmt: skip
+    found = bank_settings(ledger, cid)
+    assert {k.kind: (k.account_id, k.guess) for k in found.kinds} == {
+        "supplier": (None, acc["60.1"]),
+        "customer": (None, ledger.account_id(cid, "62.1")),
+        "salary": (acc["70"], acc["70"]),
+        "tax": (acc["68.1"], None),
+    }
+    assert found.taxes == [TaxRule("1111213", "", acc["69"])]
+    ledger.bank.set_bank_settings(cid, {}, {}, kind_accounts={SALARY: None})
+    assert kind_rule(ledger.conn, cid, SALARY) is None
+
+
+def test_a_rule_takes_only_a_posting_account_of_the_company(ledger, firm):
+    cid, acc = firm["cid"], firm["acc"]
+    with pytest.raises(ValidationError):
+        ledger.bank.set_kind_account(cid, SUPPLIER, acc["60"])  # a group
+    with pytest.raises(ValidationError):
+        ledger.bank.set_kind_account(cid, "fee", acc["69"])  # the fee is a role, not a kind
+    with pytest.raises(ValidationError):
+        ledger.bank.set_tax_account(cid, " ", acc["69"])

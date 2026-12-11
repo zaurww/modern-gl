@@ -26,7 +26,6 @@ from modern_gl.application.bank.words import (
     status_tone,
 )
 from modern_gl.application.catalog import Catalog
-from modern_gl.application.ledger import Ledger
 from modern_gl.application.queries import company_name, company_tax_id
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
@@ -43,7 +42,6 @@ from modern_gl.web.bank import (
     portal,
     rates,
     reconciled,
-    settings,
     split,
     types,
 )
@@ -317,18 +315,6 @@ def rates_set(sent: Sent) -> Answer:
     """A rate typed by hand (`rates.set_rate`)."""
     with sent.ledger() as (ledger, company_id):
         return rates.set_rate(ledger, company_id, sent.data)
-
-
-def settings_page(asked: Asked) -> Answer:
-    """«Настройки банка» (`settings.page`)."""
-    view = asked.view
-    return settings.page(Ledger(view.conn), view.company_id)
-
-
-def settings_save(sent: Sent) -> Answer:
-    """«Настройки банка» saved (`settings.save`)."""
-    with sent.ledger() as (ledger, company_id):
-        return settings.save(ledger, company_id, sent.data)
 
 
 def details_take(sent: Sent) -> Answer:

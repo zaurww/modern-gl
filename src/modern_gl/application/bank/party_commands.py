@@ -15,7 +15,6 @@ from modern_gl.application.bank.file_import import Payment, payment_check
 from modern_gl.application.bank.import_commands import BankImportCommands
 from modern_gl.application.bank.operations import (
     CUSTOMER,
-    KIND_TYPES,
     OUT,
     SUPPLIER,
     BankLine,
@@ -146,9 +145,7 @@ class BankPartyCommands(BankImportCommands):
         if said is not None and (not before or before[0].account_id != said):
             before = []  # last time's contract is another account's
         account = said or (
-            before[0].account_id
-            if before
-            else self._first_account_of_type(company_id, KIND_TYPES[op.kind])
+            before[0].account_id if before else self._account_of_kind(company_id, op.kind)
         )
         if account is None:
             return [BankLine(None, op.amount)], tr("не найден счёт расчётов")

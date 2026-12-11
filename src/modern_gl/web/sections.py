@@ -30,6 +30,7 @@ PACKAGES = {
     "cells": "modern_gl.web.cells",
     "bank": "modern_gl.web.bank",
     "company": "modern_gl.web.company",
+    "bindings": "modern_gl.web.bindings",
 }
 
 Answer = dict[str, Any]
@@ -100,6 +101,18 @@ class Write:
 
 
 @dataclass(frozen=True)
+class Bindings:
+    """A section's block of «Коды привязки счетов» (D294): the accounts its module posts
+    to, as the company says them. `read` → `{title, groups: [{title, hint, rows: [{key,
+    label, hint, nothing, account}]}]}`; `save` takes `{rows: {key: account}, action}` —
+    one `Ledger` scenario — and answers `{message, offer}`. The page (`web.bindings`)
+    gathers the blocks and names no section."""
+
+    read: Callable[[Ledger, int], Answer]
+    save: Callable[[Ledger, int, dict[str, Any]], Answer]
+
+
+@dataclass(frozen=True)
 class Section:
     """A registered section: `labels` — the words of its pages (`tr`, asked at each answer:
     the language may change); `nav` — the sidebar lists it under `labels()[name]`, its first
@@ -112,6 +125,7 @@ class Section:
     labels: Callable[[], dict[str, str]] = field(default=dict)
     nav: bool = False
     books: bool = True
+    bindings: Bindings | None = None
 
     @property
     def home(self) -> str:

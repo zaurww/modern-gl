@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
+from modern_gl.application.bank.account_rules import tax_rule
 from modern_gl.application.bank.advances import payment_lines
 from modern_gl.application.bank.check_commands import BankCheckCommands
 from modern_gl.application.bank.deposit_doubts import DEPOSIT_DOUBTS
@@ -40,7 +41,6 @@ from modern_gl.application.bank.imported import KNOWN, LINKED, POSTED, ImportRow
 from modern_gl.application.bank.operation_types import OperationType, operation_type
 from modern_gl.application.bank.operations import (
     CUSTOMER,
-    KIND_TYPES,
     SUPPLIER,
     TAX,
     TRANSFER,
@@ -239,11 +239,10 @@ class VatDepositCommands(BankImportCommands, BankCheckCommands):
             company_id, place, op, counterparty, chosen.account, chosen.said
         )
         state, reason, document = self._post_or_draft(company_id, data, post, chosen.why)
-        if op.tax_code:  # which tax: «as last time» of the next one goes by it
-            self.conn.execute(
-                "UPDATE bank_operations SET tax_code = ? WHERE company_id = ? AND document_id = ?",
-                (op.tax_code, company_id, document),
-            )
+        # which tax: «as last time» of the next one goes by it; the account chosen — the rule
+        self._tax_noted(
+            company_id, document, op.tax_code, chosen.account if data.kind == TAX else None
+        )
         if type_id is not None:
             self.conn.execute(
                 "INSERT INTO bank_operation_typed (company_id, operation_id, type_id) "
@@ -424,13 +423,16 @@ class VatDepositCommands(BankImportCommands, BankCheckCommands):
         account, subconto = (before[0].account_id, before[0].subconto) if before else (None, ())
         if own and own.account_id is not None:
             account, subconto = own.account_id, ()
+        rule = tax_rule(self.conn, company_id, op.tax_code) if kind == TAX else None
+        if rule is not None and not (own and own.account_id) and rule != account:
+            account, subconto = rule, ()  # the company's rule for the budget code (D294)
         if chosen is not None and chosen != account:
             self._account(company_id, chosen)  # the company's own: else NotFoundError
             account, subconto = chosen, ()
         if account is None and kind == TAX:  # the deposit pays the budget only ƏDV
             account = self.ledger.account_role(company_id, OUTPUT_VAT)
         if account is None and kind != TRANSFER:
-            account = self._first_account_of_type(company_id, KIND_TYPES[kind])
+            account = self._account_of_kind(company_id, kind)
         if account is None:
             number = op.invoices[0][0] if len(op.invoices) == 1 else ""
             lines = [BankLine(None, op.amount, (), number)]

@@ -6,8 +6,9 @@ the fees loaded before the fee account was named moved to it when asked."""
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
+from modern_gl.application.bank.account_rules import KindRule, TaxRule, kind_rules, tax_rules
 from modern_gl.application.bank.fee_moves import fees_elsewhere
 from modern_gl.application.bank.import_commands import BankImportCommands
 from modern_gl.application.bank.operation_types import (
@@ -30,6 +31,8 @@ class BankSettings:
     roles: dict[str, int | None]  # the account of each of `ROLES`; None — not chosen
     types: list[OperationType]  # the company's own kinds with their accounts
     fees_elsewhere: int  # fees of the open period that are not on the fee account
+    kinds: list[KindRule] = field(default_factory=list[KindRule])  # the built-in kinds (D294)
+    taxes: list[TaxRule] = field(default_factory=list[TaxRule])  # the taxes by budget code
 
 
 def bank_settings(ledger: Ledger, company_id: int) -> BankSettings:
@@ -40,6 +43,8 @@ def bank_settings(ledger: Ledger, company_id: int) -> BankSettings:
         roles,
         operation_types(ledger.conn, company_id),
         sum(len(ids) for ids in elsewhere.values()),
+        kind_rules(ledger.conn, company_id),
+        tax_rules(ledger.conn, company_id),
     )
 
 
@@ -51,10 +56,13 @@ class BankSettingsCommands(BankOperationTypeCommands, BankImportCommands):
         type_accounts: Mapping[int, int | None],
         *,
         move_fees: bool = False,
+        kind_accounts: Mapping[str, int | None] | None = None,
+        tax_accounts: Mapping[str, int | None] | None = None,
     ) -> int:
         """The accounts of the roles and of the company's kinds, what changed of them;
-        `move_fees` — the fees of the open period go to the fee account. All or nothing.
-        How many fees moved."""
+        `move_fees` — the fees of the open period go to the fee account; `kind_accounts`,
+        `tax_accounts` — the rules of the kinds and of the budget codes (D294). All or
+        nothing. How many fees moved."""
         with transaction(self.conn):
             for role, account in roles.items():
                 if role not in ROLES:
@@ -64,5 +72,9 @@ class BankSettingsCommands(BankOperationTypeCommands, BankImportCommands):
             for type_id, account in type_accounts.items():
                 if operation_type(self.conn, company_id, type_id).account_id != account:
                     self.set_operation_type_account(company_id, type_id, account)
+            for kind, account in (kind_accounts or {}).items():
+                self.set_kind_account(company_id, kind, account)
+            for code, account in (tax_accounts or {}).items():
+                self.set_tax_account(company_id, code, account)
             fee = self.ledger.account_role(company_id, BANK_FEE)
             return self.move_fees_to(company_id, fee) if move_fees and fee is not None else 0

@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
+from modern_gl.application.bank.account_rules import tax_account
 from modern_gl.application.bank.deposit_import import previous_lines
 from modern_gl.application.bank.file_accounts import NewFileAccount
 from modern_gl.application.bank.file_fit import check_files_fit
@@ -459,6 +460,8 @@ class BankFileCommands(FileLinkCommands, BankSplitCommands, FileSaidCommands):
             row = self._made_row(company_id, op, unknown, state, reason, document)
             return self._typed_row(company_id, row, unknown.kind, said.type_id)
         state, reason, document = self._post_or_draft(company_id, data, post, why or said.held)
+        if data.kind == TAX:
+            self._tax_noted(company_id, document, budget_code(op.memo), said.account)
         row = self._made_row(company_id, op, data, state, reason, document)
         return self._typed_row(company_id, row, data.kind, said.type_id)
 
@@ -529,28 +532,33 @@ class BankFileCommands(FileLinkCommands, BankSplitCommands, FileSaidCommands):
             return [BankLine(op.target.account_id, op.amount, op.target.subconto)], ""
         if op.kind == SALARY:
             before = previous_lines(self.conn, company_id, op.place, op, None)
-            account = (
-                before[0].account_id
-                if before
-                else self._first_account_of_type(company_id, KIND_TYPES[SALARY])
-            )
+            account = before[0].account_id if before else self._account_of_kind(company_id, SALARY)
             if account is None:
                 return unknown, tr("не найден счёт зарплаты")
             return [BankLine(account, op.amount, before[0].subconto if before else ())], ""
         if op.kind == TAX:
-            code = budget_code(op.memo)
-            before = tax_lines_before(self.conn, company_id, code)
-            if before:
-                return [replace(before[0], amount=op.amount)], ""
-            # which tax (68.1, 68.2, 69…) — only the user knows: no guess to post by mistake
-            account = self._only_account_of_type(company_id, KIND_TYPES[TAX])
-            why = (
-                tr("налог: выберите счёт (код бюджета {code})", code=code)
-                if code
-                else tr("налог без кода бюджета — выберите счёт")
-            )
-            return [BankLine(account, op.amount)], why
+            return self._tax_lines(company_id, op)
         return unknown, tr("что это — выберите счёт")
+
+    def _tax_lines(self, company_id: int, op: FileOperation) -> tuple[list[BankLine], str]:
+        """A payment to the budget: the company's rule for its budget code (D294), else
+        as last time, else the user says which tax."""
+        code = budget_code(op.memo)
+        before = tax_lines_before(self.conn, company_id, code)
+        rule = tax_account(self.conn, company_id, code)
+        if rule is not None:  # the company's rule (D294) is before «as last time»
+            same = before and before[0].account_id == rule
+            return [BankLine(rule, op.amount, before[0].subconto if same else ())], ""
+        if before:
+            return [replace(before[0], amount=op.amount)], ""
+        # which tax (68.1, 68.2, 69…) — only the user knows: no guess to post by mistake
+        account = self._only_account_of_type(company_id, KIND_TYPES[TAX])
+        why = (
+            tr("налог: выберите счёт (код бюджета {code})", code=code)
+            if code
+            else tr("налог без кода бюджета — выберите счёт")
+        )
+        return [BankLine(account, op.amount)], why
 
     def _file_closings(self, company_id: int, place: BankPlace, file: BankFile) -> int:
         """The bank's balance at the end of every day the file has lines on."""

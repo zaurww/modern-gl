@@ -57,6 +57,12 @@ form.card label.check{display:flex;align-items:center;gap:8px;color:var(--text)}
 form.card label.check input{width:auto}
 form.card.wide{max-width:560px}
 form.card h2{font-size:15px;margin:26px 0 0}
+form.card.pairs{max-width:760px}
+form.card.pairs h3{font-size:13px;font-weight:600;color:var(--secondary);margin:20px 0 2px}
+form.card.pairs .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;
+  align-items:center;padding:6px 0;border-bottom:1px solid var(--hairline)}
+form.card.pairs .pair label{margin:0;color:var(--text)}
+form.card.pairs .pair label .hint{display:block;font-size:13px}
 form.card .buttons{display:flex;gap:8px;margin-top:20px}
 main.narrow>*{max-width:980px}
 h1{font-size:24px;line-height:1.25;font-weight:700;margin:0}

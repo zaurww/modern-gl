@@ -303,3 +303,4 @@ docs/decisions`. Новое решение в ветке — `D-new-<slug>.md`, 
 | D291 | Роль контрагента в ƏDV depozit — по направлению денег | принято (уточняет D282, D290) | [D291-party-role-by-way.md](D291-party-role-by-way.md) |
 | D292 | ƏDV depozit: на что не ответили — не проводится, ждёт черновиком | принято (уточняет D112, D290, D291) | [D292-deposit-doubt-waits.md](D292-deposit-doubt-waits.md) |
 | D293 | Выписка из файла: проверяют контрагентов и сомнительное, как в ƏDV DH | принято (распространяет D290, D292 на файлы банков; уточняет D146, D184, D269) | [D293-bank-file-review-by-counterparty.md](D293-bank-file-review-by-counterparty.md) |
+| D294 | «Hesab bağlantı kodları»: куда проводит программа — правило компании, блок на модуль | принято (заменяет страницу «Настройки банка» D62/D78 в вебе; уточняет D35, D282) | [D294-account-binding-codes.md](D294-account-binding-codes.md) |

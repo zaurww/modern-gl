@@ -14,6 +14,7 @@ from collections.abc import Sequence
 from dataclasses import fields, replace
 from datetime import date
 
+from modern_gl.application.bank.account_rules import account_of_kind, first_account_of_type
 from modern_gl.application.bank.facts import require_bank_fact
 from modern_gl.application.bank.operations import (
     CASH_KINDS,
@@ -298,12 +299,11 @@ class BankCommands(ModuleBase):
 
     def _first_account_of_type(self, company_id: int, account_type: str) -> int | None:
         """The first active posting account of a type in the chart's order (60.1, 62.1)."""
-        row = self.conn.execute(
-            "SELECT id FROM accounts WHERE company_id = ? AND account_type = ? "
-            "AND is_group = 0 AND active = 1 ORDER BY code IS NULL, code LIMIT 1",
-            (company_id, account_type),
-        ).fetchone()
-        return row["id"] if row else None
+        return first_account_of_type(self.conn, company_id, account_type)
+
+    def _account_of_kind(self, company_id: int, kind: str) -> int | None:
+        """The company's rule for the kind (D294), else the first account of its type."""
+        return account_of_kind(self.conn, company_id, kind)
 
     def _only_account_of_type(self, company_id: int, account_type: str) -> int | None:
         """The posting account of a type when the chart has one; several (68.1, 68.2, 69…)
