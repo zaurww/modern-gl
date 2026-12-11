@@ -62,6 +62,7 @@ pytest_plugins = [
     "tests.helpers.statements",
     "tests.helpers.vat_deposit",
     "tests.helpers.web",
+    "tests.helpers.year",
 ]
 
 

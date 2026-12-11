@@ -8,8 +8,6 @@ import pytest
 
 from modern_gl.application.inventory import Inventory
 from modern_gl.application.ledger import Ledger
-from modern_gl.demo_year import create_year_demo
-from modern_gl.infrastructure.db import connect
 
 STORED = {
     "stock_movements": "document_id, line_id, item_id, warehouse_id, quantity, amount",
@@ -20,10 +18,9 @@ STORED = {
 
 
 @pytest.fixture(scope="module")
-def year():
-    conn = connect(":memory:")
+def year(year_demo):
+    conn, cid = year_demo()
     ledger = Ledger(conn)
-    cid = create_year_demo(ledger)
     ledger.set_closed_through(cid, None)  # the whole year, the closed half too
     yield conn, cid
     conn.close()

@@ -19,7 +19,6 @@ from modern_gl.application.inventory import (
 )
 from modern_gl.application.ledger import Ledger
 from modern_gl.application.workspace import Workspace
-from modern_gl.demo_year import create_year_demo
 from modern_gl.desktop import theme, widgets
 from modern_gl.desktop.inventory_document_page import InventoryDocumentPage
 from modern_gl.desktop.landed_cost_report_page import LandedCostReportPage
@@ -27,8 +26,7 @@ from modern_gl.desktop.main_window import MainWindow
 from modern_gl.desktop.reports_page import ReportParams
 from modern_gl.desktop.session import Session
 from modern_gl.domain.currency import CURRENCY_OPTIONAL
-from modern_gl.i18n import set_document_language, set_language, tr
-from modern_gl.infrastructure.db import connect
+from modern_gl.i18n import tr
 from modern_gl.reporting.inventory import (
     inventory_document_kinds,
     landed_cost_report,
@@ -175,13 +173,10 @@ def test_an_unposted_expense_document_is_not_counted(declaration):
 
 
 @pytest.fixture(scope="module")
-def year_file(tmp_path_factory) -> Path:
-    """The year demo built once for the module (~20 s); each test opens a copy."""
-    set_language("ru")
-    set_document_language(None)
+def year_file(tmp_path_factory, year_demo) -> Path:
+    """The year demo in a file, once for the module; each test opens a copy."""
     path = tmp_path_factory.mktemp("year") / "Year.gl"
-    conn = connect(path)
-    create_year_demo(Ledger(conn))
+    conn, _ = year_demo(path)
     conn.close()
     return path
 

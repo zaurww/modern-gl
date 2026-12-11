@@ -9,16 +9,13 @@ from collections.abc import Iterator
 
 import pytest
 
-from modern_gl.application.ledger import Ledger
-from modern_gl.demo_year import create_year_demo
 from modern_gl.infrastructure.db import close, connect, table_names
 
 
 @pytest.fixture(scope="module")
-def year() -> Iterator[tuple[sqlite3.Connection, int]]:
+def year(year_demo) -> Iterator[tuple[sqlite3.Connection, int]]:
     """The year demo: closed through 30.06.2026, every module in both halves."""
-    conn = connect(":memory:")
-    company_id = create_year_demo(Ledger(conn))
+    conn, company_id = year_demo()
     yield conn, company_id
     close(conn)
 

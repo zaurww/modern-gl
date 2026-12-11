@@ -210,15 +210,11 @@ def test_a_storno_negates_the_record_and_keeps_the_rest(demo):
 # ---- no query a document in a loop ---------------------------------------------------------
 
 
-def test_bank_operations_are_read_in_parts_as_one_by_one(monkeypatch):
+def test_bank_operations_are_read_in_parts_as_one_by_one(monkeypatch, year_demo):
     from modern_gl.application import common
     from modern_gl.application.bank import operations
-    from modern_gl.application.ledger import Ledger
-    from modern_gl.demo_year import create_year_demo
-    from modern_gl.infrastructure.db import connect
 
-    conn = connect(":memory:")
-    cid = create_year_demo(Ledger(conn))
+    conn, cid = year_demo()
     ids = [r[0] for r in conn.execute("SELECT id FROM bank_operations ORDER BY id DESC")]
     monkeypatch.setattr(common, "BATCH", 7)  # parts of 7: the seams are read too
     monkeypatch.setattr(operations, "batches", lambda items: common.batches(items, common.BATCH))

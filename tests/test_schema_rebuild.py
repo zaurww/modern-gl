@@ -8,10 +8,9 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-from modern_gl.application.ledger import Ledger
-from modern_gl.demo_year import create_year_demo
 from modern_gl.infrastructure.db import MIGRATIONS_DIR, connect, latest_version
 from tests.helpers.workspace import file_at_version
+from tests.helpers.year import YearDemo
 
 REBUILT = 47
 REBUILT_TABLES = (
@@ -58,7 +57,7 @@ def rows_by_table_projection(rows: list[tuple], columns: list[str], keep: list[s
     return [tuple(r[i] for i in positions) for r in rows]
 
 
-def company_of_version(path: Path, version: int) -> None:
+def company_of_version(path: Path, version: int, year_demo: YearDemo) -> None:
     """The demo year as the program of yesterday would have left it: written by the program
     of today, then copied into a file of schema `version` column by column (0048's longer
     CHECK of account types is applied to the old file first; a type 0048 does not know, the
@@ -67,8 +66,7 @@ def company_of_version(path: Path, version: int) -> None:
     goes back to where yesterday kept it: the month of a purchase's expense and its accrual
     document on the purchase (0050)."""
     file_at_version(path, version, [])
-    today = connect(":memory:")
-    create_year_demo(Ledger(today))
+    today, _ = year_demo()
     today.execute("UPDATE accounts SET account_type = NULL WHERE account_type = 'accrued_income'")
     fill_the_empty_tables(today)
     old = sqlite3.connect(path, isolation_level=None)
@@ -169,9 +167,9 @@ def fill_the_empty_tables(conn: sqlite3.Connection) -> None:
     )
 
 
-def test_rebuilt_tables_keep_every_row(tmp_path):
+def test_rebuilt_tables_keep_every_row(tmp_path, year_demo):
     path = tmp_path / "old.gl"
-    company_of_version(path, REBUILT - 1)
+    company_of_version(path, REBUILT - 1, year_demo)
     before_conn = sqlite3.connect(path)
     before_columns = table_columns(before_conn)
     before = rows_by_table(before_conn)

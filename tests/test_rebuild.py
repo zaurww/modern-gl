@@ -23,11 +23,10 @@ from modern_gl.application.inventory import Inventory
 from modern_gl.application.ledger import Ledger
 from modern_gl.application.modules.rebuild import module_rebuilders, rebuild_postings
 from modern_gl.application.queries import load_document
-from modern_gl.demo_year import create_year_demo
 from modern_gl.domain.accounts import COST_OF_SALES
 from modern_gl.domain.currency import parse_rate
 from modern_gl.domain.errors import ValidationError
-from modern_gl.infrastructure.db import MIGRATIONS_DIR, connect
+from modern_gl.infrastructure.db import MIGRATIONS_DIR
 from tests.helpers.bank import postings as bank_postings
 from tests.helpers.bank import usd_fee
 from tests.helpers.conversion import postings as conversion_postings
@@ -55,10 +54,9 @@ def test_every_module_that_makes_gl_documents_can_rebuild_them(ledger):
 
 
 @pytest.fixture(scope="module")
-def year():
-    conn = connect(":memory:")
+def year(year_demo):
+    conn, cid = year_demo()
     ledger = Ledger(conn)
-    cid = create_year_demo(ledger)
     ledger.set_closed_through(cid, None)  # the whole year, the closed half too
     yield ledger, cid
     conn.close()

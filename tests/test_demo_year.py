@@ -14,9 +14,8 @@ from modern_gl.reporting.reports import trial_balance
 
 
 @pytest.fixture(scope="module")
-def year():
-    conn = connect(":memory:")
-    cid = create_year_demo(Ledger(conn))
+def year(year_demo):
+    conn, cid = year_demo()
     yield conn, cid
     conn.close()
 
