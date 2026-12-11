@@ -13,6 +13,7 @@ AZ: dict[str, str] = {
     ),
     "+ новый счёт: {name}": "+ yeni hesab: {name}",
     "новых счетов: {n}": "yeni hesablar: {n}",
+    "Счёт — для всех строк этого контрагента": "Hesab — bu kontragentin bütün sətirləri üçün",
     "Новых строк нет — будет добавлен счёт": "Yeni sətir yoxdur — hesab əlavə olunacaq",
     # the form of a new bank account: what it is first
     "Расчётный счёт": "Hesablaşma hesabı",

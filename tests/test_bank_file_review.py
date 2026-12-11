@@ -203,3 +203,31 @@ def test_the_preview_shows_a_doubt_not_answered_waiting(ledger, firm):
     found = {g.key: g for g in groups(ledger, firm, FileSaid())}
     assert found[POS].doubt == "Станет черновиком: что это — выберите счёт"
     assert found[POS].rows[0].state == DRAFT
+
+
+def test_an_account_that_keeps_a_counterparty_gets_whom_the_bank_names(ledger, firm):
+    """2026-12-11: the bank's 500.00 in said to be a loan — the account 66 keeps a
+    counterparty. The line names the bank by its VÖEN (9900003611): it is the counterparty,
+    added to the directory as a payment's would be — before, the account alone was taken
+    and the line waited as a draft, «не заполнено: Контрагенты».
+    Posted: Дт 51 500.00 — Кт 66 [KAPITAL] 500.00."""
+    cid = firm["cid"]
+    loan = ledger.account_id(cid, "66")
+    said = FileSaid(accounts={POS: loan}, kinds={}, confirmed=[POS])
+    assert {g.key: g for g in groups(ledger, firm, said)}[POS].doubt == ""
+    rows = load(ledger, firm, said)
+    assert (rows["1009"].state, rows["1009"].reason) == (POSTED, "")
+    op, lines, _ = operation(ledger, cid, "1009")
+    assert (op.kind, lines) == (OTHER, [("66", 50000)])
+    party = ledger.conn.execute(
+        "SELECT name, tax_id FROM subconto_values WHERE company_id = ? AND id = ?",
+        (cid, op.counterparty_id),
+    ).fetchone()
+    assert (party["name"], party["tax_id"]) == ("KAPITAL", "9900003611")
+    credit = ledger.conn.execute(
+        "SELECT p.amount, p.ct_sc1 FROM postings p JOIN bank_operations o "
+        "ON o.company_id = p.company_id AND o.document_id = p.document_id "
+        "WHERE p.company_id = ? AND o.reference = '1009' AND p.credit_account_id = ?",
+        (cid, loan),
+    ).fetchone()
+    assert (credit["amount"], credit["ct_sc1"]) == (50000, op.counterparty_id)

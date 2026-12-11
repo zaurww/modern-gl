@@ -65,7 +65,7 @@ export function GroupRow({ group: g, open, onOpen, onLeave, tick, ...props }: Gr
       </td>}
       <td className="where">
         {g.fixed ? g.account : choosing ? (
-          <Picker<LineAccount> value={null} shown={(a) => a.label} detail={(a) => a.group} label={labels.account}
+          <Picker<LineAccount> start value={null} shown={(a) => a.label} detail={(a) => a.group} label={labels.account}
             placeholder={labels.lineAccount} nothing={labels.noMatches}
             load={async (q, signal) => (await props.loadAccounts(q, signal)).filter((a) => a.bank === null)}
             onPick={(a) => {

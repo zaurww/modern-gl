@@ -271,6 +271,11 @@ td .opens .toggle{margin-top:1px;flex:none}
 table.review td{vertical-align:top}
 table.review td.grow{min-width:260px}
 main.narrow>div:has(>.wrap>table.review){max-width:1200px}
+/* the same lines one by one: as wide as by counterparty — the page does not jump between
+   the two (2026-12-11); an account's list opens leftwards in the last column */
+main.narrow>.wrap:has(>table.rows){max-width:1200px}
+table.review td.where ul.choices{left:auto;right:0}
+.wrap:has(>table.rows ul.choices){padding-bottom:290px}  /* room for the list at the last row */
 table.review .under.tone button.add{margin-left:8px}
 table.rows td .under.tone{font-size:13px;line-height:18px}
 table.rows td .under.amber{color:var(--amber)}

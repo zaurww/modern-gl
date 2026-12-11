@@ -350,3 +350,35 @@ def test_the_marked_counterparties_get_a_folder_and_its_account(site, folder, se
     beta = next(g for g in seen["groups"] if g["key"] == "2200000002|out")
     assert (beta["folder"], beta["account"]) == ("Xarici", tax["name"])
     assert post(site, "bank/folder", {"parties": "x", "group": 1})[0] == 400
+
+
+def test_a_company_without_a_bank_account_still_chooses_the_lines_account(tmp_path):
+    """2026-12-11: the first statement of a company — no bank account in the books yet, the
+    file brings it («+ новый счёт»). The check must still offer the GL accounts for a line:
+    before, the list was asked by a bank account that did not exist and came back empty —
+    «Выбрать счёт…» chose nothing."""
+    data = tmp_path / "bare"
+    data.mkdir()
+    conn = connect(data / "Firm.gl")
+    ledger = Ledger(conn)
+    cid = ledger.create_company("Firm")
+    ledger.set_company_tax_id(cid, OWN_TIN)
+    apply_chart_template(ledger, cid, "1c77", "ru")
+    conn.close()
+    path = kapital_file(tmp_path / "first.xlsx", AZN_IBAN, "AZN", "5000", LINES)
+    files = [{"name": "first.xlsx", "data": base64.b64encode(path.read_bytes()).decode()}]
+    companies = Companies(Workspace(data))
+    try:
+        site = Site(companies, writable=True)
+        status, seen = post(site, "bank/file/check", {"files": files})
+        assert status == 200, seen
+        assert seen["files"][0]["chosen"] == "new"
+        assert seen["listKey"] == "new"
+        names = account_names(data / "Firm.gl")
+        found = get(site, f"/api/c/Firm/bank/{seen['listKey']}/accounts?q={names['60.1'][:6]}")
+        assert names["60.1"] in [a["label"] for a in found["items"]]
+        assert all(a["bank"] is None for a in found["items"])  # no bank account to move to
+        # only the list of accounts: «new» is no bank account of an address
+        assert site.answer("/api/c/Firm/bank/new").status == 404
+    finally:
+        companies.close()

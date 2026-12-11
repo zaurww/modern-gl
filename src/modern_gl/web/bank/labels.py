@@ -141,6 +141,7 @@ def newcomer_labels() -> dict[str, str]:
         "draftsOnly": tr("Не проводить — создать черновики"),
         "chooseKind": tr("— выберите вид —"),
         "chooseLineAccount": tr("Выбрать счёт…"),
+        "accountOfParty": tr("Счёт — для всех строк этого контрагента"),
         "noStatements": tr("выписок ещё нет"),
         "emptyBank": tr(
             "Выписок за этот период нет. Скачайте выписку в интернет-банке (Excel) и нажмите "

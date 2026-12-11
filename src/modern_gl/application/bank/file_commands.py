@@ -64,6 +64,7 @@ from modern_gl.application.bank.places import BankPlace
 from modern_gl.application.bank.split import BankSplitCommands, Part
 from modern_gl.application.bank.split_offer import offered_parts
 from modern_gl.application.catalog import Catalog
+from modern_gl.application.common import account_kinds
 from modern_gl.application.invoices import PartyNumbers
 from modern_gl.domain.accounts import BANK_FEE
 from modern_gl.i18n import tr, trd
@@ -480,12 +481,14 @@ class BankFileCommands(FileLinkCommands, BankSplitCommands, FileSaidCommands):
         if account is not None and op.kind in (SUPPLIER, CUSTOMER, OTHER):
             kind = kind_of_account(self._account(company_id, account)["account_type"])
             op = replace(op, kind=OTHER if kind == TRANSFER else kind)
-        if account is not None and op.kind not in (SUPPLIER, CUSTOMER):
+        payment = op.kind in (SUPPLIER, CUSTOMER)
+        if account is not None and not payment:
             lines, why = [BankLine(account, op.amount)], ""
+            counterparty = self._said_party(company_id, op, account)
         else:
             lines, why = self._file_lines(company_id, op, counterparty, account)
         name = op.name if counterparty is not None else ""
-        payment = op.kind in (SUPPLIER, CUSTOMER)
+        said = account is not None and not payment  # its account keeps the counterparty
         data = BankOperationInput(
             doc_date=op.day,
             direction=op.direction,
@@ -493,7 +496,7 @@ class BankFileCommands(FileLinkCommands, BankSplitCommands, FileSaidCommands):
             subconto=op.place.subconto,
             currency_id=op.place.currency_id,
             kind=op.kind,
-            counterparty_id=counterparty if op.kind in (SUPPLIER, CUSTOMER) else None,
+            counterparty_id=counterparty if payment or said else None,
             lines=tuple(lines),
             memo=op.memo or default_memo(op.direction, op.kind, name),
             reference=op.reference,
@@ -502,6 +505,15 @@ class BankFileCommands(FileLinkCommands, BankSplitCommands, FileSaidCommands):
             party_name=op.name if payment else "",
         )
         return data, why
+
+    def _said_party(self, company_id: int, op: FileOperation, account: int) -> int | None:
+        """Whom the bank names on a line whose account a person chose, when that account
+        keeps a counterparty (a loan on 66 — the bank that gave it): found or added as a
+        payment's; None — the account keeps none, or the line names nobody known."""
+        kind = self.ledger.subconto_kind_id(company_id, "counterparty")
+        if kind not in account_kinds(self._account(company_id, account)):
+            return None
+        return self._bank_party(company_id, op.tin, op.name)
 
     def _file_lines(
         self,

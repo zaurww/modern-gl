@@ -25,6 +25,7 @@ from modern_gl.application.catalog import Catalog, search
 from modern_gl.application.invoices import OpenInvoice
 from modern_gl.application.invoices.free_money import unpaid_invoices
 from modern_gl.application.ledger import Ledger
+from modern_gl.domain.errors import NotFoundError
 from modern_gl.domain.money import format_minor, to_minor
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
@@ -32,6 +33,7 @@ from modern_gl.web.bank.places import place_of
 from modern_gl.web.shared.cells import account_group
 
 LIMIT = 50
+NO_PLACE = "new"  # the key the accounts are listed by while the company has no bank account
 
 
 def counterparty_kind(cat: Catalog) -> int | None:
@@ -69,7 +71,7 @@ def account_item(cat: Catalog, a: EntryAccount) -> dict[str, Any]:
     }
 
 
-def accounts(cat: Catalog, place: BankPlace, text: str) -> list[dict[str, Any]]:
+def accounts(cat: Catalog, place: BankPlace | None, text: str) -> list[dict[str, Any]]:
     """The accounts matching the text, the first ones; the company's other bank accounts
     that match — always (the list of accounts is long)."""
     offered = entry_accounts(cat, place)
@@ -186,8 +188,9 @@ def lists(
     conn: Connection, company_id: int, key: str, what: str, query: Mapping[str, str]
 ) -> dict[str, Any]:
     """`bank/<key>/accounts?q=`, `…/last?counterparty=`,
-    `…/invoices?counterparty=&account=&date=&q=`."""
-    place = place_of(conn, company_id, key)
+    `…/invoices?counterparty=&account=&date=&q=`. The accounts are listed for a company
+    without a bank account too (`NO_PLACE`: its first statement is being loaded)."""
+    place = None if key == NO_PLACE and what == "accounts" else place_of(conn, company_id, key)
     cat = Catalog(conn, company_id)
     numbers = {k: query.get(k, "") for k in ("counterparty", "account", "number")}
     if not all(v.isdecimal() for v in numbers.values() if v):
@@ -195,6 +198,8 @@ def lists(
     counterparty = int(numbers["counterparty"]) if numbers["counterparty"] else None
     if what == "accounts":
         return {"items": accounts(cat, place, query.get("q", ""))}
+    if place is None:
+        raise NotFoundError(tr("Такого банковского счёта нет"))
     if what == "last" and counterparty is not None:
         return {"last": last_time(cat, place, counterparty)}
     if what == "invoices" and counterparty is not None and numbers["account"]:

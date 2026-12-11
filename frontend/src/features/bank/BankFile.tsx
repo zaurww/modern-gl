@@ -16,7 +16,7 @@ import { NewAccountCard } from "./NewAccount.tsx";
 import { NewKind } from "./NewKind.tsx";
 import { Review } from "./Review.tsx";
 import { setFolder } from "./reviewApi.ts";
-import { undecided, withKind, withLeft, type Decisions } from "./reviewModel.ts";
+import { undecided, withAccount, withKind, withLeft, type Decisions } from "./reviewModel.ts";
 import { loadRates } from "./settingsApi.ts";
 import { sentParts } from "./splitApi.ts";
 import { checkFiles, lineAccounts, loadFiles, type FileRow, type FilesAnswer, type FilesRequest, type NewAccount, type SentFile } from "./api.ts";
@@ -56,6 +56,7 @@ export function BankFile({ data }: { data: Answer }) {
   const [decisions, setDecisions] = useState<Decisions>(undecided);
   const [byLine, setByLine] = useState(false); // every line, not the counterparties
   const [adding, setAdding] = useState<{ key: string; nature: { kind: string; label: string } } | null>(null);
+  const order = useRef(new Map<string, number>()); // the lines as first shown: an answer moves none
   const quiet = useRef(false); // the next check is a tick's: the page does not wait for it
   const checking = useRef<AbortController | null>(null);
 
@@ -86,6 +87,7 @@ export function BankFile({ data }: { data: Answer }) {
     setBusy(true);
     setSeen(null);
     setDecisions(undecided);
+    order.current = new Map();
     // the page looks through the load by counterparty from the start: nothing answered yet
     setRequest({ files: await Promise.all([...list].map(sent)), account, confirmed: [] });
   };
@@ -131,6 +133,16 @@ export function BankFile({ data }: { data: Answer }) {
   const reviewed = !written && Boolean(seen?.groups?.length); // new lines: by counterparty first
   const tickable = (seen?.rows ?? []).filter((r) => r.ticked !== null).map((r) => r.reference);
   const taken = seen ? takenOf(seen, decisions).length : 0;
+  /** The lines to tick, where each was first shown: a line answered would else jump down
+   * from under the hand (the server puts the drafts first). */
+  const lines = () => {
+    const at = order.current;
+    for (const r of seen?.rows ?? []) if (!at.has(r.reference)) at.set(r.reference, at.size);
+    return [...(seen?.rows ?? [])].sort((a, b) => at.get(a.reference)! - at.get(b.reference)!)
+      .map((r) => (r.ticked === null ? r : { ...r, ticked: !decisions.left.has(r.reference) }));
+  };
+  // whose decision a line is: a transfer, a conversion have none to take
+  const groupOf = new Map((seen?.groups ?? []).flatMap((g) => (g.fixed ? [] : g.operations.map((r) => [r, g.key] as const))));
   return (
     <>
       <div className="bar">
@@ -198,11 +210,16 @@ export function BankFile({ data }: { data: Answer }) {
               }} />
           )}
           {seen.rows.length > 0 && (byLine || !reviewed) && (
-            <Rows rows={written ? seen.rows : seen.rows.map((r) => (r.ticked === null ? r : { ...r, ticked: !decisions.left.has(r.reference) }))}
+            <Rows rows={written ? seen.rows : lines()}
               labels={labels} company={company} disabled={busy}
               onTick={(reference, on) => decide(withLeft(decisions, [reference], !on))}
               onTickAll={(on) => decide(withLeft(decisions, tickable, !on))}
               onOwnAccount={seen.newAccount ? setMaking : undefined}
+              account={reviewed ? {
+                can: (r) => r.ticked !== null && !r.ownIban && groupOf.has(r.reference),
+                load: accounts,
+                onPick: (r, a) => decide(withAccount(decisions, [groupOf.get(r.reference)!], a)),
+              } : undefined}
               onSplit={(reference, parts) => {
                 const splits = { ...request.splits };
                 if (parts) splits[reference] = sentParts(parts);

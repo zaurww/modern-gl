@@ -19,6 +19,9 @@ type Props<T extends Choice> = {
   placeholder: string;
   nothing: string; // «Ничего не найдено»
   label: string;
+  /** The cell was opened by a button («Выбрать счёт…»): it takes the focus and shows its
+   * list at once — no second click (2026-12-11); left without a choice, it is done. */
+  start?: boolean;
   bad?: boolean; // the rules found this cell wrong: marked, the words are beside it
   /** A name the list lacks may be added: the last row offers it (`offer(text)` — its
    * words), taking it asks the server (`make`), which gives the element (or the one
@@ -65,6 +68,12 @@ export function Picker<T extends Choice>(props: Props<T>) {
     );
   };
   useEffect(() => () => ask.current?.abort(), []);
+  useEffect(() => {
+    if (!props.start) return;
+    input.current?.focus();
+    typed.current = true;
+    open("");
+  }, []);
 
   const close = () => {
     ask.current?.abort();
@@ -183,6 +192,7 @@ export function Picker<T extends Choice>(props: Props<T>) {
             close();
             setText(value ? shown(value) : ""); // left without a choice: as it was
           }
+          if (props.start) onDone(false);
         }}
       />
       {items !== null && (

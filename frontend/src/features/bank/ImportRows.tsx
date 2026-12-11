@@ -6,7 +6,8 @@ import { Fragment, useState } from "react";
 import type { Answer } from "../../shared/api/answer.ts";
 import { amount } from "../../shared/lib/amount.ts";
 import { companyPath } from "../../shared/lib/address.ts";
-import type { FileRow } from "./api.ts";
+import { Picker } from "../../shared/ui/Picker.tsx";
+import type { FileRow, LineAccount } from "./api.ts";
 import type { SplitPart } from "./splitApi.ts";
 import { PartsEditor } from "./Split.tsx";
 import { day } from "../../shared/lib/day.ts";
@@ -24,12 +25,41 @@ type RowsProps = {
   onTickAll?: (on: boolean) => void;
   /** A line lacks the company's own account (a transfer): its state offers to make it. */
   onOwnAccount?: (row: FileRow) => void;
+  /** The account of a new line chosen in the line itself (2026-12-11: «по строкам» said
+   * «счёт не выбран» and gave nowhere to choose it). The decision is the counterparty's —
+   * all its lines follow (D293); `can` — the lines that have one to take. */
+  account?: {
+    can: (row: FileRow) => boolean;
+    load: (q: string, signal: AbortSignal) => Promise<LineAccount[]>;
+    onPick: (row: FileRow, account: number) => void;
+  };
   /** A line split into parts before it is loaded (D283); null — as the import makes it. */
   onSplit?: (reference: string, parts: SplitPart[] | null) => void;
 };
 
-export function Rows({ rows, labels, company, disabled, onTick, onTickAll, onOwnAccount, onSplit }: RowsProps) {
+export function Rows({ rows, labels, company, disabled, onTick, onTickAll, onOwnAccount, onSplit, account }: RowsProps) {
   const [splitting, setSplitting] = useState<string | null>(null); // the line whose parts are open
+  const [choosing, setChoosing] = useState<string | null>(null); // the line whose account is chosen
+  /** What the line becomes; a new line's account is chosen right here. */
+  const becomes = (r: FileRow) => {
+    if (!account?.can(r)) return r.becomes;
+    if (choosing === r.reference) {
+      return (
+        <Picker<LineAccount> start value={null} shown={(a) => a.label} detail={(a) => a.group} label={labels.account}
+          placeholder={labels.lineAccount} nothing={labels.noMatches}
+          load={async (q, signal) => (await account.load(q, signal)).filter((a) => a.bank === null)}
+          onPick={(a) => {
+            setChoosing(null);
+            if (a) account.onPick(r, a.account);
+          }}
+          onDone={() => setChoosing(null)} />
+      );
+    }
+    return (
+      <button type="button" className={r.account ? "choice" : "add"} title={labels.accountOfParty} disabled={disabled}
+        onClick={() => setChoosing(r.reference)}>{r.account ? r.becomes : labels.chooseLineAccount}</button>
+    );
+  };
   const width = 7; // the columns of the table
   const splitButton = (r: FileRow) => onSplit && r.split && splitting !== r.reference && (
     <>{" "}<button type="button" className="add hover" disabled={disabled} onClick={() => setSplitting(r.reference)}>{labels.split}</button></>
@@ -98,7 +128,7 @@ export function Rows({ rows, labels, company, disabled, onTick, onTickAll, onOwn
               <td className="grow" title={r.fullName}>{r.name}{r.tin && <span className="under">{r.tin}</span>}</td>
               <td className="num">{amount(r.in)}</td>
               <td className="num">{amount(r.out)}</td>
-              <td>{r.becomes}{splitButton(r)}</td>
+              <td>{becomes(r)}{splitButton(r)}</td>
               <td className={r.tone && r.tone !== "muted" ? `state tone ${r.tone}` : "state quiet"}>
                 {r.number !== null ? <a className="link" href={companyPath(company, `doc/${r.number}`)}>{r.state}</a>
                   : r.ownIban && onOwnAccount ? (

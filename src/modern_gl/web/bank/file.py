@@ -44,6 +44,7 @@ from modern_gl.domain.errors import LedgerError
 from modern_gl.i18n import tr
 from modern_gl.web.bank import new, split, types
 from modern_gl.web.bank.folders import folder_of, folders_json
+from modern_gl.web.bank.line import NO_PLACE
 from modern_gl.web.bank.places import account_names, key_of, place_of
 from modern_gl.web.bank.review import (
     groups_json,
@@ -229,10 +230,10 @@ def load(ledger: Ledger, company_id: int, data: Mapping[str, Any]) -> dict[str, 
 
 def _list_key(ledger: Ledger, company_id: int, chosen: Iterable[BankPlace | NewFileAccount]) -> str:
     """A bank account the page asks the list of GL accounts by: one of the files', else
-    any of the company's; "" — it has none yet."""
+    any of the company's; it has none yet — `NO_PLACE`: the accounts without a bank's."""
     mine = [p for p in chosen if isinstance(p, BankPlace)]
     places = mine or bank_places(ledger.conn, company_id)
-    return key_of(places[0]) if places else ""
+    return key_of(places[0]) if places else NO_PLACE
 
 
 def _said(data: Mapping[str, Any]) -> FileSaid | None:
