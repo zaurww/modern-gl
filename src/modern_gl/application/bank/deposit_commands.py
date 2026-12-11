@@ -286,17 +286,21 @@ class VatDepositCommands(BankImportCommands, BankCheckCommands):
             ),
         )
 
-    def _party_kind(self, company_id: int, counterparty: int) -> tuple[str, int | None] | None:
-        """What the counterparty was last time, either way the money went: a supplier or a
-        customer, and the company's own kind it was given (D282)."""
+    def _party_kind(
+        self, company_id: int, counterparty: int, direction: str
+    ) -> tuple[str, int | None] | None:
+        """What the counterparty was the last time its money went this way: a supplier or a
+        customer, and the company's own kind it was given (D282). The other way says
+        nothing: a firm both sells to the company and buys from it."""
         row = self.conn.execute(
             "SELECT o.kind, t.type_id FROM bank_operations o "
             "JOIN documents d ON d.id = o.document_id "
             "LEFT JOIN bank_operation_typed t ON t.company_id = o.company_id "
             "AND t.operation_id = o.id "
-            "WHERE o.company_id = ? AND o.counterparty_id = ? AND o.kind IN (?, ?) "
+            "WHERE o.company_id = ? AND o.counterparty_id = ? AND o.direction = ? "
+            "AND o.kind IN (?, ?) "
             "ORDER BY d.doc_date DESC, d.number DESC LIMIT 1",
-            (company_id, counterparty, SUPPLIER, CUSTOMER),
+            (company_id, counterparty, direction, SUPPLIER, CUSTOMER),
         ).fetchone()
         return (row["kind"], row["type_id"]) if row else None
 
@@ -360,8 +364,9 @@ class VatDepositCommands(BankImportCommands, BankCheckCommands):
         of the kind's type: 60, 62 — not the codes: the company's chart may have others),
         the ƏDV over the e-qaimə named, oldest first. A transfer from the company's bank:
         which bank — the user says (a draft). The kind: the one the user `said` (last
-        time's account only when of that kind), else the counterparty's last time — a
-        supplier stays a supplier when its money comes in — else the portal's. The company's
+        time's account only when of that kind), else the counterparty's last time the
+        money went this way, else the portal's: in — a customer, out — a supplier. The
+        company's
         own kind (`own`, or the counterparty's last time) posts to its account, when the
         book's rule names one. -> the operation, its own kind."""
         kind, before = op.kind, previous_lines(self.conn, company_id, place, op, counterparty)
@@ -374,7 +379,7 @@ class VatDepositCommands(BankImportCommands, BankCheckCommands):
             was = kind_of_account(self._account(company_id, before[0].account_id)["account_type"])
             before = before if was == kind else []
         elif not said and counterparty is not None and kind in (SUPPLIER, CUSTOMER):
-            last = self._party_kind(company_id, counterparty)
+            last = self._party_kind(company_id, counterparty, op.direction)
             kind, type_id = last if last else (kind, None)
         account, subconto = (before[0].account_id, before[0].subconto) if before else (None, ())
         if own and own.account_id is not None:

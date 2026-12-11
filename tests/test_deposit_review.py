@@ -60,18 +60,46 @@ def test_operations_that_name_no_invoice_are_counted(ledger, firm):
     assert (len(alfa.rows), alfa.amount, alfa.without_invoice) == (2, 1744, 1)
 
 
-def test_money_back_from_a_supplier_is_asked_once(ledger, firm):
-    """Alfa was paid 12.44, then returns 5.00: the program says «a supplier returned» and
-    asks; loaded so — the same next month asks nothing."""
+def test_a_firm_in_both_roles_is_asked_once(ledger, firm):
+    """Alfa was paid 12.44 and pays 5.00 itself (D291): each way is a payment — out to a
+    supplier (60.1), in from a customer (62.1), not «a supplier returned». One is asked,
+    the one of less money — 5.00 < 12.44; loaded so, the next month asks nothing."""
     back = op("20261003090000", Decimal("5"), None)
     found = {g.key: g for g in groups(ledger, firm, [operations()[1], back])}
     assert found[f"{ALFA}|out"].doubt == ""
-    assert found[f"{ALFA}|in"].rows[0].kind == SUPPLIER
-    assert found[f"{ALFA}|in"].doubt.startswith("Поставщик вернул ƏDV?")
+    assert (found[f"{ALFA}|out"].rows[0].kind, found[f"{ALFA}|out"].rows[0].lines[0][0]) == (
+        SUPPLIER,
+        "60.1",
+    )
+    assert (found[f"{ALFA}|in"].rows[0].kind, found[f"{ALFA}|in"].rows[0].lines[0][0]) == (
+        CUSTOMER,
+        "62.1",
+    )
+    assert found[f"{ALFA}|in"].doubt.startswith("Этой фирме вы и платите")
     load(ledger, firm, [operations()[1], back])
     november = [op("20261105090000", Decimal("7"), None)]
     (again,) = groups(ledger, firm, november, ("2026-11-01", "2026-11-30"))
-    assert again.doubt == ""
+    assert (again.rows[0].kind, again.doubt) == (CUSTOMER, "")
+
+
+def test_the_other_role_in_a_later_load_is_asked(ledger, firm):
+    """October: Alfa paid 12.44, a supplier. November: 7.00 comes from Alfa — a customer's
+    payment (62.1), and asked: the books knew Alfa as a supplier only."""
+    load(ledger, firm, [operations()[1]])
+    november = [op("20261105090000", Decimal("7"), None)]
+    (came,) = groups(ledger, firm, november, ("2026-11-01", "2026-11-30"))
+    assert (came.rows[0].kind, came.rows[0].lines[0][0]) == (CUSTOMER, "62.1")
+    assert came.doubt.startswith("Этой фирме вы и платите")
+
+
+def test_a_refund_said_once_stays_a_refund_that_way(ledger, firm):
+    """Alfa was paid 12.44; 5.00 back is said to be the supplier's refund (60.1). The
+    next money in from Alfa, 7.00: as last time this way — a refund, 60.1, not asked."""
+    back = op("20261003090000", Decimal("5"), None)
+    load(ledger, firm, [operations()[1], back], kinds={f"{ALFA}|in": SUPPLIER})
+    november = [op("20261105090000", Decimal("7"), None)]
+    (again,) = groups(ledger, firm, november, ("2026-11-01", "2026-11-30"))
+    assert (again.rows[0].kind, again.rows[0].lines[0][0], again.doubt) == (SUPPLIER, "60.1", "")
 
 
 def test_a_kind_said_for_one_way_leaves_the_other(ledger, firm):
@@ -83,7 +111,9 @@ def test_a_kind_said_for_one_way_leaves_the_other(ledger, firm):
         f"{ALFA}|in": "62.1",
         f"{ALFA}|out": "60.1",
     }
-    assert all(g.doubt == "" for g in found.values())
+    # the way of less money (5.00 < 12.44) is asked; a kind chosen answers it on the page
+    assert found[f"{ALFA}|out"].doubt == ""
+    assert found[f"{ALFA}|in"].doubt.startswith("Этой фирме вы и платите")
 
 
 def test_a_new_counterparty_is_news_only_after_the_first_load(ledger, firm):

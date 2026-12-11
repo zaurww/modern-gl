@@ -17,6 +17,21 @@ from modern_gl.application.bank.places import BankPlace
 from modern_gl.i18n import N_, fold, tr
 from modern_gl.infrastructure.db import Connection
 
+# a firm that both pays the company and is paid by it: each way is taken as a payment —
+# from a customer, to a supplier (D291); the one asked is the way that may be a refund
+BOTH_ROLES = {
+    IN: N_(
+        "Этой фирме вы и платите: приход считаем оплатой покупателя. "
+        "Если это возврат ƏDV от поставщика — смените вид"
+    ),
+    OUT: N_(
+        "Эта фирма и сама платит вам: расход считаем оплатой поставщику. "
+        "Если это возврат ƏDV покупателю — смените вид"
+    ),
+}
+PAYMENT = {IN: CUSTOMER, OUT: SUPPLIER}  # what money one way is, when not a refund
+OTHER = {IN: OUT, OUT: IN}
+
 # money going against its kind: a refund, or the kind is wrong
 UNUSUAL = {
     (SUPPLIER, IN): N_("Поставщик вернул ƏDV? Если это платит покупатель — смените вид"),
@@ -81,11 +96,41 @@ def review(rows: Sequence[ImportRow], known: Known) -> list[ReviewGroup]:
     for row in rows:
         if row.state in (POSTED, DRAFT):
             ways.setdefault(way_key(row.op), []).append(row)
+    asked = _both_roles(ways, known)
     groups = [
-        ReviewGroup(key, mine[0].op.direction, tuple(mine), _doubt(mine, known))
+        ReviewGroup(key, mine[0].op.direction, tuple(mine), _doubt(mine, known, key in asked))
         for key, mine in ways.items()
     ]
     return sorted(groups, key=lambda g: (not g.doubt, -g.amount))
+
+
+def _both_roles(ways: dict[str, list[ImportRow]], known: Known) -> set[str]:
+    """The ways to ask of a firm in both roles — a customer's payment in, a supplier's
+    out: the way the books have not seen while they have the other; both new — the one
+    of less money (the likelier refund)."""
+
+    def new_payment(key: str) -> bool:
+        rows = ways.get(key, [])
+        way = rows[0].op.direction if rows else ""
+        return (
+            bool(rows)
+            and all(r.kind == PAYMENT.get(way) for r in rows)
+            and (party_key(rows[0].op), way, PAYMENT[way]) not in known.ways
+        )
+
+    asked: set[str] = set()
+    for key, rows in ways.items():
+        if not new_payment(key):
+            continue
+        party, way = party_key(rows[0].op), rows[0].op.direction
+        other = f"{party}|{OTHER[way]}"
+        if (party, OTHER[way], PAYMENT[OTHER[way]]) in known.ways:
+            asked.add(key)
+        elif new_payment(other):
+            mine, theirs = (sum(r.op.amount for r in ways[k]) for k in (key, other))
+            if mine < theirs or (mine == theirs and way == IN):
+                asked.add(key)
+    return asked
 
 
 def sure(groups: Iterable[ReviewGroup], confirmed: Iterable[str]) -> list[ImportRow]:
@@ -95,7 +140,7 @@ def sure(groups: Iterable[ReviewGroup], confirmed: Iterable[str]) -> list[Import
     return [r for g in groups if not g.doubt or g.key in answered for r in g.rows]
 
 
-def _doubt(rows: Sequence[ImportRow], known: Known) -> str:
+def _doubt(rows: Sequence[ImportRow], known: Known, both_roles: bool = False) -> str:
     waiting = [r for r in rows if r.state == DRAFT]
     if waiting:
         why = "; ".join(dict.fromkeys(r.reason for r in waiting if r.reason))
@@ -106,6 +151,8 @@ def _doubt(rows: Sequence[ImportRow], known: Known) -> str:
         return tr("У операций разные виды — выберите один или раскройте и проверьте")
     if (party, way, kinds[0]) in known.ways:
         return ""
+    if both_roles:
+        return tr(BOTH_ROLES[way])
     if (kinds[0], way) in UNUSUAL:
         return tr(UNUSUAL[kinds[0], way])
     if known.started and party not in known.parties and kinds[0] != TRANSFER:

@@ -62,14 +62,16 @@ def test_last_time_of_another_kind_is_not_taken(ledger, firm):
     assert _posted(ledger, cid, "id20261003100000") == (SUPPLIER, [("60.1", 9000)])
 
 
-def test_without_a_word_the_counterparty_stays_what_it_was(ledger, firm):
+def test_without_a_word_money_the_other_way_is_a_payment(ledger, firm):
+    """D291: Alfa was paid 12.44 as a supplier (60.1); 90.00 in from Alfa is a customer's
+    payment (62.1) — a firm sells and buys; a refund is what the person says."""
     cid, place = firm["cid"], firm["place"]
     ops = operations()
     ledger.bank.import_vat_deposit(cid, place, [ops[1]], 100000)  # Alfa paid 12.44 → 60.1
     back = replace(ops[3], tin=ALFA, name=ops[1].name)  # 90.00 in from Alfa's bank
     assert back.kind == CUSTOMER  # as the portal says
     ledger.bank.import_vat_deposit(cid, place, [back], 100000)
-    assert _posted(ledger, cid, "id20261003100000") == (SUPPLIER, [("60.1", 9000)])
+    assert _posted(ledger, cid, "id20261003100000") == (CUSTOMER, [("62.1", 9000)])
 
 
 def test_a_kind_the_deposit_has_not_is_refused(ledger, firm):

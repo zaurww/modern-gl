@@ -8,6 +8,16 @@ AZ = {
     "Возврат покупателю? Если это оплата поставщику — смените вид": (
         "Müştəriyə qaytarılıb? Təchizatçıya ödənişdirsə, növü dəyişin"
     ),
+    "Этой фирме вы и платите: приход считаем оплатой покупателя. "
+    "Если это возврат ƏDV от поставщика — смените вид": (
+        "Bu firmaya siz də ödəyirsiniz: mədaxil müştərinin ödənişi sayılır. "
+        "Təchizatçı ƏDV-ni qaytarıbsa, növü dəyişin"
+    ),
+    "Эта фирма и сама платит вам: расход считаем оплатой поставщику. "
+    "Если это возврат ƏDV покупателю — смените вид": (
+        "Bu firma özü də sizə ödəyir: məxaric təchizatçıya ödəniş sayılır. "
+        "Müştəriyə ƏDV qaytarılıbsa, növü dəyişin"
+    ),
     "Возврат из бюджета? Бывает редко — проверьте": (
         "Büdcədən qaytarılıb? Nadir hallarda olur — yoxlayın"
     ),
