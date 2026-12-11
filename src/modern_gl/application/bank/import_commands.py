@@ -9,6 +9,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 
 from modern_gl.application.bank.account_commands import BankStatementCommands
+from modern_gl.application.bank.account_rules import BankAccountRuleCommands
 from modern_gl.application.bank.advance_commands import BankAdvanceCommands
 from modern_gl.application.bank.imported import (
     DRAFT,
@@ -65,7 +66,7 @@ class KnownFacts:
     removed: set[FactKey] = field(default_factory=set)
 
 
-class BankImportCommands(BankAdvanceCommands, BankStatementCommands):
+class BankImportCommands(BankAdvanceCommands, BankStatementCommands, BankAccountRuleCommands):
     def _known_facts(self, company_id: int) -> KnownFacts:
         facts = KnownFacts()
         for r in self.conn.execute(

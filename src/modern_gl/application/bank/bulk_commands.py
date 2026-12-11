@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import fields, replace
 
+from modern_gl.application.bank.account_rules import kind_rule
 from modern_gl.application.bank.commands import BankCommands
 from modern_gl.application.bank.operations import (
     CASH_KINDS,
@@ -177,13 +178,14 @@ class BankBulkCommands(BankCommands):
             return found
         account_type = KIND_TYPES[kind]
         if kind == TAX:
-            found = self._only_account_of_type(company_id, account_type)
+            found = kind_rule(self.conn, company_id, TAX)
+            found = found or self._only_account_of_type(company_id, account_type)
             if found is None:
                 raise ValidationError(
                     tr("налоговых счетов несколько — счёт выберите: «Сменить счёт у отмеченных»")
                 )
             return found
-        found = self._first_account_of_type(company_id, account_type)
+        found = self._account_of_kind(company_id, kind)
         if found is None:
             raise ValidationError(
                 tr("на плане счетов нет счёта для вида «{kind}»", kind=tr(KIND_NAMES[kind]))

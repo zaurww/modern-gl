@@ -1,4 +1,5 @@
-"""«Настройки банка» in the browser (D62, D184, D282). Kapital AZN on 51, opening 5 000.00;
+"""The bank's block of «Коды привязки счетов» in the browser (D294; before — «Настройки
+банка», D62, D184, D282). Kapital AZN on 51, opening 5 000.00;
 the bank's file of 03.08 brings its fee 1.00 — posted by the import to the fee account the
 chart has — and two drafts. Hand-calculated:
   the fee account named 44: the fee of 1.00 stays where it went — «на другом счёте: 1»;
@@ -137,61 +138,99 @@ def osv(firm, code):
         conn.close()
 
 
-def roles(site):
-    page = get(site, "/api/c/Firm/bank/settings")
-    return page, {r["role"]: r["account"] and r["account"]["id"] for r in page["roles"]}
+def block(site):
+    """The bank's block, and the account of each rule by its key."""
+    page = get(site, "/api/c/Firm/bindings")
+    [bank] = [b for b in page["blocks"] if b["section"] == "bank"]
+    rows = [r for g in bank["groups"] for r in g["rows"]]
+    return bank, {r["key"]: r["account"] and r["account"]["id"] for r in rows}
 
 
-def test_the_settings_say_the_accounts_by_name(site, firm):
-    page, _ = roles(site)
-    assert [r["role"] for r in page["roles"]] == [
-        "bank_fee",
-        "advance_paid",
-        "advance_received",
-        "unidentified",
+def test_the_block_says_the_rules_by_name(site, firm):
+    bank, _ = block(site)
+    assert bank["title"] == "Банк и касса"
+    assert [g["title"] for g in bank["groups"]] == [
+        "По виду операции",
+        "Налоги — по коду бюджета",
+        "Свои виды операций",
     ]
-    assert page["roles"][0]["label"] == "Счёт комиссии банка"
-    assert page["kinds"] == [] and page["feesElsewhere"] == 0
+    by_kind = bank["groups"][0]["rows"]
+    assert [r["key"] for r in by_kind] == [
+        "kind:supplier",
+        "kind:customer",
+        "kind:salary",
+        "kind:tax",
+        "role:bank_fee",
+        "role:advance_paid",
+        "role:advance_received",
+        "role:unidentified",
+    ]
+    # no rule yet: the cell says the account the program takes by itself
+    supplier = by_kind[0]
+    assert (supplier["label"], supplier["account"]) == ("Поставщик", None)
+    assert supplier["nothing"] == "Расчёты с поставщиками и подрядчиками"
+    assert by_kind[4]["label"] == "Комиссия банка"
+    assert bank["groups"][1]["rows"] == [] and bank["groups"][2]["rows"] == []
 
 
 def test_the_fee_account_is_named_and_old_fees_are_moved(site, firm):
     ids = firm[1]
     assert osv(firm, "44") == 0
-    _, chosen = roles(site)
-    status, said = save(site, "bank/settings", {"roles": {**chosen, "bank_fee": ids["44"]}})
-    assert (status, said["message"], said["feesElsewhere"]) == (200, "Настройки банка сохранены", 1)
+    _, chosen = block(site)
+    status, said = save(site, "bindings/bank", {"rows": {**chosen, "role:bank_fee": ids["44"]}})
+    assert (status, said["message"]) == (200, "Сохранено")
+    assert said["offer"]["text"] == "Комиссии, загруженные раньше, стоят на другом счёте: 1."
     assert osv(firm, "44") == 0  # nothing moved yet
-    _, chosen = roles(site)
-    assert chosen["bank_fee"] == ids["44"]
-    status, said = save(site, "bank/settings", {"roles": chosen, "moveFees": True})
-    assert (status, said["feesElsewhere"]) == (200, 0)
-    assert said["message"] == "Настройки банка сохранены. Комиссий перенесено: 1"
+    _, chosen = block(site)
+    assert chosen["role:bank_fee"] == ids["44"]
+    status, said = save(site, "bindings/bank", {"rows": chosen, "action": said["offer"]["action"]})
+    assert (status, said["offer"]) == (200, None)
+    assert said["message"] == "Сохранено. Комиссий перенесено: 1"
     assert osv(firm, "44") == 100  # Dt 44 1.00
     assert lines(site, firm)[0] == "4999.00"  # the bank's money is where it was
+
+
+def test_a_kind_and_a_budget_code_get_their_accounts(site, firm):
+    ids = firm[1]
+    rows = {"kind:supplier": ids["60.1"], "tax:4121211": ids["26"]}
+    assert save(site, "bindings/bank", {"rows": rows})[0] == 200
+    bank, chosen = block(site)
+    assert (chosen["kind:supplier"], chosen["tax:4121211"]) == (ids["60.1"], ids["26"])
+    [tax] = bank["groups"][1]["rows"]
+    assert (tax["label"], tax["nothing"]) == ("4121211", "— спросить при загрузке —")
+    assert save(site, "bindings/bank", {"rows": {"tax:4121211": None}})[0] == 200
+    assert block(site)[0]["groups"][1]["rows"] == []
 
 
 def test_a_kind_of_the_companys_own_gets_its_account(site, firm):
     ids = firm[1]
     made = save(site, "bank/types", {"nature": "supplier", "name": "İcarə", "account": None})[1]
     kind = int(made["kind"][1:])
-    page, chosen = roles(site)
-    assert page["kinds"] == [{"id": kind, "label": "Поставщик · İcarə", "account": None}]
-    status, _ = save(site, "bank/settings", {"roles": chosen, "kinds": {str(kind): ids["26"]}})
-    assert status == 200
-    assert roles(site)[0]["kinds"][0]["account"]["id"] == ids["26"]
+    bank, _ = block(site)
+    [own] = bank["groups"][2]["rows"]
+    assert (own["key"], own["label"], own["account"]) == (f"own:{kind}", "Поставщик · İcarə", None)
+    assert save(site, "bindings/bank", {"rows": {f"own:{kind}": ids["26"]}})[0] == 200
+    assert block(site)[1][f"own:{kind}"] == ids["26"]
 
 
-def test_a_wrong_role_or_a_group_is_refused(site, firm):
-    _, chosen = roles(site)
-    status, said = save(site, "bank/settings", {"roles": {"sales": firm[1]["44"]}})
-    assert status == 400, said
-    assert roles(site)[1] == chosen
+def test_a_wrong_key_or_another_section_is_refused(site, firm):
+    _, chosen = block(site)
+    for path, rows in (
+        ("bindings/bank", {"role:sales": firm[1]["44"]}),
+        ("bindings/bank", {"what:x": firm[1]["44"]}),
+        ("bindings/osv", {"role:bank_fee": firm[1]["44"]}),
+    ):
+        status, said = save(site, path, {"rows": rows})
+        assert status == 400, said
+    assert block(site)[1] == chosen
 
 
-def test_without_write_there_are_no_settings(firm):
+def test_without_write_the_rules_are_read_and_not_saved(firm):
     companies = Companies(Workspace(firm[0]))
     try:
-        reply = Site(companies).answer("/api/c/Firm/bank/settings")
+        site = Site(companies)
+        assert get(site, "/api/c/Firm/bindings")["blocks"][0]["section"] == "bank"
+        reply = site.save("/api/c/Firm/bindings/bank", json.dumps({"rows": {}}).encode())
         assert reply.status != 200
     finally:
         companies.close()

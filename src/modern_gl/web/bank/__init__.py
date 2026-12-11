@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from functools import partial
 
+from modern_gl.web.bank import bindings
 from modern_gl.web.bank.answers import (
     account_add,
     accounts_page,
@@ -41,14 +42,12 @@ from modern_gl.web.bank.answers import (
     rates_set,
     removal_undo,
     removed_change,
-    settings_page,
-    settings_save,
     statement_page,
     statements_page,
     type_add,
 )
 from modern_gl.web.bank.labels import labels
-from modern_gl.web.sections import Read, Section, Write, register
+from modern_gl.web.sections import Bindings, Read, Section, Write, register
 
 LISTS = ("accounts", "last", "invoices")  # what a statement's line asks (D270)
 MAX_FILES = 30_000_000  # statement files, base64: a year of a busy account in Excel
@@ -61,7 +60,6 @@ register(
             Read("bank/{key}", statements_page, page=True),
             Read("bank/{key}/statement", statement_page, page=True),
             Read("bank/file", file_page, page=True, writable=True),
-            Read("bank/settings", settings_page, page=True, writable=True),
             Read("bank/rates", rates_page, page=True),
             Read("bank/rates/progress", rates_progress, writable=True),
             Read("bank/{key}/portal", portal_page, page=True, writable=True),
@@ -77,7 +75,6 @@ register(
             Write("bank/types", type_add),
             Write("bank/advances", advances_offset),
             Write("bank/advances/check", advances_check),
-            Write("bank/settings", settings_save),
             Write("bank/rates", rates_load, alone=True),
             Write("bank/rates/set", rates_set),
             Write("bank/file", file_load, max_body=MAX_FILES),
@@ -101,5 +98,6 @@ register(
         ),
         labels=labels,
         nav=True,
+        bindings=Bindings(bindings.read, bindings.save),
     )
 )
