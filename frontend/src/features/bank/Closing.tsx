@@ -32,9 +32,9 @@ export function BankClosing({ data, reload }: { data: OneStatement; reload: () =
   return (
     <div className="bar closing">
       <span className="grow">{problem ? <span className="tone red" role="alert">{problem}</span> : words}</span>
-      <label htmlFor="bank-closing">{labels.bankClosing}</label>
+      <label htmlFor="bank-closing">{data.account.deposit ? labels.portalClosing : labels.bankClosing}</label>
       <input id="bank-closing" className="num" value={typed ?? shown}
-        placeholder={labels.bankClosingHint} onChange={(e) => setTyped(e.target.value)} onBlur={() => void save()}
+        placeholder={data.account.deposit ? labels.portalClosingHint : labels.bankClosingHint} onChange={(e) => setTyped(e.target.value)} onBlur={() => void save()}
         onFocus={(e) => e.target.select()}
         onKeyDown={(e) => {
           if (e.key === "Enter") void save();

@@ -55,7 +55,7 @@ def status_text(s: BankStatement, portal: bool = False) -> str:
         return gap_text(s.difference or 0, portal) + tr(" · черновиков {n}", n=s.drafts)
     if s.status == DIFF:
         return gap_text(s.difference or 0, portal)
-    return tr("остаток банка не введён")
+    return tr("остаток портала не загружен") if portal else tr("остаток банка не введён")
 
 
 def gap_text(gap: int, portal: bool = False) -> str:

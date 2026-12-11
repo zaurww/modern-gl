@@ -33,6 +33,8 @@ AZ = {
     ),
     "С портала: проведено {posted}": "Portaldan: keçirildi {posted}",
     "начальный остаток": "başlanğıc qalıq",
+    "Остаток по порталу на конец": "Portal üzrə son qalıq",
+    "остаток портала не загружен": "portalın qalığı yüklənməyib",
     "та же разница": "həmin fərq",
     "Все: {n}": "Hamısı: {n}",
     "Проверьте: {n}": "Yoxlayın: {n}",

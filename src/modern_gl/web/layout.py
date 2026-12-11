@@ -60,7 +60,7 @@ form.card h2{font-size:15px;margin:26px 0 0}
 form.card .buttons{display:flex;gap:8px;margin-top:20px}
 main.narrow>*{max-width:980px}
 h1{font-size:24px;line-height:1.25;font-weight:700;margin:0}
-.head{display:flex;align-items:center;gap:16px}
+.head{display:flex;align-items:center;gap:16px;max-width:980px}
 .head h1{flex:1}
 .head .actions:empty{display:none}
 .head .actions{display:flex;gap:8px;align-items:center}
@@ -274,6 +274,7 @@ table.list tfoot td{font-weight:600;border-bottom:0}
 table.rows select.kind{width:170px;text-overflow:ellipsis}
 table.review select.kind{width:230px}
 .tone.green{color:var(--green)}
+.tone.done{color:var(--secondary)}
 .tone.amber{color:var(--amber)}
 .tone.red{color:var(--red)}
 tr.draft td{color:var(--secondary)}

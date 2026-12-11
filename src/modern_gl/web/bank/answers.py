@@ -11,10 +11,12 @@ from typing import Any
 from modern_gl.application.bank import bank_accounts, bank_statements
 from modern_gl.application.bank.accounts import ACCOUNT_KINDS, BankAccount
 from modern_gl.application.bank.deposit_import import DepositFetched
+from modern_gl.application.bank.deposit_words import KIND_WORDS
 from modern_gl.application.bank.draft_answers import DraftAnswer, draft_answers
+from modern_gl.application.bank.operations import KIND_NAMES
 from modern_gl.application.bank.places import BankPlace
 from modern_gl.application.bank.statement import StatementLine, statement
-from modern_gl.application.bank.statements import BankStatement
+from modern_gl.application.bank.statements import OK, BankStatement
 from modern_gl.application.bank.words import (
     answer_text,
     checks_text,
@@ -133,7 +135,8 @@ def _statement(s: BankStatement, portal: bool = False) -> dict[str, Any]:
         "status": s.status,
         "removed": s.removed,
         "words": status_text(s, portal),
-        "tone": status_tone(s),
+        # agreed — done, and what is done is quiet: colour is for a day that differs
+        "tone": "done" if s.status == OK and not s.removed else status_tone(s),
     }
 
 
@@ -157,7 +160,8 @@ def one_statement(
     at = next(
         (i for i, s in enumerate(every) if (s.date_from, s.date_to) == (date_from, date_to)), None
     )
-    shown = _statement(every[at]) if at is not None else {}
+    shown = _statement(every[at], place.account_type == "vat_deposit") if at is not None else {}
+    names = {a.code: a.name for a in Catalog(conn, company_id).accounts.values() if a.code}
     before = every[at - 1] if at else None
     after = every[at + 1] if at is not None and at + 1 < len(every) else None
     return {
@@ -168,7 +172,10 @@ def one_statement(
             "to": date_to,
             "opening": plain(read.opening),
             "closing": plain(read.closing),
-            "lines": [_line(x, answer.get(x.document_id)) for x in read.lines],
+            "lines": [
+                _line(x, answer.get(x.document_id), names, place.account_type == "vat_deposit")
+                for x in read.lines
+            ],
         },
         # the statements beside it (Alt+← / Alt+→): their periods, None — none
         "before": None if before is None else {"from": before.date_from, "to": before.date_to},
@@ -176,8 +183,27 @@ def one_statement(
     }
 
 
-def _line(x: StatementLine, answer: DraftAnswer | None = None) -> dict[str, Any]:
+def _kind(x: StatementLine, deposit: bool) -> str:
+    """What the operation is, in the words the person chose it by: the deposit's — as the
+    money goes (D282); "" — not a bank operation."""
+    if deposit and x.direction in KIND_WORDS:
+        said = dict(KIND_WORDS[x.direction]).get(x.kind)
+        if said:
+            return tr(said)
+    return tr(KIND_NAMES[x.kind]) if x.kind in KIND_NAMES else ""
+
+
+def _line(
+    x: StatementLine,
+    answer: DraftAnswer | None = None,
+    names: dict[str, str] | None = None,
+    deposit: bool = False,
+) -> dict[str, Any]:
+    codes = [c.strip() for c in x.corr.split(",") if c.strip()]
     return {
+        # what the person decided of the line — the kind, and the account by its name (D276)
+        "kind": _kind(x, deposit),
+        "account": ", ".join((names or {}).get(c, c) for c in codes),
         "number": x.number if x.removal_id is None else None,
         "date": x.doc_date,
         "memo": x.memo,

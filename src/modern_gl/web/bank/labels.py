@@ -118,6 +118,10 @@ def newcomer_labels() -> dict[str, str]:
         "handLine": tr("Добавить строку вручную"),
         "chooseInvoice": tr("Выбрать e-qaimə"),
         "bankClosing": tr("Остаток по банку на конец"),
+        "portalClosing": tr("Остаток по порталу на конец"),
+        "portalClosingHint": tr("с портала"),
+        "previousStatement": tr("Предыдущая выписка"),
+        "nextStatement": tr("Следующая выписка"),
         "bankClosingHint": tr("из выписки банка"),
         "uncheckedLegend": tr(
             "С полосой слева — проведено загрузкой и ещё не проверено: {n}.", n="{n}"

@@ -83,6 +83,8 @@ export type StatementLine = {
   out: string;
   balance: string | null; // null — a draft: it does not move the balance
   counterparty: string;
+  kind: string; // what the operation is, in words; "" — not a bank operation
+  account: string; // the other side's accounts by name
   corr: string;
   checked: boolean;
   note: string;

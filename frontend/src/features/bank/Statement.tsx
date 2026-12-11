@@ -32,8 +32,8 @@ export function Neighbours({ data }: { data: OneStatement }) {
   }, [before, after]);
   return (
     <div className="neighbours">
-      {before ? <a className="plain" href={before} title="Alt+←">‹</a> : <span className="plain off">‹</span>}
-      {after ? <a className="plain" href={after} title="Alt+→">›</a> : <span className="plain off">›</span>}
+      {before ? <a className="plain" href={before} title={`${data.labels.previousStatement} · Alt+←`}>‹</a> : <span className="plain off">‹</span>}
+      {after ? <a className="plain" href={after} title={`${data.labels.nextStatement} · Alt+→`}>›</a> : <span className="plain off">›</span>}
     </div>
   );
 }
@@ -58,7 +58,7 @@ export function StatementTable({ data, reload }: { data: OneStatement; reload: (
   const { ticks } = marked;
   const write = data.writable;
   const unseen = s.lines.filter((x) => kind(x) === "new").length;
-  const before = (many ? 6 : 5) + (write ? 1 : 0); // the cells before the balance
+  const before = (many ? 8 : 7) + (write ? 1 : 0); // the cells before the balance
   const tick = (x: StatementLine) => {
     const key = lineKey(x);
     return <td className="tick">{key && <Tick ticks={ticks} id={key} label={`${x.number ?? ""} ${x.counterparty}`} />}</td>;
@@ -76,6 +76,7 @@ export function StatementTable({ data, reload }: { data: OneStatement; reload: (
               {write && <th className="tick"><TickAll ticks={ticks} label={labels.tickAll} /></th>}
               {many && <th>{labels.date}</th>}
               <th>{labels.number}</th><th>{labels.counterparty}</th><th>{labels.purpose}</th>
+              <th>{labels.kind}</th><th>{labels.account}</th>
               <th className="num">{labels.moneyIn}</th><th className="num">{labels.moneyOut}</th>
               <th className="num">{labels.remainder}</th>
             </tr>
@@ -115,6 +116,8 @@ export function StatementTable({ data, reload }: { data: OneStatement; reload: (
                   )}
                   {x.removal !== null && <span className="state"> · {x.duplicate ? labels.removedDuplicate : labels.removedLine}</span>}
                 </td>
+                <td className="where">{x.kind}</td>
+                <td className="where">{x.account}</td>
                 <td className="num">{amount(x.in)}</td>
                 <td className="num">{amount(x.out)}</td>
                 <td className="num">{x.balance === null ? "" : amount(x.balance)}</td>
