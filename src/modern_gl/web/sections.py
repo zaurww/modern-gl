@@ -104,8 +104,11 @@ class Write:
 class Bindings:
     """A section's block of «Коды привязки счетов» (D294): the accounts its module posts
     to, as the company says them. `read` → `{title, groups: [{title, hint, rows: [{key,
-    label, hint, nothing, account}]}]}`; `save` takes `{rows: {key: account}, action}` —
-    one `Ledger` scenario — and answers `{message, offer}`. The page (`web.bindings`)
+    label, hint, nothing, account, state, without}]}], offer}` — `state`: "set" (the
+    company said it), "auto" (the program takes `nothing` by itself), "ask" (a load will
+    ask), `without` — the state with no account; `save`
+    takes `{rows: {key: account}, action}` — the rows changed, one `Ledger` scenario — and
+    answers `{message, offer}`. The page (`web.bindings`)
     gathers the blocks and names no section."""
 
     read: Callable[[Ledger, int], Answer]
@@ -126,6 +129,7 @@ class Section:
     nav: bool = False
     books: bool = True
     bindings: Bindings | None = None
+    settings: bool = False  # the sidebar lists it under «Настройки», after the work pages
 
     @property
     def home(self) -> str:
@@ -224,9 +228,15 @@ def labels() -> dict[str, str]:
 
 
 def nav(stock_only: bool) -> list[dict[str, str]]:
-    """The sidebar: the sections it lists, in the order of `PACKAGES`."""
+    """The sidebar: the sections it lists, in the order of `PACKAGES`; `group` — "settings"
+    for those under «Настройки»."""
     return [
-        {"section": s.name, "page": s.home, "title": s.labels()[s.name]}
+        {
+            "section": s.name,
+            "page": s.home,
+            "title": s.labels()[s.name],
+            "group": "settings" if s.settings else "",
+        }
         for s in registered()
         if s.nav and not (s.books and stock_only)
     ]

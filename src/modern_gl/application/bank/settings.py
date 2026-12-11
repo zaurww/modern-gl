@@ -22,6 +22,7 @@ from modern_gl.application.bank.party_groups import (
     GroupRule,
     group_rules,
 )
+from modern_gl.application.bank.rule_moves import BankRuleMoveCommands, misfit_count, rule_misfits
 from modern_gl.application.ledger import Ledger
 from modern_gl.domain.accounts import ADVANCE_PAID, ADVANCE_RECEIVED, BANK_FEE, UNIDENTIFIED
 from modern_gl.domain.errors import ValidationError
@@ -39,6 +40,9 @@ class BankSettings:
     kinds: list[KindRule] = field(default_factory=list[KindRule])  # the built-in kinds (D294)
     taxes: list[TaxRule] = field(default_factory=list[TaxRule])  # the taxes by budget code
     groups: list[GroupRule] = field(default_factory=list[GroupRule])  # the folders (D297)
+    misfits: int = 0  # operations of the open period not where the rules say (D298)
+    # the roles the company chose itself; another is played by the only account of its type
+    chosen_roles: frozenset[str] = frozenset()
 
 
 def bank_settings(ledger: Ledger, company_id: int) -> BankSettings:
@@ -52,10 +56,19 @@ def bank_settings(ledger: Ledger, company_id: int) -> BankSettings:
         kind_rules(ledger.conn, company_id),
         tax_rules(ledger.conn, company_id),
         group_rules(ledger.conn, company_id),
+        misfit_count(rule_misfits(ledger.conn, company_id, fee)),
+        frozenset(
+            r["role"]
+            for r in ledger.conn.execute(
+                "SELECT role FROM account_roles WHERE company_id = ?", (company_id,)
+            )
+        ),
     )
 
 
-class BankSettingsCommands(BankOperationTypeCommands, BankImportCommands, BankPartyGroupCommands):
+class BankSettingsCommands(
+    BankOperationTypeCommands, BankImportCommands, BankPartyGroupCommands, BankRuleMoveCommands
+):
     def set_bank_settings(
         self,
         company_id: int,
@@ -66,11 +79,13 @@ class BankSettingsCommands(BankOperationTypeCommands, BankImportCommands, BankPa
         kind_accounts: Mapping[str, int | None] | None = None,
         tax_accounts: Mapping[str, int | None] | None = None,
         group_accounts: Mapping[tuple[int, str], int | None] | None = None,
+        move: bool = False,
     ) -> int:
         """The accounts of the roles and of the company's kinds, what changed of them;
         `move_fees` — the fees of the open period go to the fee account; `kind_accounts`,
         `tax_accounts` — the rules of the kinds and of the budget codes (D294). All or
-        nothing. How many fees moved."""
+        nothing; `move` — the loaded operations of the open period go where the rules
+        say now (D298). How many operations moved."""
         with transaction(self.conn):
             for role, account in roles.items():
                 if role not in ROLES:
@@ -86,5 +101,7 @@ class BankSettingsCommands(BankOperationTypeCommands, BankImportCommands, BankPa
                 self.set_tax_account(company_id, code, account)
             for (group, kind), account in (group_accounts or {}).items():
                 self.set_group_account(company_id, group, kind, account)
+            if move:  # what is loaded goes where the rules say now (D298)
+                return self.move_to_rules(company_id)
             fee = self.ledger.account_role(company_id, BANK_FEE)
             return self.move_fees_to(company_id, fee) if move_fees and fee is not None else 0

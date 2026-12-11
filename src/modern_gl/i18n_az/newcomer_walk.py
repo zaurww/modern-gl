@@ -72,10 +72,6 @@ AZ = {
         "Nə olduğu bilinməyən sətir — sonra öz hesabına keçirilir"
     ),
     "Свои виды операций": "Öz əməliyyat növləri",
-    "Комиссии, загруженные раньше, стоят на другом счёте: {n}.": (
-        "Əvvəl yüklənmiş komissiyalar başqa hesabdadır: {n}."
-    ),
-    "Перенести на счёт комиссии": "Komissiya hesabına keçir",
     "Сверка с порталом": "Portalla üzləşdirmə",
     "Период отмечен сверенным": "Dövr üzləşdirilmiş kimi qeyd olunub",
     "Что отличается": "Nə fərqlənir",

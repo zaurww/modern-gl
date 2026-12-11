@@ -2,8 +2,8 @@
 
 AZ: dict[str, str] = {
     "Коды привязки счетов": "Hesab bağlantı kodları",
-    "Куда программа проводит сама. Серым — счёт, который она берёт, пока правила нет.": (
-        "Proqram özü hara keçirir. Boz rəngdə — qayda olmayanda götürdüyü hesab."
+    "Куда программа проводит сама. Счёт меняется щелчком по нему.": (
+        "Proqram özü hara keçirir. Hesabı dəyişmək üçün üzərinə klikləyin."
     ),
     "Привязок пока нет": "Hələ bağlantı yoxdur",
     "По виду операции": "Əməliyyat növü üzrə",
@@ -32,4 +32,16 @@ AZ: dict[str, str] = {
         "VÖEN-siz və soraqçada olmayanlar buraxıldı: {n}"
     ),
     "Группа контрагентов не найдена": "Kontragent qrupu tapılmadı",
+    "Настройки": "Ayarlar",
+    "задано": "təyin edilib",
+    "программа выбирает сама": "proqram özü seçir",
+    "спросит при загрузке": "yükləmədə soruşulacaq",
+    "задано: {n}": "təyin edilib: {n}",
+    "программа сама: {n}": "proqram özü: {n}",
+    "спросит: {n}": "soruşulacaq: {n}",
+    "Уже загруженные операции открытого периода стоят не там, где говорят правила: {n}.": (
+        "Açıq dövrün artıq yüklənmiş əməliyyatları qaydaların dediyi yerdə deyil: {n}."
+    ),
+    "Перенести на счета правил": "Qaydaların hesablarına köçür",
+    "Операций перенесено: {n}": "Köçürülən əməliyyatlar: {n}",
 }

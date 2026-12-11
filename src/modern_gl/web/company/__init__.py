@@ -27,6 +27,7 @@ register(
         writes=(Write("company", save),),
         labels=labels,
         nav=True,
+        settings=True,
         books=False,
     )
 )
