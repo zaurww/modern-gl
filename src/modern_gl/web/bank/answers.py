@@ -20,7 +20,7 @@ from modern_gl.application.bank.operation_types import (
     typed_documents,
 )
 from modern_gl.application.bank.operations import KIND_NAMES, TRANSFER
-from modern_gl.application.bank.places import BankPlace
+from modern_gl.application.bank.places import BankPlace, bank_places
 from modern_gl.application.bank.statement import StatementLine, statement
 from modern_gl.application.bank.statements import BankStatement
 from modern_gl.application.bank.waiting import draft_causes
@@ -33,6 +33,7 @@ from modern_gl.application.bank.words import (
     status_tone,
 )
 from modern_gl.application.catalog import Catalog
+from modern_gl.application.conversion.facts import exchange_facts
 from modern_gl.application.queries import company_name, company_tax_id
 from modern_gl.i18n import tr
 from modern_gl.infrastructure.db import Connection
@@ -41,6 +42,7 @@ from modern_gl.web.bank import (
     closing,
     details,
     edit,
+    exchange,
     file,
     folders,
     line,
@@ -178,6 +180,9 @@ def one_statement(
     deposit = place.account_type == "vat_deposit"
     own = {t.id: t for t in operation_types(conn, company_id)}
     typed = typed_documents(conn, company_id, [x.document_id for x in read.lines if x.kind])
+    converted = [x.document_id for x in read.lines if x.kind == "conversion"]
+    exchanges = exchange_facts(conn, company_id, converted)
+    places = bank_places(conn, company_id) if exchanges else []
     kinds = {doc: own[t] for doc, t in typed.items() if t in own}
     causes = draft_causes(conn, company_id, place, date_from, date_to)
     before = every[at - 1] if at else None
@@ -192,6 +197,7 @@ def one_statement(
             "closing": plain(read.closing),
             "lines": [
                 _line(x, answer.get(x.document_id), names, deposit, kinds.get(x.document_id))
+                | exchange.line(exchanges.get(x.document_id), place, places)
                 | {"cause": causes.get(x.document_id)}  # why a draft waits (D301)
                 for x in read.lines
             ],
