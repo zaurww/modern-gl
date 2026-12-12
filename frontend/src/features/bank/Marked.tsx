@@ -8,8 +8,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Problem } from "../../shared/api/http.ts";
 import { More, type MoreItem } from "../../shared/ui/More.tsx";
 import { Picker } from "../../shared/ui/Picker.tsx";
-import { answerIban, answerText, lineAccounts, lineValues, type LineAccount, type LineValue, type OneStatement } from "./api.ts";
+import { answerIban, lineAccounts, lineValues, type LineAccount, type LineValue, type OneStatement } from "./api.ts";
 import { AccountChoice } from "./Choice.tsx";
+import { TextRuleForm } from "./TextRule.tsx";
 import { directoryValues, markedDirectories, type Directories, type MarkedChange } from "./markedApi.ts";
 import { lineKey, type Marked } from "./useMarked.ts";
 
@@ -173,18 +174,10 @@ function items(data: OneStatement, marked: Marked): MoreItem[] {
  * and what the lines with some words in their purpose are (D305). */
 function CauseHint({ data, marked, hint }: { data: OneStatement; marked: Marked; hint: NonNullable<OneStatement["hints"]>[string] }) {
   const { labels, company, account } = data;
-  const [words, setWords] = useState("");
   return (
     <div className="note cause">
       <p>{hint.text}</p>
-      {hint.words && data.writable && (
-        <p className="bar">
-          <input className="search" value={words} placeholder={labels.textWords} aria-label={labels.textWords} onChange={(e) => setWords(e.target.value)} />{" "}
-          <AccountChoice labels={{ ...labels, chooseLineAccount: labels.textWhat }} account="" disabled={words.trim().length < 3}
-            load={(q, signal) => lineAccounts(company, account.key, q, signal)}
-            onPick={(chosen) => void answerText(company, account.key, words, chosen).then((done) => { setWords(""); marked.done(done); }, marked.failed)} />
-        </p>
-      )}
+      {hint.words && data.writable && <TextRuleForm data={data} marked={marked} />}
       {hint.ibans?.map((x) => (
         <p key={x.iban} className="iban">
           <strong>{x.iban}</strong> <span>{labels.ibanLines.replace("{n}", String(x.n))}</span>{" "}

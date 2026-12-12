@@ -81,8 +81,8 @@ export type BankStatements = Answer & {
 export const recheckWaiting = (company: string, key: string) => post<{ message: string }>(company, `bank/${key}/recheck`, {});
 /** «That IBAN is no bank account of ours — it is this GL account»: its lines go there (D303). */
 /** «The purpose has these words — the account is that» (D305): the rule and its lines. */
-export const answerText = (company: string, key: string, words: string, account: number) =>
-  post<{ message: string }>(company, `bank/${key}/text`, { words, account });
+export const answerText = (company: string, key: string, words: string, account: number, value: number | null) =>
+  post<{ message: string }>(company, `bank/${key}/text`, { words, account, value });
 export const answerIban = (company: string, key: string, iban: string, account: number) =>
   post<{ message: string }>(company, `bank/${key}/iban`, { iban, account });
 export const setDetails = (company: string, key: string, body: AccountDetails) =>

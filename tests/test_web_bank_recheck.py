@@ -201,3 +201,38 @@ def test_the_words_of_a_purpose_are_answered_over_the_lines(tmp_path):
     assert not [
         r for g in rules["blocks"][0]["groups"] for r in g["rows"] if r["key"].startswith("text:")
     ]
+
+
+def test_the_words_name_the_item_of_an_expense_account(tmp_path):
+    """D306, in the browser. «bolt» is 26 with the item «Аренда» of the firm: the line of
+    12.40 is posted at once — 4 987.60; the rule shows its item in «Hesab bağlantı
+    kodları». A value that is no integer is refused."""
+    folder = tmp_path / "data"
+    folder.mkdir()
+    conn = connect(folder / "Firm.gl")
+    ledger = Ledger(conn)
+    firm = firm_of(ledger, "Firm")
+    cid, place = firm["cid"], next(iter(firm["places"].values()))
+    key = f"{place.account_id}-{place.value_id}"
+    taxi = "AZ21NABZ01350100000000001944 / BOLT OPERATIONS OU / "
+    line = ("2026-08-04", "1050 / 550", taxi, "-12.4", "-12.4", "Taxi BOLT 04.08")
+    file = read_bank_file(kapital_file(tmp_path / "azn.xlsx", AZN_IBAN, "AZN", "5000", [line]))
+    ledger.bank.import_bank_files(cid, [file], firm["places"])
+    conn.close()
+    sent = {"words": "bolt", "account": firm["acc"]["26"], "value": firm["cost"]}
+    companies = Companies(Workspace(folder))
+    try:
+        site = Site(companies, writable=True)
+        bad = site.save(f"/api/c/Firm/bank/{key}/text", json.dumps(sent | {"value": "x"}).encode())
+        assert bad.status == 400, bad.body
+        reply = site.save(f"/api/c/Firm/bank/{key}/text", json.dumps(sent).encode())
+        assert reply.status == 200, reply.body
+        assert json.loads(reply.body)["message"] == "Проведено: 1"
+        after = get(site, f"/api/c/Firm/bank/{key}/statement?{AUGUST}")
+        assert after["statement"]["closing"] == "4987.60"
+        rules = get(site, "/api/c/Firm/bindings")
+    finally:
+        companies.close()
+    groups = rules["blocks"][0]["groups"]
+    rows = [r for g in groups for r in g["rows"] if r["key"] == "text:bolt"]
+    assert [(r["label"], r["hint"], r["state"]) for r in rows] == [("«bolt»", "Аренда", "set")]

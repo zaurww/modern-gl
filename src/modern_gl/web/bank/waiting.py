@@ -98,7 +98,8 @@ def hints(
             "text": tr(
                 "Таких строк много? Назовите слова из их назначения и счёт: программа "
                 "проведёт все строки с этими словами, у которых нет VÖEN, и дальше будет "
-                "знать сама. Правило останется в «Hesab bağlantı kodları»."
+                "знать сама. Счёт просит статью — назовите и её. Правило останется в "
+                "«Hesab bağlantı kodları»."
             ),
             "words": True,
         }
@@ -142,11 +143,12 @@ def text_answer(sent: Sent) -> Answer:
     """«В назначении такие слова — счёт такой-то» (D305): the rule, and the lines that
     waited with these words go there."""
     words, account = str(sent.data.get("words") or ""), sent.data.get("account")
-    if not isinstance(account, int):
+    value = sent.data.get("value")  # the subconto the rule names (D306)
+    if not isinstance(account, int) or not isinstance(value, int | None):
         raise ValueError(tr("Неверные данные формы"))
     with sent.ledger() as (ledger, company_id):
         place_of(ledger.conn, company_id, sent.params["key"])
-        done = ledger.bank.answer_text(company_id, words, account)
+        done = ledger.bank.answer_text(company_id, words, account, value)
     if not done.changed:
         return {"message": tr("Правило записано. Ждущих строк с такими словами нет.")}
     if done.posted == done.changed:

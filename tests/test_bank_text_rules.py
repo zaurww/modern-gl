@@ -192,3 +192,36 @@ def test_words_too_short_are_no_rule(ledger, firm):
     with pytest.raises(ValidationError):
         ledger.bank.answer_text(firm, " a ", ledger.account_id(firm, "26"))
     assert text_rules(ledger.conn, firm) == []
+
+
+def test_the_rule_names_the_item_itself(ledger, firm, load):
+    """D306. «bolt» is 26 with the item «Такси»: the draft of 12.40 is posted at once,
+    November's 7.60 too — 20.00 on 26 with the item, nobody completed a line. The item
+    of another directory is refused. The rule moved to 44, which keeps cost items too,
+    keeps the item; moved to an account without the directory — it has none."""
+    cid = firm
+    general, selling = ledger.account_id(cid, "26"), ledger.account_id(cid, "44")
+    item = ledger.add_subconto_value(cid, ledger.subconto_kind_id(cid, "cost_item"), "Такси")
+    firm_kind = ledger.subconto_kind_id(cid, "counterparty")
+    somebody = ledger.add_subconto_value(cid, firm_kind, "Кто-то")
+    load("09")
+    load("10")
+    with pytest.raises(ValidationError):
+        ledger.bank.answer_text(cid, "bolt", general, somebody)
+    assert text_rules(ledger.conn, cid) == []
+
+    assert ledger.bank.answer_text(cid, "bolt", general, item) == Answered(changed=1, posted=1)
+    load("11")
+    assert ("002XOBC0201", OTHER, "posted", 0) in operations(ledger, cid)
+    on_item = ledger.conn.execute(
+        "SELECT COALESCE(SUM(amount), 0) FROM postings WHERE company_id = ? "
+        "AND debit_account_id = ? AND dt_sc1 = ?",
+        (cid, general, item),
+    ).fetchone()[0]
+    assert on_item == 1240 + 760 == 2000
+
+    ledger.bank.set_bank_settings(cid, {}, {}, named_accounts={("text", "bolt"): selling})
+    assert [(r.account_id, r.value_id) for r in text_rules(ledger.conn, cid)] == [(selling, item)]
+    plain = plain_account(ledger, cid, "91.8", "Такси")
+    ledger.bank.set_bank_settings(cid, {}, {}, named_accounts={("text", "bolt"): plain})
+    assert [(r.account_id, r.value_id) for r in text_rules(ledger.conn, cid)] == [(plain, None)]

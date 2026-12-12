@@ -476,7 +476,7 @@ class BankFileCommands(FileLinkCommands, BankSplitCommands, FileSaidCommands):
         texts = self._text_rules or TextRules(self.conn, company_id)
         words = None if account else texts.of_line(op.kind, op.tin, counterparty, op.memo)
         if words is not None:  # nothing else says what it is: the purpose's words (D305)
-            party, subconto = texts.last_time(words)
+            party, subconto = texts.subconto(words)
             lines = [BankLine(words.account_id, op.amount, subconto)]
             return self._file_input(replace(op, kind=OTHER), party, lines), ""
         if account is not None and op.kind in (SUPPLIER, CUSTOMER, OTHER):

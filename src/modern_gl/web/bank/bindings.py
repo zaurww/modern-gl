@@ -122,6 +122,7 @@ def _texts(cat: Catalog, rules: Sequence[TextRule]) -> dict[str, Any]:
                 f"«{r.text}»",
                 _account(cat, r.account_id),
                 tr("— правило убрано —"),
+                r.value_name,  # the subconto the rule names (D306)
                 ask=True,
             )
             for r in rules

@@ -10,13 +10,14 @@ AZ = {
     "— правило убрано —": "— qayda silinib —",
     "слова из назначения": "təyinatdan sözlər",
     "Счёт для таких строк…": "Belə sətirlər üçün hesab…",
-    "Таких строк много? Назовите слова из их назначения и счёт: программа проведёт все строки с этими словами, у которых нет VÖEN, и дальше будет знать сама. Правило останется в «Hesab bağlantı kodları».": (
+    "Таких строк много? Назовите слова из их назначения и счёт: программа проведёт все строки с этими словами, у которых нет VÖEN, и дальше будет знать сама. Счёт просит статью — назовите и её. Правило останется в «Hesab bağlantı kodları».": (
         "Belə sətirlər çoxdur? Təyinatlarındakı sözləri və hesabı göstərin: proqram bu "
         "sözlər olan VÖEN-siz bütün sətirləri keçirəcək və bundan sonra özü biləcək. "
-        "Qayda «Hesab bağlantı kodları»nda qalacaq."
+        "Hesab maddə istəyirsə — onu da göstərin. Qayda «Hesab bağlantı kodları»nda qalacaq."
     ),
     "Правило записано. Ждущих строк с такими словами нет.": (
         "Qayda yazıldı. Bu sözlərlə gözləyən sətir yoxdur."
     ),
+    "У счёта нет такого справочника": "Hesabda belə soraqça yoxdur",
     "Слова из назначения — не короче {n} букв": "Təyinatdan sözlər — ən azı {n} hərf",
 }
