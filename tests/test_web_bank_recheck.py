@@ -84,7 +84,8 @@ def test_the_list_says_what_waits_for_e_qaime_and_posts_it_when_they_come(tmp_pa
 
 
 def test_the_hint_of_a_cause_is_said_only_when_lines_wait_for_it(tmp_path):
-    """No transfer waits for an own account in this file: no hint of it."""
+    """No transfer waits for an own account in this file: no hint of it. The customer
+    abroad names no VÖEN: the words of its purpose may say what it is (D305)."""
     folder = tmp_path / "data"
     folder.mkdir()
     conn = connect(folder / "Firm.gl")
@@ -100,7 +101,7 @@ def test_the_hint_of_a_cause_is_said_only_when_lines_wait_for_it(tmp_path):
         page = get(site, f"/api/c/Firm/bank/{place.account_id}-{place.value_id}/statement?{AUGUST}")
     finally:
         companies.close()
-    assert page["hints"] == {}
+    assert list(page["hints"]) == ["party"]
     assert [x["cause"] for x in page["statement"]["lines"] if x["cause"]] == [
         "advance",
         "eqaime",
@@ -147,3 +148,56 @@ def test_an_iban_that_is_no_bank_account_is_answered_over_its_lines(tmp_path):
         r for g in rules["blocks"][0]["groups"] for r in g["rows"] if r["key"] == f"iban:{loan}"
     ]
     assert [(r["label"], r["state"]) for r in rows] == [(loan, "set")]
+
+
+def test_the_words_of_a_purpose_are_answered_over_the_lines(tmp_path):
+    """D305, in the browser. 12.40 to a taxi that names no VÖEN waits — whose money, the
+    directory does not say: the hint offers the words. «bolt» is 91.4 (the account keeps
+    no subconto) — the line is posted there: 5 000.00 − 12.40 = 4 987.60; the rule is in
+    «Hesab bağlantı kodları», and with its account cleared it is gone."""
+    folder = tmp_path / "data"
+    folder.mkdir()
+    conn = connect(folder / "Firm.gl")
+    ledger = Ledger(conn)
+    firm = firm_of(ledger, "Firm")
+    cid, place = firm["cid"], next(iter(firm["places"].values()))
+    key = f"{place.account_id}-{place.value_id}"
+    taxi = "AZ21NABZ01350100000000001944 / BOLT OPERATIONS OU / "
+    line = ("2026-08-04", "1050 / 550", taxi, "-12.4", "-12.4", "Taxi BOLT 04.08")
+    file = read_bank_file(kapital_file(tmp_path / "azn.xlsx", AZN_IBAN, "AZN", "5000", [line]))
+    ledger.bank.import_bank_files(cid, [file], firm["places"])
+    target = ledger.account_id(cid, "91.4")
+    conn.close()
+    companies = Companies(Workspace(folder))
+    try:
+        site = Site(companies, writable=True)
+        page = get(site, f"/api/c/Firm/bank/{key}/statement?{AUGUST}")
+        assert [x["cause"] for x in page["statement"]["lines"] if x["cause"]] == ["party"]
+        assert page["hints"]["party"]["words"] is True
+        short = site.save(
+            f"/api/c/Firm/bank/{key}/text", json.dumps({"words": "bo", "account": target}).encode()
+        )
+        assert short.status == 400, short.body
+        reply = site.save(
+            f"/api/c/Firm/bank/{key}/text",
+            json.dumps({"words": "Bolt", "account": target}).encode(),
+        )
+        assert reply.status == 200, reply.body
+        assert json.loads(reply.body)["message"] == "Проведено: 1"
+        after = get(site, f"/api/c/Firm/bank/{key}/statement?{AUGUST}")
+        assert after["hints"] == {}
+        assert after["statement"]["closing"] == "4987.60"
+        rules = get(site, "/api/c/Firm/bindings")
+        groups = rules["blocks"][0]["groups"]
+        rows = [r for g in groups for r in g["rows"] if r["key"] == "text:bolt"]
+        assert [(r["label"], r["state"]) for r in rows] == [("«Bolt»", "set")]
+        cleared = site.save(
+            "/api/c/Firm/bindings/bank", json.dumps({"rows": {"text:bolt": None}}).encode()
+        )
+        assert cleared.status == 200, cleared.body
+        rules = get(site, "/api/c/Firm/bindings")
+    finally:
+        companies.close()
+    assert not [
+        r for g in rules["blocks"][0]["groups"] for r in g["rows"] if r["key"].startswith("text:")
+    ]

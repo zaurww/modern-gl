@@ -24,6 +24,7 @@ from modern_gl.application.bank.party_groups import (
     group_rules,
 )
 from modern_gl.application.bank.rule_moves import BankRuleMoveCommands, misfit_count, rule_misfits
+from modern_gl.application.bank.text_rules import BankTextRuleCommands, TextRule, text_rules
 from modern_gl.application.ledger import Ledger
 from modern_gl.domain.accounts import ADVANCE_PAID, ADVANCE_RECEIVED, BANK_FEE, UNIDENTIFIED
 from modern_gl.domain.errors import ValidationError
@@ -46,6 +47,8 @@ class BankSettings:
     chosen_roles: frozenset[str] = frozenset()
     # the accounts the bank calls the company's own and the books have none for (D303)
     ibans: list[IbanRule] = field(default_factory=list[IbanRule])
+    # what a line is by the words of its purpose (D305)
+    texts: list[TextRule] = field(default_factory=list[TextRule])
 
 
 def bank_settings(ledger: Ledger, company_id: int) -> BankSettings:
@@ -67,6 +70,7 @@ def bank_settings(ledger: Ledger, company_id: int) -> BankSettings:
             )
         ),
         iban_rules(ledger.conn, company_id),
+        text_rules(ledger.conn, company_id),
     )
 
 
@@ -76,6 +80,7 @@ class BankSettingsCommands(
     BankPartyGroupCommands,
     BankRuleMoveCommands,
     BankIbanRuleCommands,
+    BankTextRuleCommands,
 ):
     def set_bank_settings(
         self,
@@ -86,11 +91,12 @@ class BankSettingsCommands(
         kind_accounts: Mapping[str, int | None] | None = None,
         tax_accounts: Mapping[str, int | None] | None = None,
         group_accounts: Mapping[tuple[int, str], int | None] | None = None,
-        iban_accounts: Mapping[str, int | None] | None = None,
+        named_accounts: Mapping[tuple[str, str], int | None] | None = None,
         move: bool = False,
     ) -> int:
         """The accounts of the roles and of the company's kinds, what changed of them;
-        `iban_accounts` — of the accounts the bank calls own (D303); `kind_accounts`,
+        `named_accounts` — ("iban", the account the bank calls own) (D303) and
+        ("text", the words of a purpose) (D305); `kind_accounts`,
         `tax_accounts` — the rules of the kinds and of the budget codes (D294). All or
         nothing; `move` — the loaded operations of the open period go where the rules
         say now (D298). How many operations moved."""
@@ -109,8 +115,11 @@ class BankSettingsCommands(
                 self.set_tax_account(company_id, code, account)
             for (group, kind), account in (group_accounts or {}).items():
                 self.set_group_account(company_id, group, kind, account)
-            for iban, account in (iban_accounts or {}).items():
-                self.set_iban_account(company_id, iban, account)
+            for (what, name), account in (named_accounts or {}).items():
+                if what == "iban":
+                    self.set_iban_account(company_id, name, account)
+                else:
+                    self.set_text_account(company_id, name, account)
             if move:  # what is loaded goes where the rules say now (D298)
                 return self.move_to_rules(company_id)
             return 0

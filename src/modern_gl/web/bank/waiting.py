@@ -8,9 +8,12 @@ from __future__ import annotations
 from typing import Any
 
 from modern_gl.application.bank.places import BankPlace
+from modern_gl.application.bank.text_rules import waiting_for_text
 from modern_gl.application.bank.waiting import (
+    ACCOUNT,
     CAUSES,
     OWN,
+    PARTY,
     Waiting,
     accounts_waited_for,
     draft_causes,
@@ -29,6 +32,8 @@ def cause_labels() -> dict[str, str]:
         "recheck": tr("Проверить заново"),
         "ibanLines": tr("строк: {n}"),
         "ibanWhat": tr("Не ваш — счёт учёта…"),
+        "textWords": tr("слова из назначения"),
+        "textWhat": tr("Счёт для таких строк…"),
         "onlyShown": tr("Показаны только:"),
         "showAllLines": tr("показать все"),
         "cause.eqaime": tr("ждут e-qaimə"),
@@ -83,9 +88,23 @@ def hints(
     """What to do about a cause, said over its lines. Transfers to an own account the
     program lacks (D302, D303): the accounts they wait for — each answered once — and
     both ways out: the bank calls a loan account the company's own as well."""
+    found: dict[str, Any] = {}
+    asked = {ACCOUNT, PARTY} & set(causes.values())
+    answerable = {doc for doc, _ in waiting_for_text(conn, company_id).values()} if asked else ()
+    for cause in sorted(asked):
+        if not any(c == cause and doc in answerable for doc, c in causes.items()):
+            continue  # a payment with a VÖEN is its counterparty's, not the words'
+        found[cause] = {  # the words of a purpose, answered once (D305)
+            "text": tr(
+                "Таких строк много? Назовите слова из их назначения и счёт: программа "
+                "проведёт все строки с этими словами, у которых нет VÖEN, и дальше будет "
+                "знать сама. Правило останется в «Hesab bağlantı kodları»."
+            ),
+            "words": True,
+        }
     if OWN not in causes.values():
-        return {}
-    return {
+        return found
+    return found | {
         OWN: {
             "text": tr(
                 "Счёт ваш — загрузите его выписку: программа сама сделает из этих строк "
@@ -108,6 +127,28 @@ def iban_answer(sent: Sent) -> Answer:
     with sent.ledger() as (ledger, company_id):
         place_of(ledger.conn, company_id, sent.params["key"])
         done = ledger.bank.answer_iban(company_id, iban, account)
+    if done.posted == done.changed:
+        return {"message": tr("Проведено: {n}", n=done.posted)}
+    text = tr(
+        "Счёт дан строкам: {n}. Проведено: {posted} — остальным чего-то не хватает, "
+        "причина сказана в строке.",
+        n=done.changed,
+        posted=done.posted,
+    )
+    return {"message": text}
+
+
+def text_answer(sent: Sent) -> Answer:
+    """«В назначении такие слова — счёт такой-то» (D305): the rule, and the lines that
+    waited with these words go there."""
+    words, account = str(sent.data.get("words") or ""), sent.data.get("account")
+    if not isinstance(account, int):
+        raise ValueError(tr("Неверные данные формы"))
+    with sent.ledger() as (ledger, company_id):
+        place_of(ledger.conn, company_id, sent.params["key"])
+        done = ledger.bank.answer_text(company_id, words, account)
+    if not done.changed:
+        return {"message": tr("Правило записано. Ждущих строк с такими словами нет.")}
     if done.posted == done.changed:
         return {"message": tr("Проведено: {n}", n=done.posted)}
     text = tr(

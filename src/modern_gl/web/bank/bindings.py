@@ -3,7 +3,8 @@ D78, D184, D282): the account of each kind of operation, of a tax by its budget 
 the company's own kinds — shown by name (D276). The rules are `application.bank.settings`
 and `account_rules`; here only JSON. A row's key: `kind:supplier`, `role:bank_fee`,
 `tax:4121211`, `own:7`, `group:31:supplier` (a folder of counterparties, D297),
-`iban:AZ…` (an account the bank calls the company's own and it is none, D303)."""
+`iban:AZ…` (an account the bank calls the company's own and it is none, D303),
+`text:interest payment` (the words of a purpose, D305)."""
 
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ from modern_gl.application.bank import KIND_NAMES
 from modern_gl.application.bank.iban_rules import IbanRule
 from modern_gl.application.bank.operations import TAX
 from modern_gl.application.bank.settings import ROLES, bank_settings
+from modern_gl.application.bank.text_rules import TextRule
 from modern_gl.application.catalog import Catalog
 from modern_gl.application.ledger import Ledger
 from modern_gl.domain.accounts import ADVANCE_PAID, ADVANCE_RECEIVED, BANK_FEE, UNIDENTIFIED
@@ -105,6 +107,28 @@ def _ibans(cat: Catalog, rules: Sequence[IbanRule]) -> dict[str, Any]:
     }
 
 
+def _texts(cat: Catalog, rules: Sequence[TextRule]) -> dict[str, Any]:
+    """What a line is by the words of its purpose (D305); a rule is made over the lines
+    that wait in a statement, here it is changed or — the account cleared — taken away."""
+    return {
+        "title": tr("По словам назначения"),
+        "hint": tr(
+            "Строка без VÖEN, о которой больше ничего не известно: слова в назначении "
+            "говорят счёт. Новое правило — в выписке, над строками «счёт не выбран»."
+        ),
+        "rows": [
+            _row(
+                f"text:{r.folded}",
+                f"«{r.text}»",
+                _account(cat, r.account_id),
+                tr("— правило убрано —"),
+                ask=True,
+            )
+            for r in rules
+        ],
+    }
+
+
 def read(ledger: Ledger, company_id: int) -> dict[str, Any]:
     """The block as it is. A kind without a rule shows, as what an empty cell means, the
     account the program takes by itself; a role the chart's only account of its type
@@ -175,6 +199,7 @@ def read(ledger: Ledger, company_id: int) -> dict[str, Any]:
         },
         {"title": tr("Свои виды операций"), "hint": "", "rows": own},
         _ibans(cat, found.ibans),
+        _texts(cat, found.texts),
     ]
     return {"title": tr("Банк и касса"), "groups": groups, "offer": _offer(found.misfits)}
 
@@ -192,6 +217,7 @@ def save(ledger: Ledger, company_id: int, data: dict[str, Any]) -> dict[str, Any
         "tax": {},
         "own": {},
         "iban": {},
+        "text": {},
     }
     folders: dict[tuple[int, str], int | None] = {}
     for key, value in sent.items():  # pyright: ignore[reportUnknownVariableType]
@@ -210,7 +236,7 @@ def save(ledger: Ledger, company_id: int, data: dict[str, Any]) -> dict[str, Any
         kind_accounts=said["kind"],
         tax_accounts=said["tax"],
         group_accounts=folders,
-        iban_accounts=said["iban"],
+        named_accounts={(w, n): a for w in ("iban", "text") for n, a in said[w].items()},
         move=data.get("action") == "move",
     )
     message = tr("Сохранено")

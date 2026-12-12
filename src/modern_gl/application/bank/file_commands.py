@@ -64,6 +64,7 @@ from modern_gl.application.bank.parties import unknown_party_text
 from modern_gl.application.bank.places import BankPlace
 from modern_gl.application.bank.split import BankSplitCommands, Part
 from modern_gl.application.bank.split_offer import offered_parts
+from modern_gl.application.bank.text_rules import TextRules
 from modern_gl.application.catalog import Catalog
 from modern_gl.application.common import account_kinds
 from modern_gl.application.invoices import PartyNumbers
@@ -143,6 +144,8 @@ def _as_input(op: BankOperationInput) -> BankOperationInput:
 
 
 class BankFileCommands(FileLinkCommands, BankSplitCommands, FileSaidCommands):
+    _text_rules: TextRules | None = None  # of the load that runs (D305)
+
     def import_bank_files(
         self,
         company_id: int,
@@ -240,10 +243,11 @@ class BankFileCommands(FileLinkCommands, BankSplitCommands, FileSaidCommands):
         }
         self._known_numbers = PartyNumbers(self.conn, company_id)  # the import writes payments
         self._file_said = said or FileSaid()
+        self._text_rules = TextRules(self.conn, company_id)
         try:
             done = self._import_files(company_id, files, places, take, post)
         finally:
-            self._known_numbers = None
+            self._known_numbers = self._text_rules = None
             self._file_said, self._file_types = FileSaid(), {}
         done.accounts = places
         done.made = sum(1 for place in wanted.values() if not isinstance(place, BankPlace))
@@ -468,6 +472,12 @@ class BankFileCommands(FileLinkCommands, BankSplitCommands, FileSaidCommands):
         if rule is not None:  # an «own» account that is none: what the company said (D303)
             party, subconto = lines_last_time(self.conn, company_id, op.line.iban, account or rule)
             lines = [BankLine(account or rule, op.amount, subconto)]
+            return self._file_input(replace(op, kind=OTHER), party, lines), ""
+        texts = self._text_rules or TextRules(self.conn, company_id)
+        words = None if account else texts.of_line(op.kind, op.tin, counterparty, op.memo)
+        if words is not None:  # nothing else says what it is: the purpose's words (D305)
+            party, subconto = texts.last_time(words)
+            lines = [BankLine(words.account_id, op.amount, subconto)]
             return self._file_input(replace(op, kind=OTHER), party, lines), ""
         if account is not None and op.kind in (SUPPLIER, CUSTOMER, OTHER):
             kind = kind_of_account(self._account(company_id, account)["account_type"])
